@@ -28,6 +28,8 @@ internal static class Strings
         return layout.Length > 0 && layout != language ? $"{text}\n{layout}" : text;
     }
 
+    public const string SettingsTitle = "LangBlink settings";
+
     // The settings: tabs, groups, then each setting with its choices. Schema.cs puts them in order.
     public const string TabBasic = "Basic";
     public const string TabAdvanced = "Advanced";

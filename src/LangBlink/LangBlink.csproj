@@ -39,11 +39,13 @@
   <!-- Every system DLL bound by the linker: one left to NativeAOT's lazy binding keeps its binder, about 50 KB.
        shcore.lib names the API set, which Windows resolves to shcore.dll without a search. -->
   <ItemGroup>
-    <DirectPInvoke Include="kernel32;user32;advapi32;shell32;ole32;imm32;gdi32;api-ms-win-shcore-scaling-l1-1-1;wtsapi32" />
+    <DirectPInvoke Include="kernel32;user32;advapi32;shell32;ole32;imm32;gdi32;api-ms-win-shcore-scaling-l1-1-1;wtsapi32;comctl32" />
     <!-- the SDK links the others' import libraries already -->
-    <NativeLibrary Include="shell32.lib;imm32.lib;gdi32.lib;shcore.lib;wtsapi32.lib;delayimp.lib" />
+    <NativeLibrary Include="shell32.lib;imm32.lib;gdi32.lib;shcore.lib;wtsapi32.lib;comctl32.lib;delayimp.lib" />
     <!-- not a KnownDLL: loaded on first use, which comes after Program.Harden restricted loading to System32 -->
     <LinkerArg Include="/DELAYLOAD:wtsapi32.dll" />
+    <!-- only the settings window needs the common controls: loaded when it first opens, not at every start -->
+    <LinkerArg Include="/DELAYLOAD:comctl32.dll" />
     <!-- The static imports from System32 only, also the runtime's bcrypt.dll, which is not a KnownDLL: Windows takes
          this from Windows 10 1607, the oldest the exe starts on (GetDpiForSystem). Delay loads do not follow it. -->
     <LinkerArg Include="/DEPENDENTLOADFLAG:0x800" />

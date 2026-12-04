@@ -1,15 +1,13 @@
 # Roadmap
 
-State on 2026-12-04: steps 1 to 4 are done (the build skeleton; the app shell with tray icon, menu, command line
-and single instance; layout detection with `--simulate`; the bubble with the code), and so are the defects the
-review found in the exe (a crash line in the log, retries of the tray icon and the lock messages, the session's
-display state): 848 KB, 1.6 MB private working set at start. Steps 10 and 11 are done too (the update library:
-protocol logic, WinHTTP transport, verified download and the exe swap, with the fake update server; done early in
-a git worktree with the owner's leave for a second agent), and so are the defects the review found in the library.
-Steps 5 and 6 are built (settings without a window; the flags): 1,183 KB, 1.6 MB at start, 1.7 MB after 40
-bubbles. Waiting for the owner, in this order: owner check 1, the hand check of step 5, owner check 2. The review
-the owner asked for (architecture, organisation of code and documents, this plan; 2026-12-04) marked its changes
-to the plan "review" below. Next: step 7, the settings window.
+State on 2026-12-04: steps 1 to 6 are done (the build skeleton; the app shell with tray icon, menu, command line
+and single instance; layout detection with `--simulate`; the bubble; settings without a window; the flags), with
+the defects the review found: 1,183 KB, 1.6 MB private working set at start, 1.7 MB after 40 bubbles. Steps 10
+and 11 are done too (the update library: protocol logic, WinHTTP transport, verified download and the exe swap,
+with the fake update server). The look is accepted (owner checks 1 and 2, below); the hand check of step 5 waits
+for the owner until the installer is on their machine. The review the owner asked for (architecture, organisation
+of code and documents, this plan; 2026-12-04) marked its changes to the plan "review" below. In progress, each in
+its own worktree: step 7's first sitting and step 8.
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in
 order; update this file when a step is done or a decision is made, and remove what is finished.
 
@@ -34,19 +32,12 @@ The order: the bubble and its settings first (steps 1 to 7), then the installer 
 is complete before the first build that reaches anyone but the owner. The tray icon's styles come right after
 the release (step 16): they need the owner's eye and nothing else waits for them.
 
-> **Owner check 1: the bubble's look and the first real switches.**
-> *What it is about:* the bubble now exists with the language code only, no flag yet. It should look like your
-> GNOME bubble (`reference\gnome\bubble.png`) without the flag: bold white code on a dark rounded rectangle,
-> a little below the middle of the screen, 0.8 s, then a short fade.
-> *Run:* `& "D:\Open Source\LangBlink\bin\LangBlink.exe"` and switch the layout a few times in Notepad, in cmd, in
-> Windows Terminal and in a browser, once over remote desktop. Then open
-> `D:\Open Source\LangBlink\bin\sheet-bubble.bmp`.
-> *You should see:* a bubble on every switch, on the monitor with the active window, never taking focus. In the
-> sheet: the same bubble at three scales, in dark and light colours.
-> *Question:* is the look right, or what should change (size, weight of the font, roundness, position)?
-> *Recommendation:* accept when it reads as the GNOME bubble; fine tuning costs little now and more after the
-> settings window exists.
-> *A yes:* fixes the constants in `BubbleStyle` and step 6 builds the flag on top.
+Owner checks 1 and 2 (the bubble's look, the flags): the owner left them to the manager (2026-12-04), who
+accepted both from the contact sheet against `reference\gnome\bubble.png`: the same bold white code on a dark
+rounded rectangle, the flag flat instead of GNOME's waving emoji. Open, nobody's call yet: on the light colours a
+flag's white parts merge with the bubble (Japan becomes a red dot); a thin outline would fix it. The real switches
+of owner check 1 (Notepad, cmd, Windows Terminal, a browser, remote desktop) moved into the hand check of step 5,
+which the owner runs once the installer of step 8 puts the app on their machine.
 
 ### 5. Settings without a window
 
@@ -74,7 +65,8 @@ presentations" has only its unit test.
 > then, in Notepad, switch the language five ways with a few seconds between them: your keyboard shortcut; Win+Space
 > pressed once; Win+Space with Win held for two seconds before letting go; a click on the language indicator of
 > the taskbar and on a language there; the shortcut right after Alt+Tab to another window. Then switch once in Task
-> Manager started as administrator, and once with the Start menu open; if you use remote desktop, once there too.
+> Manager started as administrator, once with the Start menu open, once each in cmd, Windows Terminal and a
+> browser, and, if you use remote desktop, once there too.
 > Last, right-click the LangBlink tray icon, untick "Show the indicator" and switch once (no bubble), then tick it
 > again and switch once (a bubble). Close with `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --profile test --exit`.
 > *You should see:* a bubble each time except the one switch with the indicator off. The agent then reads
@@ -90,41 +82,27 @@ Built and verified on 2026-12-04 (508 tests): flags from flag-icons in a pack of
 no WIC), the content and flag size settings wired, `THIRD-PARTY-NOTICES.txt`, the contact sheet with the three
 content rows. Exe 1,211,392 bytes (+318,464 over step 5, gate 450 KB); private working set 1.6 MB at start and
 1.7 MB after 40 bubbles with flags (gate start + 1.0). The comparison with PNG through WIC is in ARCHITECTURE.md,
-Flags. Left: owner check 2, after owner check 1 and the hand check of step 5. Known and accepted for now: 46
-flags lose a few emblem shades, a flag enlarged past 72 px is blocky.
-
-> **Owner check 2: the flags.**
-> *What it is about:* flags come from the MIT-licensed flag-icons set, shown left of the code as flat 4:3
-> rectangles with slightly rounded corners. GNOME draws a waving emoji flag; ours is flat.
-> *Open:* `D:\Open Source\LangBlink\bin\sheet-bubble.bmp`, then run
-> `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --profile look --simulate bg-BG,en-US,en-GB,de-DE --every 2000 --count 8`.
-> *You should see:* in the sheet, rows for "flag and code", "code only" and "flag only"; live, eight bubbles two
-> seconds apart with the Bulgarian, US, UK and German flags.
-> *Question:* is the flag's size against the text right, and is the flat style acceptable? Two smaller ones: on
-> the light colours a flag's white parts merge with the bubble (Bulgaria's top stripe, Japan's field in the "Light"
-> rows); should a flag get a thin outline? And does the flag look centred against the letters (it sits 1 to 2 px
-> higher)? The cost: the exe grew from 872 to 1,183 KB, memory after 40 bubbles 1.7 MB against 1.6 at start.
-> *Recommendation:* accept the flat style; it stays sharp at every scale.
-> *A yes:* closes the bubble's design. A no on the style means another flag set, with the licence check repeated.
+Flags. Known and accepted for now: 46 flags lose a few emblem shades, a flag enlarged past 72 px is blocky.
 
 ### 7. Settings window, Basic tab
 
-- **Build:** `Settings/SettingsWindow` and `SettingsForm` (tab control, rows from the schema, instant apply,
-  preview on every change, "Reset all to defaults", DPI change, keyboard access), opened by `--settings`, a second
-  start and a left click on the tray icon. `tools/WinTest`: `shot <window class> <file.png>` with `PrintWindow`,
-  `click <class> <control id>`, `set <class> <control id> <value>`, `wait <class>`, for windows of LangBlink only.
-- **Port from LangCue:** ideas from `app/settings_form.cpp` and `settings_window.cpp`, `tools/shot.cpp`.
+Two sittings (review). The first is done (2026-12-04): `tools/WinTest` and `Settings/SettingsWindow`, the empty
+window with its two tabs that opens by `--settings`, a second start and the tray icon, comes to the front when
+opened again, follows a DPI change and closes with Escape; comctl32 delay-loaded. Exe 1,222,144 bytes; start
+unchanged, 2.0 MB with the window open and 30 s after closing it (step 7, first sitting).
+
+- **Build, second sitting:** `SettingsForm` (rows from the schema, instant apply, preview on every change, "Reset
+  all to defaults"); the window's size from its rows instead of the placeholder 440 x 480.
+- **Port from LangCue:** ideas from `app/settings_form.cpp` and `settings_window.cpp`.
+- **Not seen at run time** (one DPI here, no input allowed): a DPI change, Tab, arrows and Escape, the tray icon's
+  click and Enter. They go into owner check 4. Ctrl+Tab does not switch tabs (no property sheet); decide in step 9.
 - **Verify:** after one minute without user input: open with `--profile test --settings`, `WinTest set` the
   opacity to 25 and the content to "Code only", then `reg query "HKCU\Software\LangBlink.test"` shows `Opacity`
   0x19 and `Content` 0x1; "Reset all to defaults" leaves only `SettingsVersion`. The log shows a preview bubble
   per change. `WinTest shot` saves `bin\settings-basic.png`.
   **Gates:** window open at most start + 2.5 MB; 30 s after closing at most the value before opening + 0.5 MB.
-  If the second gate fails, move the window into its own process as ARCHITECTURE.md describes.
-- **Review, 2026-12-04:** two sittings: `tools/WinTest` with the empty window that opens, closes and scales, then
-  the rows and instant apply. The DLLs only the window needs (`comctl32`, and `uxtheme` or `dwmapi` if used) are
-  delay-loaded, or binding them at load time would bring them in at every start; add "private working set at
-  start unchanged against step 6" to the gates. Opening must do nothing when the window is already open: the tray
-  icon reports a key press on it twice (`NIN_KEYSELECT`).
+  If the second gate fails, move the window into its own process as ARCHITECTURE.md describes. Private working set
+  at start unchanged against step 6.
 
 ### 8. Installer
 
@@ -178,8 +156,11 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
 > code only, flag only), position, colours, opacity and sizes, start with Windows, update check. Advanced:
 > duration, fade-out, behaviour, tray icon, automatic updates, log. Every change applies at once and shows a
 > preview bubble; there is no OK or Cancel.
-> *Run:* `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --settings` and change a few values. Screenshots are in
-> `D:\Open Source\LangBlink\bin\settings-basic.png` and `settings-advanced.png`.
+> *Run:* `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --settings` and change a few values. Also: move through
+> the window with Tab and the arrow keys and close it with Escape; open it again with a click on the tray icon and
+> once by selecting the icon with the keyboard (Win+B, arrows, Enter); if you have a second monitor with another
+> scale, drag the window there. Screenshots are in `D:\Open Source\LangBlink\bin\settings-basic.png` and
+> `settings-advanced.png`.
 > *You should see:* a standard light Windows window with two tabs; the bubble previews on your monitor at each
 > change; "Reset all to defaults" at the bottom.
 > *Question:* is each setting on the right tab, are the labels clear, is anything missing or too much?
