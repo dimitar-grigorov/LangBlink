@@ -348,13 +348,14 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
 - The version lives in `Directory.Build.props`. `tools/version.js --check <tag>` fails a release whose tag differs.
 - Publish settings measured on the prototype (2026-12-04): size optimisation, invariant globalization, system
   resource keys, workstation non-concurrent GC, `System.GC.HeapHardLimit` 32 MB, `IlcDehydrate=false`, no stack
-  trace data, no event source, no debugger support. `ControlFlowGuard=Guard` is added when step 1 confirms it.
+  trace data, no event source, no debugger support, `ControlFlowGuard=Guard` (14.8 KB of exe, 2026-12-04).
 - CI (`.github/workflows/ci.yml`, `windows-2025`): `build test` on every push to `main` and on pull requests.
 - Release (`release.yml`, on a `v*.*.*` tag): check the tag, `build test setup`, write `update.json` with
   `tools/manifest.js`, attest the exe and the setup (`actions/attest`), create a draft release with
   `LangBlink.exe`, `LangBlink-Setup.exe` and `update.json`, then publish it. The signing token exists only in the
   job that runs no code from the repository. Actions are pinned by commit hash.
-- Network touchpoints of a build: nuget.org (CsWin32, the ILCompiler pack, xUnit), and in the release workflow
+- Network touchpoints of a build: nuget.org (CsWin32, the ILCompiler pack, xUnit; the test platform's and the
+  dotnet CLI's telemetry are switched off by `tools/build.js`), and in the release workflow
   chocolatey.org and jrsoftware.org for Inno Setup. `tools/flags.js` downloads flag-icons from the npm registry
   only when the flags are regenerated.
 
