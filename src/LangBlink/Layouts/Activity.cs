@@ -18,6 +18,9 @@ internal sealed unsafe class Activity
     public bool Locked { get; set; }
     public bool DisplayOff { get; set; }
 
+    // False until Windows sends the window the lock and unlock; right after sign-in that can take App's retries.
+    public bool LockMessages { get; private set; }
+
     // No input for Tuning.IdleAfterMs: the timer only reads the time of the last input, no layout.
     public bool Idle { get; private set; }
 
@@ -38,21 +41,33 @@ internal sealed unsafe class Activity
         return GetLastInputInfo(ref info) ? GetTickCount() - info.dwTime : 0;
     }
 
-    // Has Windows tell the window about the lock and the display; the first display message brings its state.
+    // Has Windows tell the window about the lock and the display; the first display message brings its state. The
+    // display is the session's: Microsoft names that one for applications, the console's for kernel-mode code.
     public void Start(HWND window)
     {
-        if (!WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION))
+        if (!ListenForLock(window))
             Log.Line($"no session lock messages, error {Marshal.GetLastPInvokeError()}");
-        Locked = SessionLocked();
-        displayNotification = RegisterPowerSettingNotification((HANDLE)window.Value, GUID_CONSOLE_DISPLAY_STATE,
+        displayNotification = RegisterPowerSettingNotification((HANDLE)window.Value, GUID_SESSION_DISPLAY_STATUS,
             REGISTER_NOTIFICATION_FLAGS.DEVICE_NOTIFY_WINDOW_HANDLE);
         if (displayNotification.IsNull)
             Log.Line($"no display state messages, error {Marshal.GetLastPInvokeError()}");
     }
 
+    // Asks for the lock messages, then reads the lock state. False, with the last error of
+    // WTSRegisterSessionNotification, while it fails: RPC_S_INVALID_BINDING until Remote Desktop Services are up.
+    public bool ListenForLock(HWND window)
+    {
+        LockMessages = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
+        if (LockMessages)
+            Locked = SessionLocked();
+        return LockMessages;
+    }
+
     public void Stop(HWND window)
     {
-        WTSUnRegisterSessionNotification(window);
+        if (LockMessages)
+            WTSUnRegisterSessionNotification(window);
+        LockMessages = false;
         if (!displayNotification.IsNull)
             UnregisterPowerSettingNotification(displayNotification);
         displayNotification = default;
@@ -70,7 +85,7 @@ internal sealed unsafe class Activity
         {
             var setting = (POWERBROADCAST_SETTING*)lp;
             // the display state is 0 off, 1 on, 2 dimmed
-            if (setting->PowerSetting == GUID_CONSOLE_DISPLAY_STATE && setting->DataLength >= sizeof(uint))
+            if (setting->PowerSetting == GUID_SESSION_DISPLAY_STATUS && setting->DataLength >= sizeof(uint))
                 DisplayOff = *(uint*)&setting->Data == 0;
         }
         return Locked != locked || DisplayOff != displayOff;

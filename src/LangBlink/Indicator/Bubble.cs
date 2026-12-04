@@ -44,6 +44,7 @@ internal sealed unsafe class Bubble(string? dumpFolder) : Window
         if (image is null)
         {
             Log.Line($"bubble {code} not drawn: GDI is out of resources");
+            Hide();
             return;
         }
         Point at = Placement.Place(anchor, image.Width, image.Height, style.PositionX, style.PositionY);
@@ -61,6 +62,7 @@ internal sealed unsafe class Bubble(string? dumpFolder) : Window
                 UPDATE_LAYERED_WINDOW_FLAGS.ULW_ALPHA))
         {
             Log.Line($"bubble {code} not shown, error {Marshal.GetLastPInvokeError()}");
+            Hide();
             return;
         }
         ShowWindow(Hwnd, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);

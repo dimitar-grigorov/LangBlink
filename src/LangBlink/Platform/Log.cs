@@ -13,11 +13,22 @@ internal static unsafe class Log
     static readonly Lock gate = new();
     static string? file;
 
+    // The app whose default log file takes a crash while the log is off.
+    public static string? App { get; set; }
+
     // Starts writing to path, or stops with null. Past Tuning.LogMaxBytes the file moves to <path>.old and starts over.
     public static void Enable(string? path)
     {
         lock (gate)
             file = path;
+    }
+
+    // The last line before the process ends, written while the log is off too: then to the default log file.
+    public static void Crash(string text)
+    {
+        lock (gate)
+            file ??= App is null ? null : Paths.DefaultLogFile(App);
+        Line(text);
     }
 
     // One line after the local time; nothing while the log is off. Never pass text the user typed.

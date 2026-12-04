@@ -64,8 +64,8 @@ bin\LangBlink.exe --profile test --exit                                         
   slightly dark soft edges. Check values there; judge the look on the contact sheet.
 - `dotnet run --project tools/Sheet [-- <file.bmp>]` renders the contact sheet of the bubble, by default
   `bin\sheet-bubble.bmp`.
-- `tools/WinTest` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages (`BM_CLICK`,
-  `TDM_CLICK_BUTTON`).
+- `tools/WinTest` (from step 7) takes `PrintWindow` screenshots of LangBlink's windows and sends them messages
+  (`BM_CLICK`, `TDM_CLICK_BUTTON`).
 - `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
   http://127.0.0.1:8765/update.json?mode=good`; the modes are in [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on
   a copy outside `bin\`, since the update replaces the exe.
@@ -76,7 +76,9 @@ bin\LangBlink.exe --profile test --exit                                         
 Rules from real incidents on a managed machine with security software:
 
 - No simulated input. In one the predecessor test the focus went to a chat window while the user typed.
-- Interactive tests (anything that shows a window or a bubble) only after a minute without user input.
+- Interactive tests (anything that shows a window or a bubble) only after a minute without user input. The idle
+  time grows while the session is locked or the display is off too, when LangBlink polls nothing and shows no
+  bubble: check that the session is unlocked and the display on as well (2026-12-04).
 - Screenshots only of LangBlink's own windows.
 - If the security software flags anything, stop and find out why before going on.
 
@@ -105,6 +107,7 @@ Windows 11 26100, 2026-12-04, both apps started from the same folder, MB:
 | LangBlink, step 2 (tray only) | 1.4 / 2.5; from `bin\` with the DLL 3.7 / 6.9 | | | 843 KB |
 | LangBlink, step 3 (layout detection) | 1.6 to 1.7 / 2.7 | | | 874 KB |
 | LangBlink, step 4 (the bubble, code only) | 1.6 / 2.7 | 1.7 / 2.9 after 40 simulated bubbles | | 844 KB |
+| LangBlink, the fixes from the review | 1.6 / 2.7 | | | 848 KB |
 
 The hour columns come from a 2.5 hour timeline (2026-12-04, 13:12 to 15:42, a reading a minute) during
 normal use, both apps from one scratch folder without the security DLL. Windows trims the working set over
@@ -129,6 +132,7 @@ Exe size of LangBlink by step:
 | 2, app shell | 2026-12-04 | 862,720 bytes | 809,984 in a probe with every system DLL bound at load time |
 | 3, layout detection | 2026-12-04 | 894,976 bytes | KnownDLLs bound at load time; 899,584 with none bound, 848,896 with wtsapi32 delay-loaded too, 844,800 with all bound |
 | 4, the bubble, code only | 2026-12-04 | 864,256 bytes | every system DLL bound at load time or delay-loaded; no `Math.Round` with a `MidpointRounding` |
+| Fixes from the review | 2026-12-04 | 868,352 bytes | the crash line, the retries of the tray icon and the lock messages |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 

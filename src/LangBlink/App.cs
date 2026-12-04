@@ -15,7 +15,7 @@ internal sealed unsafe class App(string appName) : Window
     const uint WM_APP_TRAY = WM_APP + 1;
     // NIN_SELECT | NINF_KEY in shellapi.h, which the metadata lacks
     const uint NIN_KEYSELECT = NIN_SELECT | NINF_KEY;
-    const nuint TimerPoll = 1;
+    const nuint TimerPoll = 1, TimerRetry = 2;
 
     readonly uint taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     readonly Activity activity = new();
@@ -26,6 +26,8 @@ internal sealed unsafe class App(string appName) : Window
     LayoutWatcher? watcher;
     // The poll timer's period, 0 while it is stopped; none yet, so that the first Schedule logs even a stop.
     uint pollPeriod = uint.MaxValue;
+    // Tries left for the tray icon and the lock messages, while one of them is missing.
+    int retriesLeft;
 
     public int Run(CommandLine cmd)
     {
@@ -51,6 +53,8 @@ internal sealed unsafe class App(string appName) : Window
         if (!tray.FromExe)
             Log.Line("the exe has no icon resource; the tray shows the system's application icon");
         activity.Start(Hwnd);
+        if (!activity.LockMessages)
+            StartRetries();
         Schedule();
         if (cmd.Action == CommandAction.OpenSettings)
             OpenSettings("the command line");
@@ -72,6 +76,9 @@ internal sealed unsafe class App(string appName) : Window
             case WM_TIMER when wp.Value == TimerPoll:
                 Poll();
                 return default;
+            case WM_TIMER when wp.Value == TimerRetry:
+                Retry();
+                return default;
             case WM_WTSSESSION_CHANGE or WM_POWERBROADCAST:
                 if (activity.OnMessage(msg, wp.Value, lp.Value))
                     Schedule();
@@ -86,6 +93,7 @@ internal sealed unsafe class App(string appName) : Window
                 return default;
             case WM_DESTROY:
                 KillTimer(Hwnd, TimerPoll);
+                KillTimer(Hwnd, TimerRetry);
                 activity.Stop(Hwnd);
                 tray?.Remove();
                 bubble?.Close();
@@ -171,9 +179,41 @@ internal sealed unsafe class App(string appName) : Window
     void AddTray(string when)
     {
         if (tray!.Add())
+        {
             Log.Line($"tray icon added {when}");
-        else
-            Log.Line($"tray icon not added {when}; it follows when the taskbar starts");
+            return;
+        }
+        Log.Line($"tray icon not added {when}; tried again every {Tuning.RetryEveryMs} ms");
+        StartRetries();
+    }
+
+    // A busy Explorer sends no TaskbarCreated once it can take the icon, and the lock messages fail until Remote
+    // Desktop Services are up after sign-in: both are tried again on a timer.
+    void StartRetries()
+    {
+        retriesLeft = Tuning.RetryCount;
+        SetTimer(Hwnd, TimerRetry, Tuning.RetryEveryMs, null);
+    }
+
+    void Retry()
+    {
+        int retry = Tuning.RetryCount - --retriesLeft;
+        if (!tray!.Added && tray.Add())
+            Log.Line($"tray icon added on retry {retry}");
+        if (!activity.LockMessages && activity.ListenForLock(Hwnd))
+        {
+            Log.Line($"session lock messages on retry {retry}");
+            // the lock state was read again
+            Schedule();
+        }
+        if ((tray.Added && activity.LockMessages) || retriesLeft == 0)
+        {
+            KillTimer(Hwnd, TimerRetry);
+            if (!tray.Added)
+                Log.Line($"tray icon not added after {retry} retries; it follows when the taskbar starts");
+            if (!activity.LockMessages)
+                Log.Line($"no session lock messages after {retry} retries");
+        }
     }
 
     // The settings window comes with step 7; until then the request is logged.

@@ -7,7 +7,8 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Tray;
 
-// The notification area icon. Explorer forgets it when it restarts, so App adds it again on TaskbarCreated.
+// The notification area icon. Explorer forgets it when it restarts, so App adds it again on TaskbarCreated, and tries
+// again on a timer when an add fails.
 // The icon handle lives as long as the tray icon, which a balloon needs.
 internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
 {
@@ -20,12 +21,17 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
     // False when the exe had no icon and the system's application icon stands in.
     public bool FromExe { get; private set; }
 
-    // False while there is no taskbar to take the icon.
+    // True from an Add that worked until Remove.
+    public bool Added { get; private set; }
+
+    // False while there is no taskbar to take the icon, or Explorer is too busy to answer.
     public bool Add()
     {
         if (icon.IsNull)
             Load();
-        if (!Send(NOTIFY_ICON_MESSAGE.NIM_ADD))
+        // an add that timed out on a busy Explorer can still land, and a second add of the same icon fails
+        Added = Send(NOTIFY_ICON_MESSAGE.NIM_ADD) || Send(NOTIFY_ICON_MESSAGE.NIM_MODIFY);
+        if (!Added)
             return false;
         NOTIFYICONDATAW nid = Data();
         nid.Anonymous.uVersion = NOTIFYICON_VERSION_4;
@@ -48,6 +54,7 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
         if (FromExe)
             DestroyIcon(icon);
         icon = default;
+        Added = false;
     }
 
     NOTIFYICONDATAW Data() => new() { cbSize = (uint)sizeof(NOTIFYICONDATAW), hWnd = owner, uID = 1 };

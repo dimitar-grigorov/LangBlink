@@ -41,7 +41,7 @@ public class ActivityTests
 
         // POWERBROADCAST_SETTING: the setting's GUID, the length of the data, then the display state
         var setting = new byte[24];
-        GUID_CONSOLE_DISPLAY_STATE.TryWriteBytes(setting);
+        GUID_SESSION_DISPLAY_STATUS.TryWriteBytes(setting);
         BitConverter.TryWriteBytes(setting.AsSpan(16), 4u);
         nint memory = Marshal.AllocHGlobal(setting.Length);
         try
