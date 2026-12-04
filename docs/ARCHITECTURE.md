@@ -35,7 +35,7 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
                               FullScreen, Flags
   Tray/                       TrayIcon, TrayMenu; TrayArt (step 16)
   Settings/                   Settings, Schema, SettingsStore, Migrations, Autostart; SettingsWindow,
-                              SettingsForm (step 7's second sitting)
+                              SettingsForm
   Updates/                    UpdateController, UpdateDialog (step 12)
   Assets/                     app.ico, app.manifest, flags.bin
 src/AppUpdate/                the reusable update client library (net10.0), no reference to LangBlink
@@ -330,8 +330,11 @@ schema by `SettingsForm`. Common controls version 6 from the manifest, the messa
 layout on `WM_DPICHANGED`, full keyboard access (`IsDialogMessage`, tab order equals creation order, mnemonics).
 It follows the Windows light look; a dark window is a later idea.
 
-The window is created when opened and destroyed when closed, with its fonts. It talks to the app through two calls,
-`Apply(settings)` and `Preview(settings)`. Step 7 measures private working set before, during and after;
+The window is created when opened and destroyed when closed, with its fonts. It talks to the app through one call,
+`App.EditSettings`: apply, preview when something changed, and return the settings in force. The page takes the
+colour of the tab style's pane (grey 249 on Windows 11), read once at open through uxtheme, which is delay-loaded;
+the tab control is last in the Z order so it never paints over the rows, its siblings. "Reset all to defaults"
+leaves "Start with Windows" alone (step 7's choice). Step 7 measures private working set before, during and after;
 if the memory does not come back (see the budget), the same window moves into a second process started as
 `LangBlink.exe --settings-window`, which writes the registry and posts "settings changed" to the tray process.
 Instant apply makes that move small.
@@ -469,13 +472,13 @@ Private working set in MB, without the security product's DLLs (they add about 2
 | Started, before the first bubble | 1.6 (step 4, 2026-12-04) | 2.0 |
 | After 40 bubbles, text only | 1.7 (step 4, 2026-12-04) | start + 0.3 |
 | After 40 bubbles with flags (cache filled) | 1.7 (step 6, 2026-12-04) | start + 1.0 |
-| Settings window open | 2.0, the empty window (step 7, 2026-12-04) | start + 2.5 |
-| 30 s after the settings window closed | 2.0, the empty window (step 7, 2026-12-04) | before opening + 0.5 |
+| Settings window open | 2.0 with its rows, after changes (step 7, 2026-12-04) | start + 2.5 |
+| 30 s after the settings window closed | 1.9 (step 7, 2026-12-04) | before opening + 0.5 |
 | 30 s after an update check | to measure, step 12 | before + 1.0 |
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
 
-Exe size: 1,194 KB after step 7's first sitting, 311 KB of it the flags (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
+Exe size: 1,223 KB after steps 7 and 8, 311 KB of it the flags (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
 whole exe stays under 2.0 MB.
 
 ## Seams for later features

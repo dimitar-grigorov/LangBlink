@@ -37,6 +37,10 @@ internal sealed class SettingRow
     public SettingChoice[] Choices { get; init; } = [];
     // Choice: every number from Min to Max is valid, the choices only name some of them.
     public bool AnyInRange { get; init; }
+    // Choice with AnyInRange: the label of a number the choices do not name.
+    public Func<int, string>? OtherLabel { get; init; }
+    // Whether the setting has an effect with these values; the window disables its row when not. Null: always.
+    public Func<Settings, bool>? UsedWhen { get; init; }
 
     public bool Stored => Name.Length > 0;
 
@@ -87,9 +91,9 @@ internal static class Schema
         Number("Opacity", s => ref s.Opacity, 0, 100, 5, Strings.UnitPercent, Strings.TabBasic, Strings.GroupLook,
             Strings.LabelOpacity),
         Number("FlagSize", s => ref s.FlagSize, 8, 48, 1, Strings.UnitPoints, Strings.TabBasic, Strings.GroupLook,
-            Strings.LabelFlagSize),
+            Strings.LabelFlagSize, s => s.Content != ContentChoice.CodeOnly),
         Number("TextSize", s => ref s.TextSize, 8, 48, 1, Strings.UnitPoints, Strings.TabBasic, Strings.GroupLook,
-            Strings.LabelTextSize),
+            Strings.LabelTextSize, s => s.Content != ContentChoice.FlagOnly),
         Number("BorderWidth", s => ref s.BorderWidth, 0, 4, 1, Strings.UnitPixels, Strings.TabBasic, Strings.GroupLook,
             Strings.LabelBorderWidth),
         Switch("", s => ref s.Autostart, Strings.TabBasic, Strings.GroupGeneral, Strings.LabelAutostart),
@@ -100,7 +104,7 @@ internal static class Schema
             new(1, Strings.UpdateDaily),
             new(7, Strings.UpdateWeekly),
             new(30, Strings.UpdateMonthly),
-        ], max: 60),
+        ], max: 60, other: Strings.UpdateEveryDays),
 
         Number("DurationMs", s => ref s.DurationMs, 200, 5000, 100, Strings.UnitMilliseconds, Strings.TabAdvanced,
             Strings.GroupTiming, Strings.LabelDuration),
@@ -166,6 +170,16 @@ internal static class Schema
         return text.ToString();
     }
 
+    // The defaults for every setting stored in the key; one kept elsewhere, as autostart in the Run key, stays.
+    public static Settings Reset(Settings current)
+    {
+        Settings next = current.Copy();
+        foreach (SettingRow row in Rows)
+            if (row.Stored)
+                row.Field(next) = row.Default;
+        return next;
+    }
+
     static SettingRow Switch(string name, SettingField field, string tab, string group, string label) => new()
     {
         Name = name, Field = field, Kind = SettingKind.Switch, Min = 0, Max = 1, Default = field(defaults), Tab = tab,
@@ -173,15 +187,16 @@ internal static class Schema
     };
 
     static SettingRow Number(string name, SettingField field, int min, int max, int step, string unit, string tab,
-        string group, string label) => new()
+        string group, string label, Func<Settings, bool>? usedWhen = null) => new()
     {
         Name = name, Field = field, Kind = SettingKind.Number, Min = min, Max = max, Step = step, Unit = unit,
-        Default = field(defaults), Tab = tab, Group = group, Label = label,
+        Default = field(defaults), Tab = tab, Group = group, Label = label, UsedWhen = usedWhen,
     };
 
-    // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand.
+    // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand; other
+    // names one the choices do not.
     static SettingRow Choice(string name, SettingField field, string tab, string group, string label,
-        SettingChoice[] choices, int max = -1)
+        SettingChoice[] choices, int max = -1, Func<int, string>? other = null)
     {
         int low = int.MaxValue, high = max;
         foreach (SettingChoice choice in choices)
@@ -192,7 +207,7 @@ internal static class Schema
         return new()
         {
             Name = name, Field = field, Kind = SettingKind.Choice, Min = low, Max = high, Default = field(defaults),
-            Tab = tab, Group = group, Label = label, Choices = choices, AnyInRange = max >= 0,
+            Tab = tab, Group = group, Label = label, Choices = choices, AnyInRange = max >= 0, OtherLabel = other,
         };
     }
 }

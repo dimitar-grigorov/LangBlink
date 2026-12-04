@@ -7,24 +7,26 @@ namespace LangBlink.Tests;
 public class SettingsWindowTests
 {
     [Theory]
-    [InlineData(96, 440, 480)]
-    [InlineData(120, 550, 600)]
-    [InlineData(144, 660, 720)]
-    [InlineData(192, 880, 960)]
-    public void TheClientAreaScalesWithTheDpi(uint dpi, int width, int height) =>
-        Assert.Equal(new Size(width, height), SettingsWindow.ClientSize(dpi));
+    [InlineData(96, 396, 124, 12)]
+    [InlineData(120, 495, 155, 15)]
+    [InlineData(144, 594, 186, 18)]
+    [InlineData(192, 792, 248, 24)]
+    public void APageIsItsRowsWithTheSamePaddingOnEverySide(uint dpi, int width, int height, int padding)
+    {
+        Assert.Equal(new Size(width, height), SettingsWindow.PageSize(100, dpi));
+        Assert.Equal(new Point(10 + padding, 30 + padding), SettingsWindow.RowsCorner(new Point(10, 30), dpi));
+    }
 
     [Theory]
-    [InlineData(96, 8)]
-    [InlineData(144, 12)]
-    [InlineData(192, 16)]
-    public void TheTabsKeepTheSameMarginOnEverySide(uint dpi, int margin)
+    [InlineData(96, 8, 160, 25)]
+    [InlineData(144, 12, 240, 38)]
+    [InlineData(192, 16, 320, 50)]
+    public void TheButtonSitsBelowTheTabsWithTheSameMarginAround(uint dpi, int margin, int width, int height)
     {
-        Size client = SettingsWindow.ClientSize(dpi);
-        Rectangle tabs = SettingsWindow.TabsBounds(dpi);
-        Assert.Equal(new Point(margin, margin), tabs.Location);
-        Assert.Equal(client.Width - margin, tabs.Right);
-        Assert.Equal(client.Height - margin, tabs.Bottom);
+        var tabs = new Size(400, 500);
+        Rectangle button = SettingsWindow.ResetBounds(tabs, dpi);
+        Assert.Equal(new Rectangle(margin, margin + 500 + margin, width, height), button);
+        Assert.Equal(new Size(400 + 2 * margin, button.Bottom + margin), SettingsWindow.ClientSize(tabs, dpi));
     }
 
     [Fact]
