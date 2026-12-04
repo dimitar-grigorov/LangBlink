@@ -150,6 +150,22 @@ internal static class Schema
         return text.Length > 0 ? text.ToString() : "defaults";
     }
 
+    // For the log: what differs between two sets of values as "Indicator 0 -> 3", empty when nothing does.
+    public static string Changes(Settings from, Settings to)
+    {
+        var text = new StringBuilder();
+        foreach (SettingRow row in Rows)
+        {
+            int before = row.Field(from), after = row.Field(to);
+            if (before == after)
+                continue;
+            if (text.Length > 0)
+                text.Append(", ");
+            text.Append(row.Stored ? row.Name : row.Label).Append(' ').Append(before).Append(" -> ").Append(after);
+        }
+        return text.ToString();
+    }
+
     static SettingRow Switch(string name, SettingField field, string tab, string group, string label) => new()
     {
         Name = name, Field = field, Kind = SettingKind.Switch, Min = 0, Max = 1, Default = field(defaults), Tab = tab,

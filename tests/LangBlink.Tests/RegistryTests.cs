@@ -3,9 +3,11 @@ namespace LangBlink.Tests;
 // On a scratch key of its own, never the user's settings or the test profile's.
 public sealed class RegistryTests : IDisposable
 {
-    const string Key = @"Software\LangBlink.unit-tests";
+    readonly ScratchKey scratch = new("Registry");
 
-    public void Dispose() => Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Key, throwOnMissingSubKey: false);
+    string Key => scratch.Path;
+
+    public void Dispose() => scratch.Dispose();
 
     [Fact]
     public void WritesReadsAndDeletesADword()

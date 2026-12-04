@@ -25,7 +25,7 @@ internal static class TrayChoice
 }
 
 // What the user can change. Every field is an int with its default and has one row in Schema, which loads, saves,
-// clamps, shows and logs it. Parts read the fields when they act and keep no copies.
+// clamps, shows and logs it. Only App reads the fields, when it acts, and hands the parts what they take.
 internal sealed class Settings
 {
     public int Indicator = IndicatorChoice.Centre;
@@ -54,13 +54,21 @@ internal sealed class Settings
     public int UpdateAutomatically;
     public int DiagnosticLog;
 
+    // A changed copy goes through App.ApplySettings.
+    public Settings Copy() => (Settings)MemberwiseClone();
+
     // Whether a layout change shows the bubble. fullScreen: Windows reports an exclusive full-screen app or a
     // presentation. A preview shows whatever the settings say, or the settings window could not show the look.
-    public bool ShowsBubble(ChangeReason reason, bool fullScreen) =>
-        reason == ChangeReason.Preview ||
-        Indicator != IndicatorChoice.Never &&
-        (reason != ChangeReason.WindowChanged || ShowOnWindowChange != 0) &&
-        (!fullScreen || HideInFullScreen == 0);
+    public bool ShowsBubble(ChangeReason reason, bool fullScreen) => HiddenBecause(reason, fullScreen) is null;
+
+    // Why a layout change shows no bubble, for the log; null when it shows one.
+    public string? HiddenBecause(ChangeReason reason, bool fullScreen) =>
+        reason == ChangeReason.Preview ? null
+        : Indicator == IndicatorChoice.Never ? "the indicator is off (Indicator)"
+        : reason == ChangeReason.WindowChanged && ShowOnWindowChange == 0
+            ? "another window came to the front (ShowOnWindowChange is off)"
+        : fullScreen && HideInFullScreen != 0 ? "a full-screen app or a presentation (HideInFullScreen)"
+        : null;
 
     // Whether the bubble takes the light colours; windowsLight is the Windows app mode ("Light" under Colours).
     public bool LightColours(bool windowsLight) =>

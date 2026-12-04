@@ -124,5 +124,6 @@ HKEY_LOCAL_MACHINE
 AC_SRC_OVER
 AC_SRC_ALPHA
 RegEnumValue
+SHQueryUserNotificationState
 GetFileAttributes
 INVALID_FILE_ATTRIBUTES

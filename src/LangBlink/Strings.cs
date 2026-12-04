@@ -6,6 +6,8 @@ internal static class Strings
     // The caption of message boxes, and the tray icon's tooltip until it names the language.
     public const string Title = "LangBlink";
 
+    public const string MenuShowIndicator = LabelIndicator;
+    public const string MenuAutostart = LabelAutostart;
     public const string MenuExit = "Exit";
 
     // --profile, --simulate, --every, --count and --dump are left out on purpose: they are for tests.

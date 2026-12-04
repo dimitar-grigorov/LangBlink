@@ -40,6 +40,37 @@ public class SettingsRulesTests
             Indicator = indicator, ShowOnWindowChange = showOnWindowChange, HideInFullScreen = hideInFullScreen,
         };
         Assert.Equal(shows, s.ShowsBubble((ChangeReason)reason, fullScreen));
+        Assert.Equal(shows, s.HiddenBecause((ChangeReason)reason, fullScreen) is null);
+    }
+
+    [Fact]
+    public void AHiddenBubbleNamesItsSetting()
+    {
+        var s = new Settings.Settings { ShowOnWindowChange = 0 };
+        Assert.Contains("ShowOnWindowChange", s.HiddenBecause(ChangeReason.WindowChanged, fullScreen: true));
+        Assert.Contains("HideInFullScreen", s.HiddenBecause(ChangeReason.Switched, fullScreen: true));
+        s.Indicator = IndicatorChoice.Never;
+        Assert.Contains("Indicator", s.HiddenBecause(ChangeReason.Switched, fullScreen: true));
+    }
+
+    [Fact]
+    public void ACopyChangesAlone()
+    {
+        var s = new Settings.Settings { Opacity = 25 };
+        Settings.Settings copy = s.Copy();
+        copy.Indicator = IndicatorChoice.Never;
+        Assert.Equal(25, copy.Opacity);
+        Assert.Equal(IndicatorChoice.Centre, s.Indicator);
+        Assert.Equal("Indicator 0 -> 3", Schema.Changes(s, copy));
+    }
+
+    [Fact]
+    public void ChangesNameEachValueThatDiffers()
+    {
+        var s = new Settings.Settings();
+        Assert.Equal("", Schema.Changes(s, s.Copy()));
+        Assert.Equal($"Opacity 85 -> 25, {Strings.LabelAutostart} 0 -> 1",
+            Schema.Changes(s, new Settings.Settings { Opacity = 25, Autostart = 1 }));
     }
 
     // theme, the Windows app mode is light
