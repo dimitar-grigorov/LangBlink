@@ -45,3 +45,16 @@ sealed class ExeFolder : IDisposable
 
     public void Dispose() => Directory.Delete(Path, recursive: true);
 }
+
+// A transport that answers every request with one body and notes what was asked.
+sealed class FixedTransport(byte[] body) : IUpdateTransport
+{
+    public List<string> Urls { get; } = [];
+
+    public TransferResult Get(string url, long maxBytes, TimeSpan limit, BodySink sink, CancelFlag? cancel = null,
+        Action<long>? progress = null)
+    {
+        Urls.Add(url);
+        return sink(body) ? TransferResult.Done : TransferResult.Failed(UpdateError.WriteFailed);
+    }
+}

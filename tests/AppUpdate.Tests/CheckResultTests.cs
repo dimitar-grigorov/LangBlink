@@ -26,6 +26,7 @@ public class CheckResultTests
         Assert.Equal((CheckStatus.Available, UpdateError.None), (result.Status, result.Error));
         Assert.Null(result.Asset);
         Assert.Equal(Page, result.Manifest!.Page);
+        Assert.Equal(Page, result.Page);
     }
 
     // 1. The manifest parses, app matches, protocol is supported, otherwise: failed, with the reason.
@@ -109,5 +110,21 @@ public class CheckResultTests
         var until = new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero);
         CheckResult result = CheckResult.Failed(UpdateError.RateLimited, "HTTP 429", until);
         Assert.Equal((CheckStatus.Failed, UpdateError.RateLimited, until), (result.Status, result.Error, result.RetryAt));
+    }
+
+    // A result that is not a failure always has a page to offer: the manifest's, else the app's own.
+    [Fact]
+    public void OffersTheAppsOwnPageWhenTheManifestNamesNone()
+    {
+        const string own = "https://github.com/dimitar-grigorov/LangBlink/releases";
+        CheckResult Check(byte[] manifest) =>
+            CheckResult.FromManifest(manifest, "LangBlink", Running, "exe", "windows", "x64", page: own);
+
+        CheckResult newer = Check(With(json => { json["protocol"] = 2; json.Remove("page"); }));
+        Assert.Equal((CheckStatus.Available, (UpdateAsset?)null, own), (newer.Status, newer.Asset, newer.Page));
+        Assert.Equal(own, Check(With(json => json.Remove("page"))).Page);
+        Assert.Equal(own, Check(With(json => { json["version"] = "0.1.0"; json.Remove("page"); })).Page);
+        Assert.Equal(Page, Check(Bytes(Example)).Page);
+        Assert.Null(Check(Bytes("garbage")).Page);
     }
 }

@@ -157,7 +157,8 @@ NativeAOT and CsWin32 findings (2026-12-04):
   protocol part about 46 KB is `System.Text.Json` and about 38 KB enum formatting its exception messages pull in
   (read from the map file). `JsonElement.TryGetDateTimeOffset` alone added 213 KB (it brings `TimeZoneInfo`), so
   `published` has a strict parser of its own. SHA-256 calls BCrypt directly: `IncrementalHash` cost 65,024 bytes
-  more. `DateTimeOffset.UtcNow` added 54 KB to the protocol part alone, 3,584 bytes once the transport is in.
+  more. `DateTimeOffset.UtcNow` added 54 KB to the protocol part alone, 3,584 bytes once the transport is in. The
+  review's fixes in the library (2026-12-04) added 2,560 bytes, measured on another probe.
 
 ## Release
 

@@ -78,7 +78,7 @@ UTF-8 JSON, at most 64 KB.
 | `app` | yes | The app's id. A client rejects a manifest for another app |
 | `version` | yes | `major.minor.patch` |
 | `published` | no | UTC time of the release, exactly in the form `2026-12-20T09:30:00Z` |
-| `page` | no | `https` page for people: release notes, manual download |
+| `page` | no | `https` page for people: release notes, manual download. Without it the client offers the app's own releases page wherever this document says `page` |
 | `notes` | no | Plain text, at most 2000 characters, shown as it is and never interpreted as markup |
 | `assets[].kind` | yes | `exe` (replaces the running exe), `setup` (an installer to run), `archive` (a zip of the app folder) |
 | `assets[].os`, `arch` | yes | `windows`; `x64`, `arm64`, `x86` |
@@ -87,8 +87,8 @@ UTF-8 JSON, at most 64 KB.
 | `assets[].sha256` | yes | Lower-case hex of the file |
 
 A client ignores fields it does not know. A field that is present must have the form above; a field given twice,
-or a URL the request rules below forbid (not `https`, plain `http` other than to loopback, a user name in it),
-rejects the manifest. Without `assets` the client can only offer `page`. A client that sees a higher `protocol`
+or a URL the request rules below forbid (not `https`, a user name in it; plain `http` to loopback only in a
+manifest that itself came from loopback), rejects the manifest. Without `assets` the client can only offer `page`. A client that sees a higher `protocol`
 than it supports reads only `app`, `version` and `page`, installs nothing and offers `page`.
 
 ## The client
@@ -96,10 +96,13 @@ than it supports reads only `app`, `version` and `page`, installs nothing and of
 ### Requests
 
 - `GET` over `https` only, through the system proxy, with `User-Agent: <App>/<version>`. No cookies, no
-  identifiers, no query parameters of its own. Plain `http` only to loopback, for tests.
-- Redirects are followed at most 10 times, each only to an address the client could ask directly: `https`, or
-  plain `http` to loopback in tests.
-- Limits: manifest 64 KB and 30 s; a download at most its declared `size`, with a deadline of 10 minutes.
+  identifiers, no query parameters of its own. Plain `http` only to loopback, for tests: as the manifest's own URL,
+  and inside a manifest only when that manifest came from loopback, so no release host can point the client at a
+  service on the user's machine.
+- Redirects are followed at most 10 times, each only to `https`, or to plain `http` on loopback when the address
+  that answered is itself on loopback.
+- Limits: manifest 64 KB and 30 s; a download at most its declared `size`, with a deadline of 10 minutes. A declared
+  `size` over the client's cap (100 MB unless the app sets another) is refused before anything is downloaded.
 - A source may add one request header (a token for a private project). The token is never logged.
 
 ### When to check
@@ -132,7 +135,8 @@ than it supports reads only `app`, `version` and `page`, installs nothing and of
   screen, presenting or in quiet hours. It offers "Update and restart", "Not now" and a link to `page`.
 - A manual check always answers: up to date, available, or the error.
 - "Install updates without asking" skips the question; the app then restarts into the new version when the session
-  is idle or locked.
+  is idle or locked. A version whose install failed that way is not tried again at every check: it is announced
+  once, like any other.
 
 ### Apps without a user interface
 
@@ -141,11 +145,12 @@ and applies its own restart rule; otherwise it reports the newer version in its 
 
 ### Installing (`kind: exe`)
 
-1. Try to create `<exe>.new` beside the running exe. Access denied means the folder is not the user's to write
-   (Program Files): install nothing and offer `page`.
+1. Delete an `<exe>.new` left from before, a read-only one too, then create it beside the running exe. Access
+   denied means the folder is not the user's to write (Program Files): install nothing and offer `page`.
 2. Download into that file, computing SHA-256 while writing. Stop at `size` bytes.
 3. Size and SHA-256 must match the manifest. Otherwise delete the file and report the error.
-4. Rename the running exe to `<exe>.old`, rename `.new` to the exe's name; if the second step fails, rename back.
+4. Rename the running exe to `<exe>.old`, rename `.new` to the exe's name; when another program holds `.new`
+   (a scanner), try that for about a second; if it still fails, rename back.
 5. Start the new exe with `--restarted` and exit. The new process waits up to 10 s for the old one, deletes
    `.old`, and records its version where the installer recorded it.
 

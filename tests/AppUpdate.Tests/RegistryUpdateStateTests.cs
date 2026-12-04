@@ -2,10 +2,11 @@ using Microsoft.Win32;
 
 namespace AppUpdate.Tests;
 
-// On a scratch key of its own: never an app's real key, nor the one LangBlink.Tests uses at the same time.
+// On a scratch key of its own: never an app's real key, nor the one LangBlink.Tests uses at the same time, nor that of
+// another run of these tests in another folder, hence the process id.
 public sealed class RegistryUpdateStateTests : IDisposable
 {
-    const string Root = @"Software\AppUpdate.unit-tests", Key = Root + @"\State";
+    static readonly string Root = @"Software\AppUpdate.unit-tests-" + Environment.ProcessId, Key = Root + @"\State";
 
     public void Dispose() => Registry.CurrentUser.DeleteSubKeyTree(Root, throwOnMissingSubKey: false);
 

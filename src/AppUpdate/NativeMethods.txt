@@ -13,6 +13,7 @@ MoveFileEx
 RegDeleteKeyValue
 RegGetValue
 RegSetKeyValue
+SetFileAttributes
 WinHttpCloseHandle
 WinHttpConnect
 WinHttpCrackUrl
