@@ -1,7 +1,9 @@
 # Roadmap
 
 State on 2026-12-04: steps 1 and 2 are done (the build skeleton; the app shell with tray icon, menu, command line
-and single instance, 843 KB, 1.4 MB private working set); step 3 is next. `proto/` holds the measured NativeAOT prototype (the starting point for steps 2 to 4, deleted
+and single instance, 843 KB, 1.4 MB private working set) and step 10 (the update library's protocol logic, done
+early in its own git worktree with the owner's leave for a second agent). In progress: step 3. `proto/` holds the
+measured NativeAOT prototype (the starting point for steps 2 to 4, deleted
 at the end of step 4), `tools/` the measuring scripts (`measure.js` and
 `layout-trigger` stay, `measure-run.js` goes with the prototype). `reference/gnome/` is the look to copy; the owner
 removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file when a step
@@ -177,22 +179,16 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
 > *Recommendation:* judge the labels as a colleague who has never seen the app would.
 > *A yes:* freezes the registry value names; after the first release a rename needs a migration step.
 
-### 10. Update library: protocol
-
-- **Build:** `src/AppUpdate`: `UpdateManifest`, `AppVersion`, `UpdateSchedule`, `UpdatePolicy`, `IUpdateState`,
-  `UpdateSource`. `tests/AppUpdate.Tests`.
-- **Port from LangCue:** `update/schedule.cpp`, the parsing in `updater.cpp`, `tests/schedule_test.cpp`,
-  `tests/updater_test.cpp`.
-- **Verify:** unit tests for every row of the "What a check decides" list and every schedule rule in
-  [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md): intervals 1, 7, 30 and 45 days, back-off 1, 2, 4 hours capped at the
-  interval, clock set back, first run waits one interval, a version announced once.
-
 ### 11. Update library: transport and install
 
 - **Build:** `WinHttpTransport`, `UpdateClient.Check` and `Download` (one file handle, SHA-256 while writing, size
   cap, deadline, cancel), `ExeSwap`, `Cleanup`, `RegistryUpdateState`. `tools/fake-update-server.cs` with all
-  modes of the protocol document. `tools/manifest.cs` writes `update.json` for a set of files. Both in C#, since
-  the tests and the release run them and the owner prefers no JavaScript there (2026-12-04).
+  modes of the protocol document. `tools/manifest.cs` writes `update.json` for a set of files. Both in C#: the C#
+  tests host the fake server in-process, so no Node runs inside `dotnet test`; it also shows whether C# tools are
+  a complication (open decision 8).
+- **From step 10:** `CheckResult.FromManifest` is the pure decision that `Check()` wraps; transport failures use
+  `CheckResult.Failed(error, detail, retryAt)`; `UpdateManifest.MaxBytes` is the 64 KB cap; `UpdateSource.IsAllowedUrl`
+  is also the rule for redirects; `UpdateSchedule.StampFirstStart` stamps a new install.
 - **Port from LangCue:** `update/http.cpp`, the swap and leftovers in `updater.cpp`, `tools/fake-release-server.js`.
 - **Verify:** the test project starts the fake server and runs the client against every mode with a small dummy
   exe in a temp folder: the expected result per mode as in the protocol's table; after `good` the target file has
@@ -211,7 +207,9 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
   whose file version is 99.0.0 and no `.old` is left. Repeat with `badhash` (error page, version unchanged) and
   `slow` (Cancel leaves the old exe). **Gates:** exe grows by at most 400 KB over step 9; 30 s after a check at
   most the value before + 1.0 MB. If the size gate fails, replace `System.Text.Json` with a port of LangCue's
-  `update/json.cpp`. `tools/build.js` passes no MSBuild property through yet; the 99.0.0 build needs that.
+  `update/json.cpp`. `tools/build.js` passes no MSBuild property through yet; the 99.0.0 build needs that. The
+  size gate is tight: the protocol part alone added 220 KB to a probe (DEVELOPMENT.md, NativeAOT findings), so
+  measure the clock too (`DateTimeOffset.UtcNow` cost 54 KB there).
 
 > **Owner check 5: the update question.**
 > *What it is about:* when a newer version is found, LangBlink asks once in a small dialog: "LangBlink 0.2.0 is
@@ -240,8 +238,8 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
 - **Build:** `.github/workflows/ci.yml` and `release.yml` as described in ARCHITECTURE.md, actions pinned by
   commit hash as in LangCue. Bring README.md up to what was built; remove "in development" only at the release.
   Two loose ends from step 1: the native link is not reproducible (the link timestamp; try the linker's
-  `/Brepro`), and the version resource gives `LangBlink.dll` as the original file name. Before the workflows,
-  `tools/build.js` and `tools/version.js` become C# files run by `dotnet run`, so CI needs no JavaScript.
+  `/Brepro`), and the version resource gives `LangBlink.dll` as the original file name. Open decision 8 (JavaScript
+  in the build and CI) is settled before the workflows are written.
 - **From the owner (2026-12-04):** a README read at a glance: what it does, a small GIF of the bubble appearing and
   fading (rendered from our own frames), install in a line or two, a short privacy note, the licence, a settings
   screenshot further down; no milliseconds and such. Settings, install folder, updates, command line and the
@@ -290,11 +288,16 @@ by position among the layouts set up in Windows (`src/ui/palette.cpp`, English a
 those layouts and store the colour by language tag, so adding a language moves no colour (a suggestion). Another
 way to see a change, should Windows ever offer one (owner, 2026-12-04): `LayoutReader` is the only place that
 reads, and `ScriptedLayouts` already stands in for it; what LangCue tried is under "Windows findings" in
-DEVELOPMENT.md.
+DEVELOPMENT.md. Low priority, from the owner (2026-12-04): a 32-bit build and older Windows versions. To check
+first: whether NativeAOT on .NET 11 builds `win-x86`, and the oldest Windows that .NET 11 supports (a web search
+on 2026-12-04 did not settle either); a Windows older than that needs another runtime. The owner's idea for it: a
+separate csproj over the same sources, on another .NET version or library if needed; not now. The update manifest
+already allows `x86` assets.
 
 ## Open decisions for the owner
 
-Each stands on its own. None blocks steps 1 to 14; the first three block the release.
+Each stands on its own. The first three block the release, the eighth is wanted before step 14, the rest block
+nothing.
 
 1. **Licence of the repository.** There is none, and a public repository without one gives nobody the right to
    use the code. The owner leans to GPL-3.0 (2026-12-04). *Example:* GPL-3.0 in one file `LICENSE`; flag-icons'
@@ -326,6 +329,14 @@ Each stands on its own. None blocks steps 1 to 14; the first three block the rel
 7. **Default opacity.** GNOME's default is 85 %, your own setting there is 25 %. *Example:* owner check 1 shows
    85 %; the sheet shows both. *Recommendation:* keep 85 % as the default, it reads better on busy backgrounds.
    *A yes to 25 %:* one number in `Settings`.
+8. **JavaScript in the build, the release and CI.** The owner would rather not depend on it there, but whether
+   all-C# tools are an over-complication is still to be seen (2026-12-04). `build.js`, `version.js` and
+   `measure.js` are Node, following the owner's rule for the agents' helper scripts during development; since
+   .NET 10 a single C# file runs with `dotnet run tools/x.cs` (checked with SDK 11). Step 11's fake server and
+   manifest writer in C# are the first trial. *Recommendation:* decide before step 14 from how step 11 went.
+   *A yes to C#:* `build.js` and `version.js` become C# files before CI; `flags.js` and `measure.js` stay Node as
+   development helpers.
+
 ## Ruled out
 
 - **Keyboard or mouse hooks, raw input, simulated input:** endpoint security flags them as keylogging, and in one

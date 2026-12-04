@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- net10.0 so .NET 10 apps can use it too; the protocol is in docs/UPDATE-PROTOCOL.md -->
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AppUpdate.Tests" />
+  </ItemGroup>
+
+</Project>

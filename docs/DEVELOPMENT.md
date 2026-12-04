@@ -127,6 +127,10 @@ NativeAOT and CsWin32 findings (2026-12-04):
   reflection metadata: about 69 KB of exe. The parsed command line is a class for that reason.
 - The tray tooltip holds at most 127 characters; a longer one throws when copied into CsWin32's fixed buffer.
 - `measure.js` prints "not running" in its DLL column when the process runs without the security product's DLL.
+- The update library (step 10) adds 220,160 bytes to a NativeAOT probe with LangBlink's settings: about 46 KB is
+  `System.Text.Json`, about 38 KB enum formatting its exception messages pull in (read from the map file).
+  `JsonElement.TryGetDateTimeOffset` alone added 213 KB (it brings `TimeZoneInfo`), so `published` has a strict
+  parser of its own; `DateTimeOffset.UtcNow` alone added 54 KB.
 
 ## Release
 

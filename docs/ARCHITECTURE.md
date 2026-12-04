@@ -38,8 +38,7 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
 src/AppUpdate/                the reusable update client library (net10.0), no reference to LangBlink
 tests/LangBlink.Tests/        xUnit, pure logic and the renderer
 tests/AppUpdate.Tests/        xUnit, protocol logic, and the client against the fake server
-tools/                        build.js and version.js (C# before CI), manifest.cs, fake-update-server.cs,
-                              flags.js and measure.js (development only),
+tools/                        build.js, version.js, manifest.cs, fake-update-server.cs, flags.js, measure.js,
                               Sheet/ (contact sheets), WinTest/ (screenshots and messages to our own windows),
                               layout-trigger/ (real layout switches, run by the owner)
 installer/LangBlink.iss
@@ -294,19 +293,19 @@ package.
 |---|---|
 | `UpdateManifest` | Parses and validates `update.json` (`System.Text.Json`'s `JsonDocument`, no serializer) |
 | `AppVersion` | `major.minor.patch` parse and compare |
-| `UpdateSchedule` | Pure: when the next check is due, from interval, last success, last attempt, failures |
+| `UpdateSchedule` | Pure: when the next check is due, from interval, last success, last attempt, failures, a time a rate-limited reply named, and now |
 | `IUpdateTransport`, `WinHttpTransport` | GET text with a size cap; GET to a file with size cap, deadline, progress, cancel, SHA-256 computed while writing. WinHTTP with the system proxy; plain http only to loopback |
-| `UpdateSource` | The manifest URL and an optional request header: `GitHub(owner, repo)`, `GitLab(host, project, token)`, `Url(https)` |
+| `UpdateSource` | The manifest URL: `GitHub(owner, repo)`, `Url(https)`; `GitLab(host, project, token)` with its request header comes with roadmap step 18 |
 | `IUpdateState`, `RegistryUpdateState` | Last check, notified version, last run version |
 | `UpdateClient` | `Check()` returns up to date, available, or failed with a reason; `Download()` verifies; `ExeSwap.Apply()` renames the running exe to `.old`, moves the new one in, rolls back on failure; `Cleanup()` removes leftovers |
-| `UpdatePolicy` | Pure: given state, settings and a check result, what to do: nothing, announce once, install silently |
+| `UpdatePolicy` | Pure, for automatic checks: given state, settings and a check result, what to do: nothing, announce once, install silently. A manual check always answers |
 
 All calls are synchronous and take a cancel flag. A GUI app runs them on its own thread; a console or service app
 calls them inline and may install silently.
 
 ### In LangBlink (`Updates/`)
 
-`UpdateController` owns the hourly timer tick, starts the worker thread, receives the result as a posted message,
+`UpdateController` owns the random 1 to 5 minute wait after start and the hourly timer tick, starts the worker thread, receives the result as a posted message,
 and performs the swap on the UI thread so an exit cannot cut it in half. `UpdateDialog` is one task dialog with
 three pages: the question ("Update and restart", "Not now", a link to what is new), the download with progress and
 Cancel, and the error with "Try again" and the releases page. When the user cannot take a dialog (full screen,
@@ -349,9 +348,9 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
 - `build.cmd` runs `tools/build.js`: `build` publishes `bin\LangBlink.exe`; `build test` also runs the unit tests;
   `build setup` also compiles `bin\LangBlink-Setup.exe`. Warnings are errors, including trim and AOT warnings.
 - The version lives in `Directory.Build.props`. `tools/version.js --check <tag>` fails a release whose tag differs.
-- What the build, the release and CI run needs no JavaScript, the owner's preference (2026-12-04): `build.js` and
-  `version.js` become C# files run by `dotnet run` before CI is written, the manifest writer and the fake update
-  server are C# from the start. Node stays for the agents' development helpers (`measure.js`, `flags.js`).
+- Whether the build, the release and CI should run without JavaScript is open (ROADMAP.md, open decision 8). The
+  manifest writer and the fake update server are C# either way: the tests are C# and host the server in-process,
+  so no Node runs inside `dotnet test`.
 - Publish settings measured on the prototype (2026-12-04): size optimisation, invariant globalization, system
   resource keys, workstation non-concurrent GC, `System.GC.HeapHardLimit` 32 MB, `IlcDehydrate=false`, no stack
   trace data, no event source, no debugger support, `ControlFlowGuard=Guard` (14.8 KB of exe, 2026-12-04).
