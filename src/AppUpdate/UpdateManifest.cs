@@ -187,17 +187,23 @@ public sealed class UpdateManifest
     }
 
     // The protocol's UTC form only, 2026-12-20T09:30:00Z. JsonElement.TryGetDateTimeOffset also reads a local time,
-    // which brought TimeZoneInfo and about 210 KB into a NativeAOT exe (2026-12-04). A date-only DateTime plus ticks
-    // keeps the leap-second code of the other constructors out.
+    // which brought TimeZoneInfo and about 210 KB into a NativeAOT exe (2026-12-04).
     internal static bool TryParseUtc(ReadOnlySpan<char> s, out DateTimeOffset time)
     {
         time = default;
-        if (s.Length != 20 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' || s[16] != ':' || s[19] != 'Z' ||
-            !Digits(s[..4], out int year) || !Digits(s[5..7], out int month) || !Digits(s[8..10], out int day) ||
-            !Digits(s[11..13], out int hour) || !Digits(s[14..16], out int minute) || !Digits(s[17..19], out int second))
-            return false;
-        if (year < 1 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 ||
-            minute > 59 || second > 59)
+        return s.Length == 20 && s[4] == '-' && s[7] == '-' && s[10] == 'T' && s[13] == ':' && s[16] == ':' && s[19] == 'Z' &&
+            Digits(s[..4], out int year) && Digits(s[5..7], out int month) && Digits(s[8..10], out int day) &&
+            Digits(s[11..13], out int hour) && Digits(s[14..16], out int minute) && Digits(s[17..19], out int second) &&
+            TryUtc(year, month, day, hour, minute, second, out time);
+    }
+
+    // False for a time that does not exist. A date-only DateTime plus ticks keeps the leap-second code of the other
+    // constructors out.
+    internal static bool TryUtc(int year, int month, int day, int hour, int minute, int second, out DateTimeOffset time)
+    {
+        time = default;
+        if (year is < 1 or > 9999 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) ||
+            hour > 23 || minute > 59 || second > 59)
             return false;
         long ticks = new DateTime(year, month, day).Ticks + hour * TimeSpan.TicksPerHour + minute * TimeSpan.TicksPerMinute +
             second * TimeSpan.TicksPerSecond;
@@ -205,9 +211,12 @@ public sealed class UpdateManifest
         return true;
     }
 
-    static bool Digits(ReadOnlySpan<char> s, out int value)
+    // ASCII digits only; at most 9 of them, so the value cannot overflow.
+    internal static bool Digits(ReadOnlySpan<char> s, out int value)
     {
         value = 0;
+        if (s.IsEmpty || s.Length > 9)
+            return false;
         foreach (char c in s)
         {
             if (!char.IsAsciiDigit(c))

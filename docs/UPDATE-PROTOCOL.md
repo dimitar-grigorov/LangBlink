@@ -97,7 +97,8 @@ than it supports reads only `app`, `version` and `page`, installs nothing and of
 
 - `GET` over `https` only, through the system proxy, with `User-Agent: <App>/<version>`. No cookies, no
   identifiers, no query parameters of its own. Plain `http` only to loopback, for tests.
-- Redirects are followed only to `https`.
+- Redirects are followed at most 10 times, each only to an address the client could ask directly: `https`, or
+  plain `http` to loopback in tests.
 - Limits: manifest 64 KB and 30 s; a download at most its declared `size`, with a deadline of 10 minutes.
 - A source may add one request header (a token for a private project). The token is never logged.
 
@@ -174,20 +175,22 @@ page. Levels 2 and 3 do.
 
 ## Testing a client
 
-`tools/fake-update-server.cs <newer exe> [port]` serves `/update.json` and the file on `127.0.0.1`. Modes, chosen
+`dotnet run tools/fake-update-server.cs -- <newer exe> [port]` serves `/update.json` and the file on `127.0.0.1`,
+port 8765 by default. The version it offers is the one in the exe's version resource, else 99.0.0. Modes, chosen
 with `?mode=` on the manifest URL or switched at run time with `GET /mode?mode=...`:
 
 | Mode | Serves | The client must |
 |---|---|---|
 | `good` | A newer version with the right hash | Offer and install it |
-| `same`, `older` | The running version, an older one | Say it is up to date |
+| `same`, `older` | The version the client names in its `User-Agent`, an older one | Say it is up to date |
 | `badhash` | A wrong `sha256` | Install nothing, report the mismatch |
-| `badsize` | A wrong `size` | Install nothing |
+| `badsize` | A `size` one byte more than the file | Install nothing |
 | `nohash` | An asset without `sha256` | Reject the manifest |
 | `wrongapp` | Another `app` | Reject the manifest |
 | `protocol2` | `"protocol": 2` | Install nothing, offer the page |
 | `noasset` | Only an `arm64` asset | Offer the page |
-| `slow` | The file over about 5 s | Show progress, allow Cancel |
-| `redirect` | A 302 to the file | Follow it |
-| `ratelimit` | 429 with `Retry-After` | Report until when, back off |
-| `garbage` | Not JSON | Report an unexpected reply |
+| `slow` | The file in 50 parts over about 5 s, without `Content-Length` | Show progress, allow Cancel |
+| `redirect` | A 302 for the manifest and one for the file | Follow them |
+| `badredirect` | A 302 to plain `http` on another host | Refuse it |
+| `ratelimit` | 429 with `Retry-After: 1800` | Report until when, back off |
+| `garbage` | An HTML page with status 200 | Report an unexpected reply |
