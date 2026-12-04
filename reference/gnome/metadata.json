@@ -1,0 +1,9 @@
+{
+  "uuid": "grigorov-gnome-tweaks@grigorov",
+  "name": "Grigorov GNOME Tweaks",
+  "description": "Small switchable GNOME fixes.\n\n• Layout OSD: a bubble with the keyboard layout on every switch, also over password dialogs.\n• Remote Alt fix: Alt+Shift in a remote desktop window doesn't open the remote app's menu.",
+  "settings-schema": "org.gnome.shell.extensions.grigorov-gnome-tweaks",
+  "shell-version": [
+    "48"
+  ]
+}
