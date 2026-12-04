@@ -25,4 +25,72 @@ internal static class Strings
         string text = $"{Title}: {(language.Length > 0 ? language : code)}";
         return layout.Length > 0 && layout != language ? $"{text}\n{layout}" : text;
     }
+
+    // The settings: tabs, groups, then each setting with its choices. Schema.cs puts them in order.
+    public const string TabBasic = "Basic";
+    public const string TabAdvanced = "Advanced";
+
+    public const string GroupIndicator = "Indicator";
+    public const string GroupPosition = "Position";
+    public const string GroupLook = "Look";
+    public const string GroupGeneral = "General";
+    public const string GroupTiming = "Timing";
+    public const string GroupBehaviour = "Behaviour";
+    public const string GroupTray = "Tray";
+    public const string GroupUpdates = "Updates";
+    public const string GroupDiagnostics = "Diagnostics";
+
+    public const string UnitPercentOfWidth = "% of width";
+    public const string UnitPercentOfHeight = "% of height";
+    public const string UnitPercent = "%";
+    public const string UnitPoints = "pt";
+    public const string UnitPixels = "px";
+    public const string UnitMilliseconds = "ms";
+
+    public const string LabelIndicator = "Show the indicator";
+    public const string IndicatorCentre = "In the centre of the screen";
+    public const string IndicatorCaretOrCentre = "At the text caret, in the centre when no caret is found";
+    public const string IndicatorCaretOnly = "At the text caret only";
+    public const string IndicatorNever = "Never";
+
+    public const string LabelContent = "Content";
+    public const string ContentFlagAndCode = "Flag and code";
+    public const string ContentCodeOnly = "Code only";
+    public const string ContentFlagOnly = "Flag only";
+
+    public const string LabelPositionX = "Horizontal position";
+    public const string LabelPositionY = "Vertical position";
+
+    public const string LabelTheme = "Colours";
+    public const string ThemeDark = "Dark";
+    public const string ThemeLight = "Light";
+    public const string ThemeMatchWindows = "Match Windows";
+
+    public const string LabelOpacity = "Background opacity";
+    public const string LabelFlagSize = "Flag size";
+    public const string LabelTextSize = "Text size";
+    public const string LabelBorderWidth = "Border";
+    public const string LabelAutostart = "Start with Windows";
+
+    public const string LabelUpdateCheck = "Check for updates";
+    public const string UpdateNever = "Never";
+    public const string UpdateDaily = "Daily";
+    public const string UpdateWeekly = "Weekly";
+    public const string UpdateMonthly = "Monthly";
+    // For a number of days set in the registry that the list does not name.
+    public static string UpdateEveryDays(int days) => $"Every {days} days";
+
+    public const string LabelDuration = "Duration";
+    public const string LabelFadeOut = "Fade-out";
+    public const string LabelShowOnWindowChange = "Also show when switching to a window with another language";
+    public const string LabelHideInFullScreen = "Hide in games and presentations";
+
+    public const string LabelTrayStyle = "Tray icon";
+    public const string TrayAppIcon = "LangBlink icon";
+    public const string TrayHidden = "Hidden";
+    public const string TrayCode = "Language code";
+    public const string TrayFlag = "Flag";
+
+    public const string LabelUpdateAutomatically = "Install updates without asking";
+    public const string LabelDiagnosticLog = "Write a diagnostic log";
 }

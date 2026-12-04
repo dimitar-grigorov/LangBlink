@@ -1,0 +1,148 @@
+using LangBlink.Settings;
+using Microsoft.Win32;
+
+namespace LangBlink.Tests;
+
+// On scratch keys in place of Run and StartupApproved\Run, never the real ones.
+public sealed class AutostartTests : IDisposable
+{
+    const string Name = "LangBlink";
+    const string Exe = @"C:\Somewhere\LangBlink.exe";
+
+    readonly ScratchKey scratch = new("Autostart");
+    readonly Autostart autostart;
+
+    public AutostartTests() => autostart = Make(Exe);
+
+    public void Dispose() => scratch.Dispose();
+
+    Autostart Make(string exe) => new(scratch.Path + @"\Run", scratch.Path + @"\Approved", Name, exe);
+
+    // What Task Manager writes: 2 or 3 in the first byte, then a time.
+    void Approve(byte first)
+    {
+        using RegistryKey key = scratch.Open("Approved");
+        key.SetValue(Name, new byte[] { first, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8 }, RegistryValueKind.Binary);
+    }
+
+    void Run(string command)
+    {
+        using RegistryKey key = scratch.Open("Run");
+        key.SetValue(Name, command);
+    }
+
+    [Fact]
+    public void OffUntilSwitchedOn()
+    {
+        Assert.False(autostart.Enabled);
+        Assert.False(autostart.PointsHere);
+        Assert.False(autostart.Repair());
+        Assert.False(scratch.Exists("Run"));
+    }
+
+    [Fact]
+    public void OnWritesTheQuotedExe()
+    {
+        Assert.True(autostart.Set(true));
+        Assert.True(autostart.Enabled);
+        Assert.True(autostart.PointsHere);
+        Assert.Equal("\"" + Exe + "\"", scratch.Value(Name, "Run"));
+        using RegistryKey run = scratch.Open("Run");
+        Assert.Equal(RegistryValueKind.String, run.GetValueKind(Name));
+    }
+
+    [Fact]
+    public void OffRemovesTheValue()
+    {
+        Assert.True(autostart.Set(true));
+        Assert.True(autostart.Set(false));
+        Assert.False(autostart.Enabled);
+        Assert.Empty(scratch.Names("Run"));
+        // off again is not a failure
+        Assert.True(autostart.Set(false));
+    }
+
+    [Fact]
+    public void SwitchedOffInTaskManagerIsOff()
+    {
+        Assert.True(autostart.Set(true));
+        Approve(3);
+        Assert.False(autostart.Enabled);
+        // the entry itself is still this exe's
+        Assert.True(autostart.PointsHere);
+
+        Approve(2);
+        Assert.True(autostart.Enabled);
+    }
+
+    [Fact]
+    public void OnAlsoClearsTaskManagersSwitch()
+    {
+        Assert.True(autostart.Set(true));
+        Approve(3);
+        Assert.True(autostart.Set(true));
+        Assert.True(autostart.Enabled);
+        Assert.Empty(scratch.Names("Approved"));
+    }
+
+    [Fact]
+    public void ARunValueForAnotherExeThatExistsIsKept()
+    {
+        string other = Environment.ProcessPath!;
+        Run($"\"{other}\" --log");
+        // a LangBlink does start with Windows, only not this copy
+        Assert.True(autostart.Enabled);
+        Assert.False(autostart.PointsHere);
+        Assert.False(autostart.Repair());
+        Assert.Equal($"\"{other}\" --log", scratch.Value(Name, "Run"));
+
+        // switching it on here takes the entry over
+        Assert.True(autostart.Set(true));
+        Assert.True(autostart.PointsHere);
+    }
+
+    [Fact]
+    public void ARunValueForAnExeThatIsGoneIsRepaired()
+    {
+        Run(@"""C:\Gone\LangBlink.unit-tests\LangBlink.exe""");
+        Assert.True(autostart.Enabled);
+        Assert.False(autostart.PointsHere);
+        Assert.True(autostart.Repair());
+        Assert.True(autostart.PointsHere);
+        Assert.Equal("\"" + Exe + "\"", scratch.Value(Name, "Run"));
+        Assert.False(autostart.Repair());
+    }
+
+    [Fact]
+    public void TheSameExeInAnotherCaseIsThisOne()
+    {
+        Run("\"" + Exe.ToUpperInvariant() + "\"");
+        Assert.True(autostart.PointsHere);
+        Assert.False(autostart.Repair());
+    }
+
+    [Fact]
+    public void ARunValueThatIsNotTextIsNoEntry()
+    {
+        using (RegistryKey key = scratch.Open("Run"))
+            key.SetValue(Name, 1, RegistryValueKind.DWord);
+        Assert.False(autostart.Enabled);
+        Assert.False(autostart.PointsHere);
+    }
+
+    [Theory]
+    [InlineData(@"""C:\a b\x.exe""", @"C:\a b\x.exe")]
+    [InlineData(@"""C:\a b\x.exe"" --log", @"C:\a b\x.exe")]
+    [InlineData(@"C:\a\x.exe", @"C:\a\x.exe")]
+    [InlineData(@"""C:\a\x.exe", @"C:\a\x.exe")]
+    [InlineData("", "")]
+    public void TheTargetIsTheQuotedPart(string command, string target) =>
+        Assert.Equal(target, Autostart.Target(command));
+
+    [Fact]
+    public void AProfileHasNoAutostart()
+    {
+        Assert.Null(Autostart.ForApp("test", Exe));
+        Assert.NotNull(Autostart.ForApp(null, Exe));
+    }
+}

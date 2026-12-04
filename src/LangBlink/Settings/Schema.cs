@@ -1,0 +1,182 @@
+using System.Text;
+
+namespace LangBlink.Settings;
+
+// How a setting is edited: a check box, a number with limits, or one of several named values.
+internal enum SettingKind { Switch, Number, Choice }
+
+// The field of a setting, to read and to write.
+internal delegate ref int SettingField(Settings settings);
+
+// One value of a choice setting. A choice that is not available in this build keeps its number for a later one.
+internal sealed class SettingChoice(int value, string label, bool available = true)
+{
+    public int Value => value;
+    public string Label => label;
+    public bool Available => available;
+}
+
+// One setting: storage, limits and presentation.
+internal sealed class SettingRow
+{
+    // The registry value; never reused with another meaning, so an older version can read newer data. Empty for a
+    // setting kept elsewhere, such as the Run key.
+    public required string Name { get; init; }
+    public required SettingField Field { get; init; }
+    public SettingKind Kind { get; init; }
+    public int Min { get; init; }
+    public int Max { get; init; }
+    public int Step { get; init; } = 1;
+    public int Default { get; init; }
+    // Number: shown after the field.
+    public string Unit { get; init; } = "";
+    public required string Tab { get; init; }
+    public required string Group { get; init; }
+    public required string Label { get; init; }
+    // Choice: in the order shown.
+    public SettingChoice[] Choices { get; init; } = [];
+    // Choice: every number from Min to Max is valid, the choices only name some of them.
+    public bool AnyInRange { get; init; }
+
+    public bool Stored => Name.Length > 0;
+
+    // The value brought within the limits; a choice this build does not offer becomes the default.
+    public int Fix(int value)
+    {
+        value = Math.Clamp(value, Min, Max);
+        if (Kind != SettingKind.Choice || AnyInRange)
+            return value;
+        foreach (SettingChoice choice in Choices)
+            if (choice.Value == value && choice.Available)
+                return value;
+        return Default;
+    }
+}
+
+// The one list of settings, in display order: consecutive rows of one tab and group are shown together.
+internal static class Schema
+{
+    static readonly Settings defaults = new();
+
+    public static readonly SettingRow[] Rows =
+    [
+        Choice("Indicator", s => ref s.Indicator, Strings.TabBasic, Strings.GroupIndicator, Strings.LabelIndicator,
+        [
+            new(IndicatorChoice.Centre, Strings.IndicatorCentre),
+            // with the caret module
+            new(IndicatorChoice.CaretOrCentre, Strings.IndicatorCaretOrCentre, available: false),
+            new(IndicatorChoice.CaretOnly, Strings.IndicatorCaretOnly, available: false),
+            new(IndicatorChoice.Never, Strings.IndicatorNever),
+        ]),
+        Choice("Content", s => ref s.Content, Strings.TabBasic, Strings.GroupIndicator, Strings.LabelContent,
+        [
+            new(ContentChoice.FlagAndCode, Strings.ContentFlagAndCode),
+            new(ContentChoice.CodeOnly, Strings.ContentCodeOnly),
+            new(ContentChoice.FlagOnly, Strings.ContentFlagOnly),
+        ]),
+        Number("PositionX", s => ref s.PositionX, 0, 100, 5, Strings.UnitPercentOfWidth, Strings.TabBasic,
+            Strings.GroupPosition, Strings.LabelPositionX),
+        Number("PositionY", s => ref s.PositionY, 0, 100, 5, Strings.UnitPercentOfHeight, Strings.TabBasic,
+            Strings.GroupPosition, Strings.LabelPositionY),
+        Choice("Theme", s => ref s.Theme, Strings.TabBasic, Strings.GroupLook, Strings.LabelTheme,
+        [
+            new(ThemeChoice.Dark, Strings.ThemeDark),
+            new(ThemeChoice.Light, Strings.ThemeLight),
+            new(ThemeChoice.MatchWindows, Strings.ThemeMatchWindows),
+        ]),
+        Number("Opacity", s => ref s.Opacity, 0, 100, 5, Strings.UnitPercent, Strings.TabBasic, Strings.GroupLook,
+            Strings.LabelOpacity),
+        Number("FlagSize", s => ref s.FlagSize, 8, 48, 1, Strings.UnitPoints, Strings.TabBasic, Strings.GroupLook,
+            Strings.LabelFlagSize),
+        Number("TextSize", s => ref s.TextSize, 8, 48, 1, Strings.UnitPoints, Strings.TabBasic, Strings.GroupLook,
+            Strings.LabelTextSize),
+        Number("BorderWidth", s => ref s.BorderWidth, 0, 4, 1, Strings.UnitPixels, Strings.TabBasic, Strings.GroupLook,
+            Strings.LabelBorderWidth),
+        Switch("", s => ref s.Autostart, Strings.TabBasic, Strings.GroupGeneral, Strings.LabelAutostart),
+        Choice("UpdateCheckDays", s => ref s.UpdateCheckDays, Strings.TabBasic, Strings.GroupGeneral,
+            Strings.LabelUpdateCheck,
+        [
+            new(0, Strings.UpdateNever),
+            new(1, Strings.UpdateDaily),
+            new(7, Strings.UpdateWeekly),
+            new(30, Strings.UpdateMonthly),
+        ], max: 60),
+
+        Number("DurationMs", s => ref s.DurationMs, 200, 5000, 100, Strings.UnitMilliseconds, Strings.TabAdvanced,
+            Strings.GroupTiming, Strings.LabelDuration),
+        Number("FadeOutMs", s => ref s.FadeOutMs, 0, 2000, 50, Strings.UnitMilliseconds, Strings.TabAdvanced,
+            Strings.GroupTiming, Strings.LabelFadeOut),
+        Switch("ShowOnWindowChange", s => ref s.ShowOnWindowChange, Strings.TabAdvanced, Strings.GroupBehaviour,
+            Strings.LabelShowOnWindowChange),
+        Switch("HideInFullScreen", s => ref s.HideInFullScreen, Strings.TabAdvanced, Strings.GroupBehaviour,
+            Strings.LabelHideInFullScreen),
+        Choice("TrayStyle", s => ref s.TrayStyle, Strings.TabAdvanced, Strings.GroupTray, Strings.LabelTrayStyle,
+        [
+            new(TrayChoice.AppIcon, Strings.TrayAppIcon),
+            new(TrayChoice.Hidden, Strings.TrayHidden),
+            // with the tray styles
+            new(TrayChoice.Code, Strings.TrayCode, available: false),
+            new(TrayChoice.Flag, Strings.TrayFlag, available: false),
+        ]),
+        Switch("UpdateAutomatically", s => ref s.UpdateAutomatically, Strings.TabAdvanced, Strings.GroupUpdates,
+            Strings.LabelUpdateAutomatically),
+        Switch("DiagnosticLog", s => ref s.DiagnosticLog, Strings.TabAdvanced, Strings.GroupDiagnostics,
+            Strings.LabelDiagnosticLog),
+    ];
+
+    // Brings every value within its limits.
+    public static void Clamp(Settings settings)
+    {
+        foreach (SettingRow row in Rows)
+        {
+            ref int value = ref row.Field(settings);
+            value = row.Fix(value);
+        }
+    }
+
+    // For the log: the settings that differ from the default as "Opacity=25 Theme=1", "defaults" when none does.
+    public static string Describe(Settings settings)
+    {
+        var text = new StringBuilder();
+        foreach (SettingRow row in Rows)
+        {
+            int value = row.Field(settings);
+            if (value == row.Default)
+                continue;
+            if (text.Length > 0)
+                text.Append(' ');
+            text.Append(row.Stored ? row.Name : row.Label).Append('=').Append(value);
+        }
+        return text.Length > 0 ? text.ToString() : "defaults";
+    }
+
+    static SettingRow Switch(string name, SettingField field, string tab, string group, string label) => new()
+    {
+        Name = name, Field = field, Kind = SettingKind.Switch, Min = 0, Max = 1, Default = field(defaults), Tab = tab,
+        Group = group, Label = label,
+    };
+
+    static SettingRow Number(string name, SettingField field, int min, int max, int step, string unit, string tab,
+        string group, string label) => new()
+    {
+        Name = name, Field = field, Kind = SettingKind.Number, Min = min, Max = max, Step = step, Unit = unit,
+        Default = field(defaults), Tab = tab, Group = group, Label = label,
+    };
+
+    // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand.
+    static SettingRow Choice(string name, SettingField field, string tab, string group, string label,
+        SettingChoice[] choices, int max = -1)
+    {
+        int low = int.MaxValue, high = max;
+        foreach (SettingChoice choice in choices)
+        {
+            low = Math.Min(low, choice.Value);
+            high = Math.Max(high, choice.Value);
+        }
+        return new()
+        {
+            Name = name, Field = field, Kind = SettingKind.Choice, Min = low, Max = high, Default = field(defaults),
+            Tab = tab, Group = group, Label = label, Choices = choices, AnyInRange = max >= 0,
+        };
+    }
+}
