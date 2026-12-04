@@ -1,13 +1,13 @@
 # Roadmap
 
-State on 2026-12-04: steps 1 to 6 are done (the build skeleton; the app shell with tray icon, menu, command line
-and single instance; layout detection with `--simulate`; the bubble; settings without a window; the flags), with
-the defects the review found: 1,183 KB, 1.6 MB private working set at start, 1.7 MB after 40 bubbles. Steps 10
-and 11 are done too (the update library: protocol logic, WinHTTP transport, verified download and the exe swap,
-with the fake update server). The look is accepted (owner checks 1 and 2, below); the hand check of step 5 waits
+State on 2026-12-04: steps 1 to 6 and 8 are done (the build skeleton; the app shell with tray icon, menu, command
+line and single instance; layout detection with `--simulate`; the bubble; settings without a window; the flags;
+the installer), with the defects the review found: 1,195 KB, 1.6 MB private working set at start, 1.7 MB after 40
+bubbles. Steps 10 and 11 are done too (the update library: protocol logic, WinHTTP transport, verified download
+and the exe swap, with the fake update server). The look is accepted (owner checks 1 and 2, below); the hand check of step 5 waits
 for the owner until the installer is on their machine. The review the owner asked for (architecture, organisation
-of code and documents, this plan; 2026-12-04) marked its changes to the plan "review" below. In progress, each in
-its own worktree: step 7's first sitting and step 8.
+of code and documents, this plan; 2026-12-04) marked its changes to the plan "review" below. In progress in its own
+worktree: step 7's second sitting.
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in
 order; update this file when a step is done or a decision is made, and remove what is finished.
 
@@ -61,7 +61,9 @@ presentations" has only its unit test.
 > taken for the second. The same run shows whether the bubble appears over an elevated window and over the Start
 > menu, which no automated test can see (moved here from the release checklist: a no there changes the design, so
 > it is better known early).
-> *Run:* `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --profile test --log "D:\Open Source\LangBlink\bin\hand.log"`
+> *Run:* if the installed LangBlink runs, close it first, or every switch shows two bubbles:
+> `& "$env:LOCALAPPDATA\Programs\LangBlink\LangBlink.exe" --exit`. Then
+> `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --profile test --log "D:\Open Source\LangBlink\bin\hand.log"`
 > then, in Notepad, switch the language five ways with a few seconds between them: your keyboard shortcut; Win+Space
 > pressed once; Win+Space with Win held for two seconds before letting go; a click on the language indicator of
 > the taskbar and on a language there; the shortcut right after Alt+Tab to another window. Then switch once in Task
@@ -106,29 +108,19 @@ unchanged, 2.0 MB with the window open and 30 s after closing it (step 7, first 
 
 ### 8. Installer
 
-The setup from this step is for the owner's machine only: it has no updater yet, and whoever installed it would
-stay on it. Nothing is handed to anyone else before step 12 is done.
+Built and verified on 2026-12-04 (522 tests; setup 2,573 KB): `installer/LangBlink.iss`, per user, the two finish
+page boxes in `[Code]`. A silent install with `/AUTOSTART=0` and `1`, a silent upgrade while a `--profile` copy
+of the installed exe runs (the Restart Manager closes it cleanly, the `Run` value stays) and a silent uninstall
+leave nothing behind. `--exit` and a second start now wait up to 5 s for the window of an instance that is still
+starting. The setup from this step is for the owner's machine only until step 12 is done.
 
-- **Before building:** look at how popular .NET desktop apps with Inno Setup set up their installer, and at Inno
-  Setup's own documentation (owner, 2026-12-04).
-- **Build:** `installer/LangBlink.iss` as described in ARCHITECTURE.md; `build setup`.
-- **Port from LangCue:** `installer/LangCue.iss`.
-- **Verify:** `build setup` produces `bin\LangBlink-Setup.exe`. Only when `reg query
-  "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\LangBlink_is1"` finds nothing (no real install to
-  disturb): run the setup with `/VERYSILENT /AUTOSTART=0`, check the exe in `%LOCALAPPDATA%\Programs\LangBlink`,
-  the Start menu shortcut, no `Run` value; run it again with `/AUTOSTART=1` and check the `Run` value; run
-  `unins000.exe /VERYSILENT` and check that the folder, the shortcut and the `Run` value are gone and
-  `HKCU\Software\LangBlink` was left alone.
-- **Verify, added by the review:** the upgrade with the app running, which is what every later setup does: start
-  the installed `LangBlink.exe`, run the setup again with `/VERYSILENT`: the old process is gone before the exe is
-  replaced, a new one runs afterwards, the `Run` value is as it was. The same for `unins000.exe /VERYSILENT` with
-  the app running. An agent never starts the installed copy without a profile (that is the owner's settings key):
-  either this run becomes part of owner check 3, or the setup also closes a copy started with `--profile` (Inno
-  Setup's close-applications step works on any process using the file) and the agent tests it with such a copy.
-  `--exit` closes only the instance without a profile, so the setup must cope with a file in use either way.
-  A second start or `--exit` during the first one's start-up is lost: the mutex is held before the window exists,
-  so `--exit` returns 1 while the exe is still in use (review, reasoned); `Instance.Signal` should wait briefly for
-  the window.
+- **Known, accepted for now:** a silent uninstall while a `--profile` copy (or a copy in another Windows session)
+  runs leaves the exe behind; the uninstaller has no Restart Manager step, and the wizard asks to close it and
+  Retry. A real user runs no profile. Adding the Restart Manager to the uninstaller is about 20 lines of `[Code]`.
+- **Known:** a request in the first milliseconds of a start, before the mutex exists, still finds no instance (1 of
+  40 `--exit` right after a start).
+- **Not seen:** the wizard's pages, the no-profile paths (the setup closing the owner's LangBlink with `--exit`
+  and starting it again), the uninstall question. All in owner check 3.
 
 > **Owner check 3: the installer by hand.**
 > *What it is about:* the silent paths are tested; the wizard's pages need a person.
@@ -136,7 +128,13 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
 > *You should see:* no admin prompt; a ready page, a short progress, then a finish page with two ticked boxes,
 > "Start LangBlink when I sign in to Windows" and "Launch LangBlink now". Afterwards LangBlink runs, is in the
 > Start menu and under Apps in Windows Settings. Uninstall from there asks "Also delete your LangBlink
-> settings?" with No as the default.
+> settings?" with No as the default (only when a setting was ever changed or the log was on).
+> The two boxes are drawn by our script, not Inno Setup's usual list: they should sit right under the finish text,
+> aligned with it and readable at your scaling. The finish text above them is Inno Setup's own and mentions "the
+> installed shortcuts"; say if it should go.
+> Then, while LangBlink runs: run the setup once more (LangBlink closes and starts again, the first box shows what
+> the tray menu's "Start with Windows" shows), and uninstall from Windows Settings (it closes without asking you to
+> close it). Install it again afterwards to keep it.
 > *Question:* are the pages and texts right? Windows may show a SmartScreen warning because the setup is not
 > signed; that is the code signing decision below.
 > *A yes:* the installer is ready; you can use LangBlink daily from here on, and it goes to colleagues after the

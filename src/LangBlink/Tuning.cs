@@ -6,6 +6,10 @@ internal static class Tuning
     // How long --exit waits for the running instance to close.
     public const uint ExitWaitMs = 5000;
 
+    // How long a later start waits for the main window of an instance that is still starting, and how often it looks.
+    public const uint StartWaitMs = 5000;
+    public const uint StartPollMs = 50;
+
     // Past this size the log moves to <file>.old and starts over.
     public const long LogMaxBytes = 1 << 20;
 

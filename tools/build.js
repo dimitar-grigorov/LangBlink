@@ -45,7 +45,7 @@ async function main() {
   if (withTests) await run("dotnet", ["test", "--solution", "LangBlink.slnx"]);
   if (withSetup) {
     await run(iscc(), ["/Q", path.join("installer", "LangBlink.iss")]);
-    console.log("bin\\LangBlink-Setup.exe");
+    console.log(`bin\\LangBlink-Setup.exe ${Math.round(fs.statSync(path.join(root, "bin", "LangBlink-Setup.exe")).size / 1024)} KB`);
   }
   console.log(`bin\\LangBlink.exe ${Math.round(fs.statSync(exe).size / 1024)} KB`);
 }

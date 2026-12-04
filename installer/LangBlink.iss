@@ -1,0 +1,200 @@
+; Per-user setup without admin rights, into %LOCALAPPDATA%\Programs\LangBlink, a folder the self-update can write.
+; Built by "build setup" from bin\LangBlink.exe, whose version it takes, into bin\LangBlink-Setup.exe.
+; Silent: /VERYSILENT /SUPPRESSMSGBOXES, with /AUTOSTART=0 or 1 to set "start with Windows".
+#define Root AddBackslash(SourcePath) + "..\"
+#define Exe Root + "bin\LangBlink.exe"
+#define Version GetStringFileInfo(Exe, "ProductVersion")
+
+[Setup]
+AppId=LangBlink
+AppName=LangBlink
+AppVersion={#Version}
+AppPublisher=Dimitar Grigorov
+AppPublisherURL=https://github.com/dimitar-grigorov/LangBlink
+VersionInfoVersion={#Version}
+PrivilegesRequired=lowest
+DefaultDirName={autopf}\LangBlink
+; the pages are ready, progress and finish
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+; --exit in the code below closes LangBlink; the Restart Manager is for a copy that --exit does not reach
+CloseApplications=yes
+RestartApplications=no
+; Windows 10 1607, the oldest the exe starts on
+MinVersion=10.0.14393
+ArchitecturesAllowed=x64compatible
+WizardStyle=modern
+SetupIconFile=..\src\LangBlink\Assets\app.ico
+UninstallDisplayIcon={app}\LangBlink.exe
+; no version in the name, which a self-update would leave stale
+UninstallDisplayName=LangBlink
+OutputDir=..\bin
+OutputBaseFilename=LangBlink-Setup
+Compression=lzma2/max
+SolidCompression=yes
+
+[CustomMessages]
+Autostart=Start LangBlink when I sign in to Windows
+Launch=Launch LangBlink now
+StillRunning=LangBlink is still running. Close it, then choose Retry.
+DeleteSettings=Also delete your LangBlink settings?
+
+[Files]
+Source: "{#Exe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+; LICENCE: once the licence is chosen (ROADMAP.md, open decisions), its file goes here:
+; Source: "{#Root}LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\LangBlink"; Filename: "{app}\LangBlink.exe"
+
+; No [Run] and no [Tasks]: the two boxes of the finish page and what they do are in the code below, so that a
+; silent setup starts LangBlink only when it closed a running one.
+
+[UninstallDelete]
+Type: files; Name: "{app}\LangBlink.exe.old"
+Type: files; Name: "{app}\LangBlink.exe.new"
+; Setup removes only a folder it created, and it did not when the folder was there before the first install
+Type: dirifempty; Name: "{app}"
+
+[Code]
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  ApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
+  SettingsKey = 'Software\LangBlink';
+var
+  AutostartBox, LaunchBox: TNewCheckBox;
+  WasRunning: Boolean;
+
+// --exit asks the running LangBlink, wherever it started from, to close and waits for it; True when one closed
+function ExitLangBlink(Exe: String): Boolean;
+var
+  Code: Integer;
+begin
+  Result := FileExists(Exe) and Exec(Exe, '--exit', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+// True while a process runs the exe: Windows does not open it for writing then
+function InUse(Exe: String): Boolean;
+var
+  Stream: TFileStream;
+begin
+  Result := False;
+  if FileExists(Exe) then
+    try
+      Stream := TFileStream.Create(Exe, fmOpenReadWrite or fmShareExclusive);
+      Stream.Free;
+    except
+      Result := True;
+    end;
+end;
+
+// what the settings switch shows: the value exists and Task Manager has not disabled it (an odd first byte)
+function AutostartOn: Boolean;
+var
+  Approved: AnsiString;
+begin
+  Result := RegValueExists(HKCU, RunKey, 'LangBlink') and not (RegQueryBinaryValue(HKCU, ApprovedKey, 'LangBlink', Approved) and
+    (Length(Approved) > 0) and ((Ord(Approved[1]) and 1) <> 0));
+end;
+
+// as the settings switch does it: on points the value at this copy and clears Task Manager's switch
+procedure SetAutostart(TurnOn: Boolean);
+begin
+  if TurnOn then begin
+    RegDeleteValue(HKCU, ApprovedKey, 'LangBlink');
+    RegWriteStringValue(HKCU, RunKey, 'LangBlink', '"' + ExpandConstant('{app}\LangBlink.exe') + '"');
+  end else
+    RegDeleteValue(HKCU, RunKey, 'LangBlink');
+end;
+
+// the settings switch may have written the value after setup, and one of another copy is left alone
+procedure RemoveAutostart;
+var
+  Command: String;
+begin
+  if RegQueryStringValue(HKCU, RunKey, 'LangBlink', Command) and (Pos(Lowercase(ExpandConstant('{app}\')), Lowercase(Command)) > 0) then begin
+    RegDeleteValue(HKCU, RunKey, 'LangBlink');
+    RegDeleteValue(HKCU, ApprovedKey, 'LangBlink');
+  end;
+end;
+
+// /AUTOSTART=0 or 1 decides; without it a new install starts with Windows and an upgrade keeps what it finds
+function WantsAutostart: Boolean;
+var
+  Param: String;
+begin
+  Param := ExpandConstant('{param:AUTOSTART}');
+  if Param <> '' then
+    Result := Param <> '0'
+  else
+    Result := (WizardForm.PrevAppDir = '') or AutostartOn;
+end;
+
+function FinishBox(Text: String; Checked: Boolean): TNewCheckBox;
+begin
+  Result := TNewCheckBox.Create(WizardForm);
+  Result.Parent := WizardForm.FinishedPage;
+  Result.Left := WizardForm.FinishedLabel.Left;
+  Result.Width := WizardForm.FinishedLabel.Width;
+  Result.Height := ScaleY(17);
+  Result.Anchors := [akLeft, akTop, akRight];
+  Result.Caption := Text;
+  Result.Checked := Checked;
+end;
+
+procedure InitializeWizard;
+begin
+  AutostartBox := FinishBox(CustomMessage('Autostart'), WantsAutostart);
+  LaunchBox := FinishBox(CustomMessage('Launch'), True);
+end;
+
+// Setup sizes the finish text when the install ends, so the boxes take their place under it only now
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpFinished then begin
+    AutostartBox.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height;
+    LaunchBox.Top := AutostartBox.Top + ScaleY(24);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  // the new exe, since an installed older one may not know --exit as this one does
+  ExtractTemporaryFile('LangBlink.exe');
+  WasRunning := ExitLangBlink(ExpandConstant('{tmp}\LangBlink.exe'));
+  Result := '';
+end;
+
+// ssDone comes after the Finish button, and in a silent setup too, where the boxes hold what WantsAutostart said
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if CurStep = ssDone then begin
+    if AutostartBox.Checked <> AutostartOn then
+      SetAutostart(AutostartBox.Checked);
+    // a silent setup starts LangBlink again only when it closed one
+    if (WizardSilent and WasRunning) or (not WizardSilent and LaunchBox.Checked) then
+      Exec(ExpandConstant('{app}\LangBlink.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Exe: String;
+begin
+  if CurUninstallStep = usUninstall then begin
+    Exe := ExpandConstant('{app}\LangBlink.exe');
+    ExitLangBlink(Exe);
+    // a copy --exit does not reach, as one in another session: a silent uninstall goes on and leaves the exe behind
+    while InUse(Exe) and not UninstallSilent and
+      (MsgBox(CustomMessage('StillRunning'), mbError, MB_RETRYCANCEL) = IDRETRY) do;
+    RemoveAutostart;
+  end else if (CurUninstallStep = usPostUninstall) and not UninstallSilent and
+     (RegKeyExists(HKCU, SettingsKey) or DirExists(ExpandConstant('{localappdata}\LangBlink'))) and
+     (MsgBox(CustomMessage('DeleteSettings'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then begin
+    RegDeleteKeyIncludingSubkeys(HKCU, SettingsKey);
+    DelTree(ExpandConstant('{localappdata}\LangBlink'), True, True, True);
+  end;
+end;
