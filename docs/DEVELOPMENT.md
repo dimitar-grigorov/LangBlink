@@ -109,6 +109,7 @@ Windows 11 26100, 2026-12-04, both apps started from the same folder, MB:
 | LangBlink, step 3 (layout detection) | 1.6 to 1.7 / 2.7 | | | 874 KB |
 | LangBlink, step 4 (the bubble, code only) | 1.6 / 2.7 | 1.7 / 2.9 after 40 simulated bubbles | | 844 KB |
 | LangBlink, the fixes from the review | 1.6 / 2.7 | | | 848 KB |
+| LangBlink, step 5 (settings without a window) | 1.6 / 2.7 | | | 872 KB |
 
 The hour columns come from a 2.5 hour timeline (2026-12-04, 13:12 to 15:42, a reading a minute) while the owner
 worked normally, both apps from one scratch folder without the security DLL. Windows trims the working set over
@@ -134,6 +135,7 @@ Exe size of LangBlink by roadmap step:
 | 3, layout detection | 2026-12-04 | 894,976 bytes | KnownDLLs bound at load time; 899,584 with none bound, 848,896 with wtsapi32 delay-loaded too, 844,800 with all bound |
 | 4, the bubble, code only | 2026-12-04 | 864,256 bytes | every system DLL bound at load time or delay-loaded; no `Math.Round` with a `MidpointRounding` |
 | Fixes from the review | 2026-12-04 | 868,352 bytes | the crash line, the retries of the tray icon and the lock messages |
+| 5, settings without a window | 2026-12-04 | 892,928 bytes | the settings model 22,016 of it |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 

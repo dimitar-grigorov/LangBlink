@@ -6,9 +6,9 @@ review found in the exe (a crash line in the log, retries of the tray icon and t
 display state): 848 KB, 1.6 MB private working set at start. Steps 10 and 11 are done too (the update library:
 protocol logic, WinHTTP transport, verified download and the exe swap, with the fake update server; done early in
 a git worktree with the owner's leave for a second agent), and so are the defects the review found in the library.
-Step 5's first sitting, the settings model with its tests, is done; nothing calls it yet. Owner check 1 waits for
-the owner. The review the owner asked for (architecture, organisation of code and documents, this plan;
-2026-12-04) marked its changes to the plan "review" below. Next: step 5's second sitting, the wiring.
+Step 5 is built (settings without a window: 872 KB, 1.6 MB at start); its hand check waits for the owner, after
+owner check 1. The review the owner asked for (architecture, organisation of code and documents, this plan;
+2026-12-04) marked its changes to the plan "review" below. In progress in its own worktree: step 6, the flags.
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in
 order; update this file when a step is done or a decision is made, and remove what is finished.
 
@@ -23,8 +23,8 @@ order; update this file when a step is done or a decision is made, and remove wh
 - A step marked **Owner check** stops there after its own verification: put the block to the owner as written and
   go on with steps that do not depend on the answer.
 - A failed gate is reported, not worked around.
-- Each step reports the exe size. Under the 2 MB gate, steps 5, 7 and 9 share about 300 KB: 848 KB now, up to
-  450 KB for flags and 400 KB for the updater (review, 2026-12-04).
+- Each step reports the exe size. Under the 2 MB gate, steps 5, 7 and 9 share about 300 KB: 872 KB after step 5, up
+  to 450 KB for flags and 400 KB for the updater (review, 2026-12-04).
 
 ## Steps to the first release
 
@@ -49,34 +49,19 @@ the release (step 16): they need the owner's eye and nothing else waits for them
 
 ### 5. Settings without a window
 
-Two sittings (review). The first is done (2026-12-04): `Settings` with the show rule (`ShowsBubble`) and the
-bubble's look (`Style`), `Schema` (18 rows, both tabs), `SettingsStore`, `Migrations` (version 1, the backup),
-`Autostart`, with 76 tests; ARCHITECTURE.md has what it settled. Nothing calls it yet; with all of it called from
-a probe the exe grew by 22,016 bytes. Left: the wiring.
+Built and verified on 2026-12-04 (481 tests; 892,928 bytes; 1.6 MB at start): the settings load at start and are
+logged, the show rule with its reason in the log, the full-screen check, "Match Windows", the tray menu's "Show the
+indicator" and "Start with Windows" (left out under a profile). Left: the hand check below. No automated run can
+open the tray menu, so its two items have only been compiled and unit-tested in parts; "Hide in games and
+presentations" has only its unit test.
 
-- **Build:** load the settings at start and log them (`Schema.Describe`) with the migration notes;
-  `App.ApplySettings` (clamp, save, restart what depends on a changed value). In `App.OnLayoutChanged`, where its
-  comment marks the spot: the show rule, then `Bubble.Show` with `Style(windowsLight)`. `Indicator/FullScreen`
-  (`SHQueryUserNotificationState`), asked only when `HideInFullScreen` is on and the change is not a preview. The
-  Windows app mode for "Match Windows" (`AppsUseLightTheme`; check the name and the change message). Tray menu:
-  "Show the indicator", "Start with Windows" (left out under a profile, where `Autostart.ForApp` is null), and
-  `Autostart.Repair()` at start while it is on, as LangCue does.
-- **From the first sitting:** the class is `LangBlink.Settings.Settings`, so other namespaces name it with its
-  namespace or an alias. `FlagSize`, `Content`, `TrayStyle`, `UpdateCheckDays`, `UpdateAutomatically` and
-  `DiagnosticLog` have rows but no reader before their steps. `RegistryTests.cs` and `PathsTests.cs` use fixed
-  scratch key names: give them the process id as `Scratch.cs` does, so two test runs cannot collide.
-- **Port from LangCue:** `app/app.cpp` (`LoadSettings`, `ApplySettings`, the tray menu items).
-- **Verify:** `reg add "HKCU\Software\LangBlink.test" /v Opacity /t REG_DWORD /d 25 /f`, then
-  `bin\LangBlink.exe --profile test --simulate bg-BG,en-US --count 1 --dump bin\dump`: the dumped background pixel
-  has alpha 64. With `Theme` 1 the dumped background is the light colour; with `Indicator` 3 two simulated changes
-  log no bubble. The log names the stored settings. The start gate (2.0 MB) holds; report the exe size.
 - **Risk (review):** "switched" against "window changed" is new in LangBlink (LangCue's watcher had no reason) and
   has only been seen in unit tests and under `--simulate`. A probe of `LayoutWatcher.Observe` (2026-12-04) showed:
   when some other window holds the foreground for longer than the settle time between the old layout and the new
   one (a language picker, perhaps the taskbar's indicator), the change is reported as "window changed", and so is
   a switch made within 300 ms after another window came to the front. With "Also show when switching to a window
   with another language" off, such a switch would show no bubble. The hand check below finds out which real
-  switches are affected, before the rule is built on it.
+  switches are affected.
 
 > **By hand at step 5: how real switches are named, and two special windows.**
 > *What it is about:* LangBlink tells "you switched the language" from "another window with another language came
@@ -88,14 +73,15 @@ a probe the exe grew by 22,016 bytes. Left: the wiring.
 > then, in Notepad, switch the language five ways with a few seconds between them: your keyboard shortcut; Win+Space
 > pressed once; Win+Space with Win held for two seconds before letting go; a click on the language indicator of
 > the taskbar and on a language there; the shortcut right after Alt+Tab to another window. Then switch once in Task
-> Manager started as administrator, and once with the Start menu open; if you use remote desktop, once there too. Close with
-> `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --profile test --exit`.
-> *You should see:* a bubble each time. The agent then reads `hand.log`: every one of the first five should end in
-> `switched`.
-> *Question:* did a bubble appear every time?
+> Manager started as administrator, and once with the Start menu open; if you use remote desktop, once there too.
+> Last, right-click the LangBlink tray icon, untick "Show the indicator" and switch once (no bubble), then tick it
+> again and switch once (a bubble). Close with `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --profile test --exit`.
+> *You should see:* a bubble each time except the one switch with the indicator off. The agent then reads
+> `hand.log`: every one of the first five should end in `switched`.
+> *Question:* did a bubble appear every time it should?
 > *Recommendation:* none needed; this is a measurement.
-> *A yes with five `switched` lines:* the rule is built as planned. Otherwise the agent reports which way of
-> switching was misread, and the rule waits for a fix of the watcher.
+> *A yes with five `switched` lines:* the window-change rule stands as built. Otherwise the agent reports which way
+> of switching was misread, and the watcher gets a fix.
 
 ### 6. Flags
 

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using LangBlink.Indicator;
 using LangBlink.Layouts;
 using LangBlink.Platform;
+using LangBlink.Settings;
 using LangBlink.Tray;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
@@ -24,6 +25,12 @@ internal sealed unsafe class App(string appName) : Window
     Bubble? bubble;
     ScriptedLayouts? script;
     LayoutWatcher? watcher;
+    readonly SettingsStore store = SettingsStore.ForApp(appName);
+    Settings.Settings settings = new();
+    // Null under a profile, and then the menu has no "Start with Windows".
+    Autostart? autostart;
+    // What "Show the indicator" in the menu goes back to after "Never".
+    int shownIndicator = IndicatorChoice.Centre;
     // The poll timer's period, 0 while it is stopped; none yet, so that the first Schedule logs even a stop.
     uint pollPeriod = uint.MaxValue;
     // Tries left for the tray icon and the lock messages, while one of them is missing.
@@ -32,6 +39,7 @@ internal sealed unsafe class App(string appName) : Window
     public int Run(CommandLine cmd)
     {
         Log.Line($"start version={BuildInfo.Version} profile={cmd.Profile ?? "none"}");
+        LoadSettings(cmd.Profile);
         Register(Instance.WindowClass);
         // a hidden top-level window, not a message-only one: only top-level windows receive TaskbarCreated
         if (!Create(Instance.WindowClass, appName, WINDOW_STYLE.WS_POPUP, WINDOW_EX_STYLE.WS_EX_TOOLWINDOW))
@@ -87,7 +95,11 @@ internal sealed unsafe class App(string appName) : Window
                 // NOTIFYICON_VERSION_4: the event in the low word of lParam, the anchor point in wParam
                 uint ev = (uint)(lp.Value & 0xFFFF);
                 if (ev == WM_CONTEXTMENU)
-                    OnMenu(TrayMenu.Show(Hwnd, (short)(wp.Value & 0xFFFF), (short)((wp.Value >> 16) & 0xFFFF)));
+                {
+                    RefreshAutostart();
+                    OnMenu(TrayMenu.Show(Hwnd, (short)(wp.Value & 0xFFFF), (short)((wp.Value >> 16) & 0xFFFF),
+                        settings.Indicator != IndicatorChoice.Never, autostart is null ? null : settings.Autostart != 0));
+                }
                 else if (ev is NIN_SELECT or NIN_KEYSELECT)
                     OpenSettings("the tray icon");
                 return default;
@@ -115,6 +127,54 @@ internal sealed unsafe class App(string appName) : Window
             return default;
         }
         return DefWindowProc(Hwnd, msg, wp, lp);
+    }
+
+    void LoadSettings(string? profile)
+    {
+        var notes = new List<string>();
+        settings = store.Load(notes);
+        Log.Line($@"settings in HKCU\{store.Key}: {Schema.Describe(settings)}");
+        foreach (string note in notes)
+            Log.Line($"settings migrated: {note}");
+        if (settings.Indicator != IndicatorChoice.Never)
+            shownIndicator = settings.Indicator;
+        if (Environment.ProcessPath is string exe)
+            autostart = Autostart.ForApp(profile, exe);
+        if (autostart is null)
+            return;
+        settings.Autostart = autostart.Enabled ? 1 : 0;
+        Log.Line(settings.Autostart != 0 ? "autostart is on" : "autostart is off");
+        if (settings.Autostart != 0)
+            autostart.Repair();
+    }
+
+    // Task Manager and the installer switch autostart too, so it is read again before it is shown.
+    void RefreshAutostart()
+    {
+        if (autostart is null)
+            return;
+        int on = autostart.Enabled ? 1 : 0;
+        if (on == settings.Autostart)
+            return;
+        Log.Line(on != 0 ? "autostart switched on outside LangBlink" : "autostart switched off outside LangBlink");
+        settings.Autostart = on;
+    }
+
+    // Clamps and saves the new values and applies what depends on a changed one; the bubble takes its look from
+    // the settings at each show.
+    void ApplySettings(Settings.Settings next)
+    {
+        Schema.Clamp(next);
+        if (next.Autostart != settings.Autostart && autostart?.Set(next.Autostart != 0) != true)
+            next.Autostart = settings.Autostart;
+        string changes = Schema.Changes(settings, next);
+        if (changes.Length == 0)
+            return;
+        Log.Line($"settings changed: {changes}");
+        settings = next;
+        if (settings.Indicator != IndicatorChoice.Never)
+            shownIndicator = settings.Indicator;
+        store.Save(settings);
     }
 
     // The scripted reading under --simulate, else the focused window's layout.
@@ -169,8 +229,16 @@ internal sealed unsafe class App(string appName) : Window
         Log.Line($"change {Describe(change.Previous)} -> {Describe(change.Current)}, {change.ReasonText}");
         if (!tray!.Update(change.Current) && tray.Add())
             Log.Line("tray icon added again: it was missing when the tooltip was updated");
-        // step 5 brings the settings: the style, the full-screen rule and the window-change rule
-        anchors.Request(change, anchor => bubble!.Show(change.Current.Code, BubbleStyle.Dark, anchor));
+        // Windows is asked only when its answer can hide this bubble
+        bool fullScreen = settings.HideInFullScreen != 0 && change.Reason != ChangeReason.Preview
+            && settings.ShowsBubble(change.Reason, fullScreen: false) && FullScreen.Now();
+        if (settings.HiddenBecause(change.Reason, fullScreen) is string why)
+        {
+            Log.Line($"no bubble for {change.Current.Code}: {why}");
+            return;
+        }
+        BubbleStyle style = settings.Style(settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight());
+        anchors.Request(change, anchor => bubble!.Show(change.Current.Code, style, anchor));
     }
 
     // EN US 04090409; the handle's low 32 bits, since Windows sign-extends a variant layout's on x64.
@@ -221,8 +289,21 @@ internal sealed unsafe class App(string appName) : Window
 
     void OnMenu(MenuCommand command)
     {
-        if (command == MenuCommand.Exit)
-            Quit("the tray menu");
+        Settings.Settings next = settings.Copy();
+        switch (command)
+        {
+            case MenuCommand.ToggleIndicator:
+                next.Indicator = settings.Indicator == IndicatorChoice.Never ? shownIndicator : IndicatorChoice.Never;
+                ApplySettings(next);
+                break;
+            case MenuCommand.ToggleAutostart:
+                next.Autostart = settings.Autostart == 0 ? 1 : 0;
+                ApplySettings(next);
+                break;
+            case MenuCommand.Exit:
+                Quit("the tray menu");
+                break;
+        }
     }
 
     // Destroying the window removes the tray icon and ends the message loop.

@@ -28,13 +28,13 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
   App.cs                      owns the parts, the hidden window and its message dispatch
   Tuning.cs                   internal constants: poll cadence, settle time, fade step, retries
   Strings.cs                  every text the user sees
-  Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, CommandLine, Instance, Bmp;
-                              Worker (step 12)
+  Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, CommandLine, Instance, Bmp,
+                              WindowsTheme; Worker (step 12)
   Layouts/                    InputLayout, LayoutReader, LayoutWatcher, Activity, LayoutNames, ScriptedLayouts
-  Indicator/                  Bubble, BubbleRenderer, BubbleImage, BubbleStyle, Placement, Anchor, CenterAnchor;
-                              FullScreen (step 5), Flags (step 6)
+  Indicator/                  Bubble, BubbleRenderer, BubbleImage, BubbleStyle, Placement, Anchor, CenterAnchor,
+                              FullScreen; Flags (step 6)
   Tray/                       TrayIcon, TrayMenu; TrayArt (step 16)
-  Settings/                   Settings, Schema, SettingsStore, Migrations, Autostart (step 5); SettingsWindow,
+  Settings/                   Settings, Schema, SettingsStore, Migrations, Autostart; SettingsWindow,
                               SettingsForm (step 7)
   Updates/                    UpdateController, UpdateDialog (step 12)
   Assets/                     app.ico, app.manifest; flags.bin (step 6)
@@ -75,7 +75,7 @@ poll timer (50 ms)                         settings window (preview)
    LayoutReader.ReadFocused()                   |
    LayoutWatcher.Observe()  -> LayoutChange ----+--> App.OnLayoutChanged(change)
                                                        TrayIcon.Update(layout)
-                                                       FullScreen.Hide()? stop
+                                                       Settings.HiddenBecause(reason, FullScreen)? log, stop
                                                        anchors.Request(change, anchor => Bubble.Show(...))
 Bubble.Show: BubbleRenderer.Render(content, style, dpi) -> BubbleImage
              Placement.Place(anchor, size) -> point
@@ -123,7 +123,7 @@ only.
 
 | Part | Value (DIPs scale with the monitor's DPI) |
 |---|---|
-| Colours | Dark: `rgb(30,30,30)` behind white text (the GNOME look, the default). Light: `rgb(243,243,243)` behind `rgb(30,30,30)` text. "Match Windows" picks one of the two from the Windows app mode |
+| Colours | Dark: `rgb(30,30,30)` behind white text (the GNOME look, the default). Light: `rgb(243,243,243)` behind `rgb(30,30,30)` text. "Match Windows" picks one of the two from the Windows app mode (`AppsUseLightTheme` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, light when missing), read at each bubble, so no change message is needed |
 | Background | The colour at the opacity setting, radius 14, padding 6 vertical and 14 horizontal |
 | Border | Optional, 0 to 4 wide, the text colour at 40 % |
 | Text | Segoe UI Bold, the text size setting in points |
@@ -250,8 +250,9 @@ See [Seams](#seams-for-later-features).
   user's settings.
 - A folder uses only those above it, so `Indicator` and `Tray` never see `Settings`: `Settings` turns its values
   into what they take (`Style` the `BubbleStyle`, `ShowsBubble` the show rule), and `App` reads the current
-  `Settings` when it acts and hands that over. `App.ApplySettings` clamps, saves, and restarts what depends on a
-  changed value.
+  `Settings` when it acts and hands that over. `App.ApplySettings` clamps, applies what depends on a changed value
+  (today autostart, put back when `Autostart.Set` fails), then saves. `FullScreen.Now()` is asked only when its
+  answer can change whether the bubble shows.
 
 ### Versions and migration
 
@@ -455,7 +456,7 @@ Private working set in MB, without the security product's DLLs (they add about 2
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
 
-Exe size: 848 KB after the fixes from the review (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
+Exe size: 872 KB after step 5 (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
 whole exe stays under 2.0 MB.
 
 ## Seams for later features
