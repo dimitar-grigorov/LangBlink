@@ -140,6 +140,7 @@ Exe size of LangBlink by step:
 | 5, settings without a window | 2026-12-04 | 892,928 bytes | the settings model 22,016 of it |
 | 6, flags | 2026-12-04 | 1,211,392 bytes | the pack 313,353 of it; PNG through WIC was 54 KB smaller and 0.12 MB more after 40 bubbles |
 | 7, first sitting: WinTest and the empty settings window | 2026-12-04 | 1,222,144 bytes | comctl32 delay-loaded; its first open loads eight more DLLs that stay |
+| 8, installer | 2026-12-04 | 1,223,168 bytes | `Instance` waits for a starting instance; `LangBlink-Setup.exe` 2,573 KB, start 1.6 MB |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 
@@ -209,7 +210,10 @@ for LangBlink.
 - **Autostart:** Task Manager keeps its own switch beside the `Run` value, under
   `Explorer\StartupApproved\Run`; the first byte is odd while the entry is disabled.
 - **Inno Setup:** `CurPageChanged` runs in silent mode too; `ValueType: none` with `deletevalue` does not delete
-  a `Run` value, so the uninstaller deletes it from `[Code]`.
+  a `Run` value, so the uninstaller deletes it from `[Code]`. The uninstaller removes only a folder it created,
+  not one that existed before the first install. `unins000.exe` returns at once and its temp copy works on, so a
+  script waits for `unins000.exe` to vanish. A test's silent run carries `/SUPPRESSMSGBOXES` too, or a failure
+  waits on a message box.
 - **Hardening that costs nothing:** DLLs from System32 only, heap termination on corruption, image load policy,
   Control Flow Guard.
 - **Caret sources, for the caret module:** Win32 caret for Notepad++, WinForms and Delphi; MSAA `OBJID_CARET`

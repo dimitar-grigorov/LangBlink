@@ -392,6 +392,8 @@ LangBlink.exe [--settings | --exit] [--log [file]]
 
 A second start asks the running instance to open its settings through a registered window message and exits.
 `--exit` asks it to close and waits up to 5 s: exit code 0 once it is gone, 1 when none runs or it did not close.
+Both wait up to 5 s (`Tuning.StartWaitMs`) for the window of an instance that holds the mutex but is still
+starting; a request before the first instance even created its mutex finds none.
 Not in the user documentation: `--restarted` (wait for the old process),
 `--profile <name>`, `--update-url <url>` (https or loopback, with a profile only), `--simulate <locales>
 [--every <ms>] [--count <n>]`, `--dump <folder>`.
@@ -403,12 +405,18 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
 - Pages: ready, progress, finish. No folder, group or task pages.
 - The finish page has two check boxes: "Start LangBlink when I sign in to Windows" (on for a new install, as the
   settings switch left it for an upgrade) and "Launch LangBlink now". Silent setups take `/AUTOSTART=0` or `1`,
-  keep the current state on an upgrade, and start the app again when it was running.
-- A running copy is closed with `LangBlink.exe --exit` before files are replaced and before uninstall.
+  keep the current state on an upgrade, and start the app again when the setup's `--exit` closed it. Both boxes are
+  drawn in `[Code]`; there is no `[Run]` and no `[Tasks]` section.
+- Setup closes a running copy with the new exe's `--exit`, then Inno Setup's Restart Manager step
+  (`CloseApplications=yes`, `RestartApplications=no`) closes any other process using the file, such as a
+  `--profile` copy; LangBlink exits cleanly on it. Uninstall has only `--exit`, then asks to close the copy and
+  Retry; a silent uninstall leaves the exe of a copy `--exit` does not reach.
 - One Start menu shortcut, no desktop icon. Starting it while LangBlink runs opens the settings. The uninstall entry carries no version in its name; the app keeps
   `DisplayVersion` current after a self-update.
-- Uninstall removes the `Run` value when it points at this copy, the `.old` and `.new` leftovers, and asks "Also
-  delete your LangBlink settings?" (default No), which removes `HKCU\Software\LangBlink` and the log folder.
+- Uninstall removes the `Run` value when it points at this copy, with Task Manager's `StartupApproved` value, the
+  `.old` and `.new` leftovers and the folder when empty, and asks "Also delete your LangBlink settings?" (default
+  No; only when the settings key or the log folder exists), which removes `HKCU\Software\LangBlink` and the log
+  folder.
 - `THIRD-PARTY-NOTICES.txt` and the licence are installed beside the exe.
 
 ## Build, CI and release
