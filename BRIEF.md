@@ -68,7 +68,8 @@ worked out. Ideas, not decisions:
 the one to copy; **Remote Alt fix** (Alt+Shift in RealVNC) is GNOME-only and can be ignored. The folder is only here
 to move the files to this machine. Delete it once what is useful is taken; the owner will rewrite history to drop it.
 
-How the bubble looks and behaves (`features/layoutOsd.js`, defaults in `schemas/*.gschema.xml`):
+How the bubble looks and behaves (`features/layoutOsd.js`, defaults in `schemas/*.gschema.xml`), with the
+owner's settings: [the bubble](reference/gnome/bubble.png) and [the settings window](reference/gnome/settings.png).
 
 | Setting | Default | Meaning |
 |---|---|---|
