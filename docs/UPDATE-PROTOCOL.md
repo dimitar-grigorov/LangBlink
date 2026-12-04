@@ -77,17 +77,19 @@ UTF-8 JSON, at most 64 KB.
 | `protocol` | yes | `1`. New optional fields do not raise it; a breaking change does |
 | `app` | yes | The app's id. A client rejects a manifest for another app |
 | `version` | yes | `major.minor.patch` |
-| `published` | no | UTC time of the release |
+| `published` | no | UTC time of the release, exactly in the form `2026-12-20T09:30:00Z` |
 | `page` | no | `https` page for people: release notes, manual download |
 | `notes` | no | Plain text, at most 2000 characters, shown as it is and never interpreted as markup |
 | `assets[].kind` | yes | `exe` (replaces the running exe), `setup` (an installer to run), `archive` (a zip of the app folder) |
 | `assets[].os`, `arch` | yes | `windows`; `x64`, `arm64`, `x86` |
 | `assets[].url` | yes | `https`, for this exact version |
-| `assets[].size` | yes | Bytes |
+| `assets[].size` | yes | Bytes, at least 1 |
 | `assets[].sha256` | yes | Lower-case hex of the file |
 
-A client ignores fields it does not know. A client that sees a higher `protocol` than it supports installs
-nothing and offers `page`.
+A client ignores fields it does not know. A field that is present must have the form above; a field given twice,
+or a URL the request rules below forbid (not `https`, plain `http` other than to loopback, a user name in it),
+rejects the manifest. Without `assets` the client can only offer `page`. A client that sees a higher `protocol`
+than it supports reads only `app`, `version` and `page`, installs nothing and offers `page`.
 
 ## The client
 
@@ -109,13 +111,15 @@ nothing and offers `page`.
 - A successful check, whatever it found, stamps the time. A failed automatic check retries after 1, 2, 4... hours,
   never later than one interval; the count lasts for the run of the process.
 - A stamp from the future means the clock went back: check now.
-- HTTP 403 or 429 with `Retry-After` or `X-RateLimit-Reset` is a failure that names the time to wait.
+- HTTP 403 or 429 with `Retry-After` or `X-RateLimit-Reset` is a failure that names the time to wait. That time
+  counts when it is later than the back-off, and it too is never later than one interval.
 
 ### What a check decides
 
-1. The manifest parses, `app` matches, `protocol` is supported, otherwise: failed, with the reason.
+1. The manifest parses and `app` matches, otherwise: failed, with the reason.
 2. `version` is not newer than the running one: up to date.
-3. No asset matches the client's kind, operating system and architecture: available, cannot install, offer `page`.
+3. A higher `protocol` than the client supports, or no asset matching the client's kind, operating system and
+   architecture: available, cannot install, offer `page`.
 4. Otherwise: available.
 
 ### Asking (apps with a user interface)
@@ -153,7 +157,7 @@ such app needs them.
 
 | Name | Content |
 |---|---|
-| `LastUpdateCheck` | Unix seconds of the last successful check |
+| `LastUpdateCheck` | Unix seconds of the last successful check; a new install stamps its first start here |
 | `NotifiedVersion` | The version last announced |
 | `LastVersion` | The version that last ran, to greet a first run and to report "updated from" |
 
