@@ -1,3 +1,5 @@
+using static Windows.Win32.PInvoke;
+
 namespace LangBlink.Platform;
 
 internal enum CommandAction { Run, OpenSettings, Exit, Help }
@@ -12,6 +14,12 @@ internal sealed class CommandLine
     public string? LogPath { get; init; }
     // Null for the user's own settings and instance.
     public string? Profile { get; init; }
+    // --simulate: the language ids that scripted readings go through in place of the real layouts; null without it.
+    public ushort[]? Simulate { get; init; }
+    // --every: the time between scripted changes; 0 for the default.
+    public uint EveryMs { get; init; }
+    // --count: the number of scripted changes; 0 for one per language.
+    public uint Count { get; init; }
     // The first argument that could not be read.
     public string? Error { get; init; }
 
@@ -21,6 +29,8 @@ internal sealed class CommandLine
         var action = CommandAction.Run;
         bool log = false;
         string? logPath = null, profile = null, error = null;
+        ushort[]? simulate = null;
+        uint every = 0, count = 0;
         for (int i = 0; i < args.Length && error is null; i++)
         {
             string a = args[i];
@@ -44,12 +54,28 @@ internal sealed class CommandLine
                 case "--profile" when hasValue && IsProfileName(args[i + 1]):
                     profile = args[++i];
                     break;
+                case "--simulate" when hasValue && TryLanguages(args[i + 1], out simulate):
+                    i++;
+                    break;
+                case "--every" when hasValue && uint.TryParse(args[i + 1], out every) && every >= Tuning.ScriptMinEveryMs:
+                    i++;
+                    break;
+                case "--count" when hasValue && uint.TryParse(args[i + 1], out count) && count > 0:
+                    i++;
+                    break;
                 default:
                     error = a;
                     break;
             }
         }
-        return new() { Action = action, Log = log, LogPath = logPath, Profile = profile, Error = error };
+        // they only shape a simulation
+        if (error is null && simulate is null && (every != 0 || count != 0))
+            error = every != 0 ? "--every" : "--count";
+        return new()
+        {
+            Action = action, Log = log, LogPath = logPath, Profile = profile, Simulate = simulate, EveryMs = every,
+            Count = count, Error = error,
+        };
     }
 
     // A profile names a registry key, a mutex and a folder, so it keeps to ASCII letters, digits, '-' and '_'.
@@ -60,6 +86,30 @@ internal sealed class CommandLine
         foreach (char c in name)
             if (!char.IsAsciiLetterOrDigit(c) && c != '-' && c != '_')
                 return false;
+        return true;
+    }
+
+    // Locale names such as bg-BG,en-US: at least two that Windows knows, each different from the next and the last
+    // from the first, so that every scripted step is a change.
+    static bool TryLanguages(string list, out ushort[]? languages)
+    {
+        languages = null;
+        string[] names = list.Split(',');
+        if (names.Length < 2)
+            return false;
+        var ids = new ushort[names.Length];
+        for (int i = 0; i < names.Length; i++)
+        {
+            // a name Windows does not know gives one of the custom locale ids
+            uint lcid = names[i].Length == 0 ? 0 : LocaleNameToLCID(names[i], 0);
+            if (lcid is 0 or LOCALE_CUSTOM_DEFAULT or LOCALE_CUSTOM_UNSPECIFIED)
+                return false;
+            ids[i] = (ushort)lcid;
+        }
+        for (int i = 0; i < ids.Length; i++)
+            if (ids[i] == ids[(i + 1) % ids.Length])
+                return false;
+        languages = ids;
         return true;
     }
 }

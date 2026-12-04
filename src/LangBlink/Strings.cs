@@ -8,7 +8,7 @@ internal static class Strings
 
     public const string MenuExit = "Exit";
 
-    // --profile is left out on purpose: it is for tests.
+    // --profile, --simulate, --every and --count are left out on purpose: they are for tests.
     public const string Usage =
         "LangBlink shows the keyboard language for a moment when it changes.\n\n" +
         "LangBlink.exe [--settings | --exit] [--log [file]]\n\n" +
@@ -18,4 +18,11 @@ internal static class Strings
         "\t\t%LOCALAPPDATA%\\LangBlink\\LangBlink.log";
 
     public static string UnknownArgument(string argument) => $"Unknown argument: {argument}\n\n{Usage}";
+
+    // The tray icon's tooltip: the language, then the layout when its name says more, as the Windows indicator does.
+    public static string Tooltip(string code, string language, string layout)
+    {
+        string text = $"{Title}: {(language.Length > 0 ? language : code)}";
+        return layout.Length > 0 && layout != language ? $"{text}\n{layout}" : text;
+    }
 }

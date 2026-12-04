@@ -48,11 +48,17 @@ function sampleProcess(name) {
   return { name: base, count: inst.size, wsPrivate: ws, commit: pb };
 }
 
+// "yes", "no" or "k of n" for the instances that have the security product's DLL loaded, "not running" when none runs.
+// tasklist /m prints the same "no tasks" line for a process without the DLL as for no process, so count both lists.
 function hasSentinel(name) {
   const img = stripExe(name) + '.exe';
+  const rows = extra => execFileSync('tasklist', [...extra, '/fi', `imagename eq ${img}`, '/fo', 'csv', '/nh'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    .split(/\r?\n/).filter(l => l.toLowerCase().startsWith(`"${img.toLowerCase()}"`)).length;
   try {
-    const out = execFileSync('tasklist', ['/m', S1_DLL, '/fi', `imagename eq ${img}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    return new RegExp(S1_DLL, 'i').test(out) ? 'yes' : (/No tasks/i.test(out) ? 'not running' : 'no');
+    const running = rows([]);
+    if (!running) return 'not running';
+    const withDll = rows(['/m', S1_DLL]);
+    return withDll === 0 ? 'no' : withDll === running ? 'yes' : `${withDll} of ${running}`;
   } catch { return '?'; }
 }
 

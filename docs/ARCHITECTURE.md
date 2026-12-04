@@ -77,7 +77,7 @@ Bubble.Show: BubbleRenderer.Render(content, style, dpi) -> pixels
 
 `LayoutChange` carries the previous and the new `InputLayout` and why it happened (`Switched` by the user in the
 same window, `WindowChanged` when another window with a different layout came to the front, `Preview`).
-`InputLayout` is a small record: the `HKL`, the language id, the short code (`EN`), the country (`US`), and the
+`InputLayout` is a small immutable class: the `HKL`, the language id, the short code (`EN`), the country (`US`), and the
 language and layout names for the tooltip, read once per `HKL` and cached.
 
 ## Layout detection (`Layouts/`)
@@ -96,9 +96,13 @@ Windows has no cross-process event for a layout change (see the Windows findings
   is off (`GUID_CONSOLE_DISPLAY_STATE`). The timer is `SetCoalescableTimer` with a tolerance of a quarter period.
 - These numbers live in `Tuning.cs`. They are not settings.
 - `LayoutNames` maps an `HKL` to the code (`LOCALE_SISO639LANGNAME`, upper case, `EN`), the country
-  (`LOCALE_SISO3166CTRYNAME`, `US`), the language name and the layout name from the registry.
+  (`LOCALE_SISO3166CTRYNAME`, `US`), the language name, and the layout name from the layout's registry key
+  (`Layout Display Name` through `RegLoadMUIString`; a variant layout, high word `Fnnn`, is the key whose
+  `Layout Id` is `nnn`).
 - `ScriptedLayouts` stands in for `LayoutReader` under `--simulate` (see [Testing](#testing)). It feeds readings
-  into the same `Observe`, so everything after the read is the real code path.
+  into the same `Observe`, so everything after the read is the real code path. Each scripted step counts as input
+  for `Activity`; a lock or the display off still stops the timer, and steps missed meanwhile come out as one
+  change.
 
 ## The indicator (`Indicator/`)
 
@@ -316,7 +320,9 @@ app starts itself with `--restarted`; the new process waits for the old one, rem
 ## Process start, single instance, command line
 
 `Program.Main` first restricts DLL loading to System32 (`SetDefaultDllDirectories`, and
-`DefaultDllImportSearchPaths(System32)` on the assembly), then parses the command line.
+`DefaultDllImportSearchPaths(System32)` on the assembly), then parses the command line. System DLLs that are
+KnownDLLs are bound at load time (`DirectPInvoke`: less code than NativeAOT's lazy binding); no other DLL is a
+plain static import, because the loader would look for it beside the exe before `Main` restricted anything.
 
 ```
 LangBlink.exe [--settings | --exit] [--log [file]]
@@ -388,7 +394,7 @@ Private working set in MB, without the security product's DLLs (they add about 2
 
 | State | Known | Gate |
 |---|---|---|
-| Started, tray only | 1.4 (step 2, 2026-12-04) | 2.0 |
+| Started, before the first bubble | 1.7 (step 3, 2026-12-04) | 2.0 |
 | After 40 bubbles, text only | 1.5 (prototype, 2026-12-04) | start + 0.3 |
 | After 40 bubbles with flags (WIC loaded, cache filled) | to measure, step 6 | start + 1.0 |
 | Settings window open | to measure, step 7 | start + 2.5 |
@@ -397,7 +403,7 @@ Private working set in MB, without the security product's DLLs (they add about 2
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
 
-Exe size: 843 KB after step 2 (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
+Exe size: 874 KB after step 3 (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
 whole exe stays under 2.0 MB.
 
 ## Seams for later features

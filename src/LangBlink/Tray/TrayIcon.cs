@@ -1,3 +1,4 @@
+using LangBlink.Layouts;
 using LangBlink.Platform;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Shell;
@@ -14,7 +15,7 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
     const ushort AppIconId = 32512;
 
     HICON icon;
-    readonly string tip = Strings.Title;
+    string tip = Strings.Title;
 
     // False when the exe had no icon and the system's application icon stands in.
     public bool FromExe { get; private set; }
@@ -24,18 +25,20 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
     {
         if (icon.IsNull)
             Load();
-        NOTIFYICONDATAW nid = Data();
-        nid.uFlags = NOTIFY_ICON_DATA_FLAGS.NIF_MESSAGE | NOTIFY_ICON_DATA_FLAGS.NIF_ICON | NOTIFY_ICON_DATA_FLAGS.NIF_TIP
-            | NOTIFY_ICON_DATA_FLAGS.NIF_SHOWTIP;
-        nid.uCallbackMessage = callbackMessage;
-        nid.hIcon = icon;
-        // the tip holds 127 characters and a null
-        nid.szTip = tip.AsSpan(0, Math.Min(tip.Length, 127));
-        if (!Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_ADD, in nid))
+        if (!Send(NOTIFY_ICON_MESSAGE.NIM_ADD))
             return false;
+        NOTIFYICONDATAW nid = Data();
         nid.Anonymous.uVersion = NOTIFYICON_VERSION_4;
         Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_SETVERSION, in nid);
         return true;
+    }
+
+    // Names the layout in the tooltip. False when the icon is not there, as after Explorer lost it without a
+    // TaskbarCreated; the next Add shows the new tooltip.
+    public bool Update(InputLayout layout)
+    {
+        tip = Strings.Tooltip(layout.Code, layout.LanguageName, layout.LayoutName);
+        return !icon.IsNull && Send(NOTIFY_ICON_MESSAGE.NIM_MODIFY);
     }
 
     public void Remove()
@@ -48,6 +51,18 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
     }
 
     NOTIFYICONDATAW Data() => new() { cbSize = (uint)sizeof(NOTIFYICONDATAW), hWnd = owner, uID = 1 };
+
+    bool Send(NOTIFY_ICON_MESSAGE message)
+    {
+        NOTIFYICONDATAW nid = Data();
+        nid.uFlags = NOTIFY_ICON_DATA_FLAGS.NIF_MESSAGE | NOTIFY_ICON_DATA_FLAGS.NIF_ICON | NOTIFY_ICON_DATA_FLAGS.NIF_TIP
+            | NOTIFY_ICON_DATA_FLAGS.NIF_SHOWTIP;
+        nid.uCallbackMessage = callbackMessage;
+        nid.hIcon = icon;
+        // the tip holds 127 characters and a null
+        nid.szTip = tip.AsSpan(0, Math.Min(tip.Length, 127));
+        return Shell_NotifyIcon(message, in nid);
+    }
 
     void Load()
     {

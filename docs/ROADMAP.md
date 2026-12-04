@@ -1,11 +1,11 @@
 # Roadmap
 
-State on 2026-12-04: steps 1 and 2 are done (the build skeleton; the app shell with tray icon, menu, command line
-and single instance, 843 KB, 1.4 MB private working set) and step 10 (the update library's protocol logic, done
-early in its own git worktree with the owner's leave for a second agent). In progress: step 3. `proto/` holds the
-measured NativeAOT prototype (the starting point for steps 2 to 4, deleted
-at the end of step 4), `tools/` the measuring scripts (`measure.js` and
-`layout-trigger` stay, `measure-run.js` goes with the prototype). `reference/gnome/` is the look to copy; the owner
+State on 2026-12-04: steps 1 to 3 are done (the build skeleton; the app shell with tray icon, menu, command line
+and single instance; layout detection with `--simulate`; 874 KB, 1.7 MB private working set) and step 10 (the
+update library's protocol logic, done early in its own git worktree with the owner's leave for a second agent).
+In progress: step 4 in the main working tree, step 11 in its own worktree. `proto/` holds the measured NativeAOT
+prototype (the starting point for steps 2 to 4, deleted at the end of step 4), `tools/` the measuring scripts
+(`measure.js` and `layout-trigger` stay, `measure-run.js` goes with the prototype). `reference/gnome/` is the look to copy; the owner
 removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file when a step
 is done or a decision is made, and remove what is finished.
 
@@ -28,28 +28,20 @@ The order: the bubble and its settings first (steps 1 to 7), then the installer 
 is complete before the first build that reaches anyone but the owner. The tray icon's styles come right after
 the release (step 16): they need the owner's eye and nothing else waits for them.
 
-### 3. Layout detection
-
-- **Build:** `Layouts/InputLayout`, `LayoutReader` (focused thread, conhost), `LayoutWatcher` with pure `Observe`,
-  `Activity` (idle, lock, display off), `LayoutNames` (code, country, names, cache per layout), `ScriptedLayouts`
-  and the `--simulate`, `--every`, `--count` switches, the poll constants in `Tuning.cs`. `App.OnLayoutChanged`
-  logs the change and sets the tooltip.
-- **Also:** bind the system DLLs that are KnownDLLs at load time (`DirectPInvoke`): step 2 measured 52 KB less exe
-  and 0.2 MB less commit. Never a DLL outside KnownDLLs (comctl32, winhttp, windowscodecs, dwmapi, uxtheme): a
-  static import is looked for beside the exe before our System32 rule applies. An export missing on the oldest
-  supported Windows would stop the exe at start; the Windows 10 run in step 15 checks that. Fix the DLL column of
-  `measure.js` (it says "not running" when the process runs without the DLL).
-- **Port from LangCue:** `detect/watcher.cpp`, `activity.cpp`, `layout_info.cpp`, `tests/watcher_test.cpp`,
-  `tests/layout_info_test.cpp`.
-- **Verify:** unit tests. `bin\LangBlink.exe --profile test --simulate bg-BG,en-US --every 300 --count 20 --log
-  bin\test.log`, then `--exit`: the log has exactly 20 change lines alternating BG and EN with countries BG and US.
-
 ### 4. The bubble, code only
 
 - **Build:** `Indicator/BubbleStyle`, `BubbleRenderer` (pure), `Bubble` (window, hold and fade timers),
   `Placement`, `Anchor`, `CenterAnchor`, `--dump <folder>`. `tools/Sheet` renders code-only bubbles for EN, BG, DEU
   at 100, 150 and 200 % in the dark and light colours on a light and a dark backdrop into `bin\sheet-bubble.bmp`.
-  Start from `proto/LangBlinkProto/Bubble.cs`.
+  Start from `proto/LangBlinkProto/Bubble.cs`. The bubble hooks into `App.OnLayoutChanged`.
+- **Also:** bind the remaining system DLLs, since one lazily bound DLL keeps NativeAOT's lazy binder (about 50 KB,
+  DEVELOPMENT.md): gdi32 and `api-ms-win-shcore-scaling-l1-1-1` into `DirectPInvoke`; wtsapi32 delay-loaded
+  (`/DELAYLOAD`, `delayimp.lib`; MSVC's helper loads it with `LoadLibraryEx(name, NULL, 0)`, which follows our
+  System32 rule, and the first call comes after `Main`; 848,896 bytes in a step 3 probe). `bcrypt.dll` is a static
+  import of the runtime and not a KnownDLL: find out whether `/DEPENDENTLOADFLAG:0x800` or a delay load keeps it
+  in System32. At the end `dumpbin /imports` shows only KnownDLLs as plain static imports, or the report says what
+  is left and why. An export missing on the oldest supported Windows would stop the exe at start; the Windows 10
+  run in step 15 checks that.
 - **Verify:** unit tests: placement (centre, 70 %, clamping, a monitor with negative coordinates); renderer (size
   grows with DPI, corner pixels transparent, centre background pixel equals the colour at the opacity, some text
   pixels opaque white). Simulate 40 changes 1200 ms apart: the log has 40 bubble lines, memory after is at most
@@ -83,7 +75,8 @@ the release (step 16): they need the owner's eye and nothing else waits for them
 - **Verify:** unit tests: load over defaults, clamp, only non-defaults written, a fresh key is stamped without
   steps, a made-up step (rename, convert, remove) on an in-memory bag, a step is not repeated after a simulated
   crash, a newer stamp is left alone, a backup is written once. `reg add "HKCU\Software\LangBlink.test" /v Opacity
-  /t REG_DWORD /d 25 /f`, simulate one change with `--dump bin\dump`: the dumped background pixel has alpha 64.
+  /t REG_DWORD /d 25 /f`, then `--simulate bg-BG,en-US --count 1 --dump bin\dump`: the dumped background pixel
+  has alpha 64.
 
 ### 6. Flags
 
@@ -229,6 +222,8 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
   costs in diagnosis: the 32 MB heap limit (an out-of-memory crash instead of growth), no stack trace data (crash
   logs without method names), system resource keys (exception messages as keys). Keep one only when its measured
   saving is worth that.
+- **Threads:** lock and display-off detection leave two Windows threads, about 0.15 MB private working set and
+  0.3 MB commit (step 3). Look for a cheaper way if the start gate (2.0 MB) gets tight.
 - **Verify:** start with `--profile test`, then `node tools/measure.js LangBlink --every 60 --for 3600 --csv
   bin\idle.csv`. **Gate:** after one hour at most start + 0.5 MB, commit flat within 0.5 MB.
   After using everything once (40 bubbles with flags, the settings window opened and closed): at most 5.0 MB.
