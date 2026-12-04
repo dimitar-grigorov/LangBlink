@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using LangBlink.Layouts;
 using LangBlink.Platform;
 using LangBlink.Tray;
 using Windows.Win32.Foundation;
@@ -13,9 +14,15 @@ internal sealed unsafe class App(string appName) : Window
     const uint WM_APP_TRAY = WM_APP + 1;
     // NIN_SELECT | NINF_KEY in shellapi.h, which the metadata lacks
     const uint NIN_KEYSELECT = NIN_SELECT | NINF_KEY;
+    const nuint TimerPoll = 1;
 
     readonly uint taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+    readonly Activity activity = new();
     TrayIcon? tray;
+    ScriptedLayouts? script;
+    LayoutWatcher? watcher;
+    // The poll timer's period, 0 while it is stopped; none yet, so that the first Schedule logs even a stop.
+    uint pollPeriod = uint.MaxValue;
 
     public int Run(CommandLine cmd)
     {
@@ -28,9 +35,17 @@ internal sealed unsafe class App(string appName) : Window
             return 2;
         }
         tray = new TrayIcon(Hwnd, WM_APP_TRAY);
+        if (cmd.Simulate is not null)
+        {
+            script = new ScriptedLayouts(cmd.Simulate, cmd.EveryMs, cmd.Count);
+            Log.Line($"scripted layouts in place of the real ones: {script.Count} switches, every {script.EveryMs} ms");
+        }
+        StartWatching();
         AddTray("at start");
         if (!tray.FromExe)
             Log.Line("the exe has no icon resource; the tray shows the system's application icon");
+        activity.Start(Hwnd);
+        Schedule();
         if (cmd.Action == CommandAction.OpenSettings)
             OpenSettings("the command line");
 
@@ -48,6 +63,13 @@ internal sealed unsafe class App(string appName) : Window
     {
         switch (msg)
         {
+            case WM_TIMER when wp.Value == TimerPoll:
+                Poll();
+                return default;
+            case WM_WTSSESSION_CHANGE or WM_POWERBROADCAST:
+                if (activity.OnMessage(msg, wp.Value, lp.Value))
+                    Schedule();
+                return DefWindowProc(Hwnd, msg, wp, lp);
             case WM_APP_TRAY:
                 // NOTIFYICON_VERSION_4: the event in the low word of lParam, the anchor point in wParam
                 uint ev = (uint)(lp.Value & 0xFFFF);
@@ -57,6 +79,8 @@ internal sealed unsafe class App(string appName) : Window
                     OpenSettings("the tray icon");
                 return default;
             case WM_DESTROY:
+                KillTimer(Hwnd, TimerPoll);
+                activity.Stop(Hwnd);
                 tray?.Remove();
                 PostQuitMessage(0);
                 return default;
@@ -77,6 +101,64 @@ internal sealed unsafe class App(string appName) : Window
         }
         return DefWindowProc(Hwnd, msg, wp, lp);
     }
+
+    // The scripted reading under --simulate, else the focused window's layout.
+    nint Read(ulong now, out nint foreground) =>
+        script is null ? LayoutReader.ReadFocused(out foreground) : script.Read(now, out foreground);
+
+    void StartWatching()
+    {
+        ulong now = GetTickCount64();
+        nint hkl = Read(now, out nint foreground);
+        // no window in front, as while the session is locked: a layout of 0 would make any first reading a change
+        if (hkl == 0)
+            hkl = LayoutReader.OwnThread();
+        watcher = new LayoutWatcher(foreground, hkl, now);
+        InputLayout layout = LayoutNames.For(hkl);
+        Log.Line($"layout at start {Describe(layout)}, {layout.LanguageName}, {layout.LayoutName}");
+        tray!.Update(layout);
+    }
+
+    // Sets the poll timer to what the activity asks for: on each tick, and when the lock or the display state changes.
+    void Schedule()
+    {
+        uint period = activity.Period(script?.IdleMs(GetTickCount64()) ?? Activity.InputIdleMs());
+        if (period == pollPeriod)
+            return;
+        pollPeriod = period;
+        if (period == 0)
+        {
+            KillTimer(Hwnd, TimerPoll);
+            Log.Line($"poll {activity.Describe()}");
+            return;
+        }
+        // lets Windows batch wakeups; a few ms later is unnoticeable
+        SetCoalescableTimer(Hwnd, TimerPoll, period, null, period / 4);
+        Log.Line($"poll {activity.Describe()}, every {period} ms");
+    }
+
+    void Poll()
+    {
+        Schedule();
+        if (pollPeriod == 0 || activity.Idle)
+            return;
+        ulong now = GetTickCount64();
+        nint hkl = Read(now, out nint foreground);
+        if (watcher!.Observe(foreground, hkl, now))
+            OnLayoutChanged(new LayoutChange(LayoutNames.For(watcher.Previous), LayoutNames.For(watcher.Current),
+                watcher.Reason));
+    }
+
+    // The bubble joins here with step 4.
+    void OnLayoutChanged(LayoutChange change)
+    {
+        Log.Line($"change {Describe(change.Previous)} -> {Describe(change.Current)}, {change.ReasonText}");
+        if (!tray!.Update(change.Current) && tray.Add())
+            Log.Line("tray icon added again: it was missing when the tooltip was updated");
+    }
+
+    // EN US 04090409; the handle's low 32 bits, since Windows sign-extends a variant layout's on x64.
+    static string Describe(InputLayout layout) => $"{layout.Code} {layout.Country} {(uint)layout.Hkl:X8}";
 
     void AddTray(string when)
     {

@@ -36,6 +36,14 @@
     <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="33554432" />
   </ItemGroup>
 
+  <!-- KnownDLLs bound at load time instead of on first call. Only KnownDLLs: Windows looks for any other static import
+       beside the exe before the System32 rule in Program.Harden applies, so wtsapi32 and the like stay lazy. -->
+  <ItemGroup>
+    <DirectPInvoke Include="kernel32;user32;advapi32;shell32;ole32;imm32" />
+    <!-- the SDK links the others' import libraries already -->
+    <NativeLibrary Include="shell32.lib;imm32.lib" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="LangBlink.Tests" />
   </ItemGroup>

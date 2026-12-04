@@ -48,15 +48,18 @@ exe's internal code through `InternalsVisibleTo` and run on CoreCLR in Debug, so
 ## Running for tests
 
 ```
-bin\LangBlink.exe --profile test --log bin\test.log                               its own settings key and instance
-bin\LangBlink.exe --profile test --simulate bg-BG,en-US --every 1200 --count 40   scripted layout changes, real pipeline
-bin\LangBlink.exe --profile test --simulate bg-BG --count 1 --dump bin\dump       writes the rendered bubble as an image
-bin\LangBlink.exe --profile test --exit                                           closes that instance
+bin\LangBlink.exe --profile test --log bin\test.log                                 its own settings key and instance
+bin\LangBlink.exe --profile test --simulate bg-BG,en-US --every 1200 --count 40     scripted layout changes, real pipeline
+bin\LangBlink.exe --profile test --simulate bg-BG,en-US --count 1 --dump bin\dump   writes the rendered bubble as an image
+bin\LangBlink.exe --profile test --exit                                             closes that instance
 ```
 
 - `--profile <name>` keeps settings in `HKCU\Software\LangBlink.<name>`, has its own instance and log folder
   (`%LOCALAPPDATA%\LangBlink.<name>`) and never writes the autostart entry.
-- `--simulate` produces no operating system input: it replaces the layout read with a script.
+- `--simulate` produces no operating system input: it replaces the layout read with a script. It takes two or
+  more locales, each different from the next and the last from the first. The run starts at the last locale, so
+  the first change goes to the first; changes come `--every` ms apart (default 1200, at least 200) round the list,
+  `--count` of them (default: one per locale), then the layout stays. `--every` or `--count` alone is an error.
 - `tools/WinTest` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages (`BM_CLICK`,
   `TDM_CLICK_BUTTON`). `tools/Sheet` renders contact sheets of the bubble into `bin\`.
 - `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
@@ -91,11 +94,16 @@ folders (such as `%TEMP%\langblink-measure`) and not from others (a scratch fold
 
 Windows 11 26100, 2026-12-04, both apps started from the same folder, MB:
 
-| | Start: private WS / commit | After 41 real layout switches | One hour idle | exe |
+| | Start: private WS / commit | After 41 real layout switches | After 1 h / 2 h running | exe |
 |---|---|---|---|---|
-| the predecessor (C++, Direct2D on WARP, caret lookup through UI Automation in Windows Terminal) | 2.8 / 4.0 | 7.8 / 14.8 | not measured yet | 529 KB |
-| Prototype (C# NativeAOT, GDI) | 1.4 / 2.4 | 1.5 / 2.6 | not measured yet | 829 KB |
+| the predecessor (C++, Direct2D on WARP, caret lookup through UI Automation in Windows Terminal) | 2.8 / 4.0 | 7.8 / 14.8 | 5.5 / 15.8; 4.7 / 17.0 | 529 KB |
+| Prototype (C# NativeAOT, GDI) | 1.4 / 2.4 | 1.5 / 2.6 | 1.0 / 2.9; 0.5 / 2.9 | 829 KB |
 | LangBlink, step 2 (tray only) | 1.4 / 2.5; from `bin\` with the DLL 3.7 / 6.9 | | | 843 KB |
+| LangBlink, step 3 (layout detection) | 1.6 to 1.7 / 2.7 | | | 874 KB |
+
+The hour columns come from a 2.5 hour timeline (2026-12-04, 13:12 to 15:42, a reading a minute) during
+normal use, both apps from one scratch folder without the security DLL. Windows trims the working set over
+time, so commit is the steadier figure: the predecessor's grew from 4.0 to 15 to 17 MB, the prototype's stayed at 2.9.
 
 What moved the prototype's numbers (2026-12-04):
 
@@ -113,7 +121,8 @@ Exe size of LangBlink by step:
 | Step | Date | Exe | Note |
 |---|---|---|---|
 | 1, skeleton (`Main` returns 0) | 2026-12-04 | 785,920 bytes | 771,072 without Control Flow Guard; CFG kept for 14.8 KB |
-| 2, app shell | 2026-12-04 | 862,720 bytes | 809,984 with the system DLLs bound at load time (step 3 adopts it) |
+| 2, app shell | 2026-12-04 | 862,720 bytes | 809,984 in a probe with every system DLL bound at load time |
+| 3, layout detection | 2026-12-04 | 894,976 bytes | KnownDLLs bound at load time; 899,584 with none bound, 848,896 with wtsapi32 delay-loaded too, 844,800 with all bound |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 
@@ -122,7 +131,11 @@ NativeAOT and CsWin32 findings (2026-12-04):
 - Boxing an enum (a `record` with an enum field, an enum in an interpolated string) pulls in enum formatting and
   reflection metadata: about 69 KB of exe. The parsed command line is a class for that reason.
 - The tray tooltip holds at most 127 characters; a longer one throws when copied into CsWin32's fixed buffer.
-- `measure.js` prints "not running" in its DLL column when the process runs without the security product's DLL.
+- `DirectPInvoke` pays off only when every imported DLL is bound: one lazily bound DLL (wtsapi32 in step 3) keeps
+  NativeAOT's lazy binder, about 50 KB, so binding the KnownDLLs alone saved 4.6 KB.
+- The runtime imports `bcrypt.dll` statically (seen in step 3), and it is not a KnownDLL.
+- Lock and display-off detection (`WTSRegisterSessionNotification`, `RegisterPowerSettingNotification`) leave two
+  more threads in the process: about 0.15 MB private working set and 0.3 MB commit (step 3).
 - The update library (step 10) adds 220,160 bytes to a NativeAOT probe with LangBlink's settings: about 46 KB is
   `System.Text.Json`, about 38 KB enum formatting its exception messages pull in (read from the map file).
   `JsonElement.TryGetDateTimeOffset` alone added 213 KB (it brings `TimeZoneInfo`), so `published` has a strict
@@ -148,6 +161,11 @@ for LangBlink.
   console window's own thread. Seen switching both ways in cmd and in Windows Terminal.
 - **A newly focused thread can report a stale layout** for a moment: 300 ms settle time after a window change,
   and two equal readings before a change counts.
+- **Layout handles** (2026-12-04): an `HKL` is sign-extended on x64 (`F0AF0402` arrives as `FFFFFFFFF0AF0402`), so
+  compare and print its low 32 bits. A variant layout (high word `Fnnn`, such as Bulgarian Phonetic) has no
+  registry key of its own number: it is the key under `Keyboard Layouts` whose `Layout Id` is `nnn`. Its name is
+  `Layout Display Name`, a reference into a system DLL that `RegLoadMUIString` resolves. `LocaleNameToLCID` gives
+  0x1000 (`LOCALE_CUSTOM_UNSPECIFIED`), not 0, for a well-formed name Windows does not know.
 - **The foreground lock** stops a background process from taking the foreground, so an automated tool cannot
   switch the layout of a foreground window (2026-12-04). Unattended tests use `--simulate`.
 - **GDI is enough for the bubble.** `UpdateLayeredWindow` with a premultiplied DIB keeps its own copy of the
