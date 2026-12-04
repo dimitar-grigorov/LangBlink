@@ -96,7 +96,7 @@ public class SettingsRulesTests
         BubbleStyle style = new Settings.Settings
         {
             Opacity = 25, TextSize = 30, BorderWidth = 2, PositionX = 10, PositionY = 90, DurationMs = 1500,
-            FadeOutMs = 0,
+            FadeOutMs = 0, FlagSize = 24,
         }.Style(windowsLight: false);
         Assert.Equal(25, style.Opacity);
         Assert.Equal(30, style.TextSize);
@@ -105,5 +105,15 @@ public class SettingsRulesTests
         Assert.Equal(90, style.PositionY);
         Assert.Equal(1500u, style.DurationMs);
         Assert.Equal(0u, style.FadeOutMs);
+        Assert.Equal(24, style.FlagSize);
+    }
+
+    [Fact]
+    public void TheStyleShowsWhatTheContentSettingPicks()
+    {
+        static BubbleContent Shown(int content) => new Settings.Settings { Content = content }.Style(windowsLight: false).Content;
+        Assert.Equal(BubbleContent.FlagAndCode, Shown(ContentChoice.FlagAndCode));
+        Assert.Equal(BubbleContent.CodeOnly, Shown(ContentChoice.CodeOnly));
+        Assert.Equal(BubbleContent.FlagOnly, Shown(ContentChoice.FlagOnly));
     }
 }

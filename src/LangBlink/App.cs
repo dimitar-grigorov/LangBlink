@@ -238,7 +238,7 @@ internal sealed unsafe class App(string appName) : Window
             return;
         }
         BubbleStyle style = settings.Style(settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight());
-        anchors.Request(change, anchor => bubble!.Show(change.Current.Code, style, anchor));
+        anchors.Request(change, anchor => bubble!.Show(change.Current.Code, change.Current.Country, style, anchor));
     }
 
     // EN US 04090409; the handle's low 32 bits, since Windows sign-extends a variant layout's on x64.

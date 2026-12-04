@@ -1,96 +1,102 @@
-// Renders the bubble for a visual check, without running the app: EN, BG and DEU at 100, 150 and 200 %, in the
-// dark and the light colours at 85 % (the default) and at 25 % opacity, on a light and on a dark backdrop.
+// Renders the bubble for a visual check, without running the app. Across: BG, US, GB, DE, RU and JP, and Latin
+// American Spanish, whose locale has a region in place of a country and so no flag. Down: flag and code, code only and
+// flag only in the dark colours, then flag and code in the light colours at 85 % (the default) and both at 25 %
+// opacity. One such panel per scale, 100, 150 and 200 %, on a light and on a dark backdrop.
 // Usage, from the repository root: dotnet run --project tools/Sheet [-- <file.bmp>]; bin\sheet-bubble.bmp by default.
 using LangBlink.Indicator;
 using LangBlink.Platform;
 
 const int Gap = 16, Margin = 24;
-string[] codes = ["EN", "BG", "DEU"];
+(string Code, string Country)[] layouts =
+    [("BG", "BG"), ("EN", "US"), ("EN", "GB"), ("DE", "DE"), ("RU", "RU"), ("JA", "JP"), ("ES", "419")];
 (uint Dpi, string Name)[] scales = [(96, "100 %"), (144, "150 %"), (192, "200 %")];
+uint lightBack = BubbleStyle.Light.Background, lightText = BubbleStyle.Light.Text;
 (string Name, BubbleStyle Style)[] looks =
 [
-    ("Dark, 85 %", BubbleStyle.Dark),
+    ("Flag and code", BubbleStyle.Dark),
+    ("Code only", new BubbleStyle { Content = BubbleContent.CodeOnly }),
+    ("Flag only", new BubbleStyle { Content = BubbleContent.FlagOnly }),
     ("Light, 85 %", BubbleStyle.Light),
     ("Dark, 25 %", new BubbleStyle { Opacity = 25 }),
-    ("Light, 25 %", new BubbleStyle { Background = BubbleStyle.Light.Background, Text = BubbleStyle.Light.Text, Opacity = 25 }),
+    ("Light, 25 %", new BubbleStyle { Background = lightBack, Text = lightText, Opacity = 25 }),
 ];
 (string Name, uint Colour, uint Ink)[] backdrops = [("On white", 0xFFFFFF, 0x1E1E1E), ("On #202020", 0x202020, 0xF3F3F3)];
 string output = args.Length > 0 ? args[0] : Path.Combine("bin", "sheet-bubble.bmp");
 
 var made = new List<BubbleImage>();
-BubbleImage Render(string text, BubbleStyle style, uint dpi)
+BubbleImage Render(string code, string country, BubbleStyle style, uint dpi)
 {
-    BubbleImage image = BubbleRenderer.Render(text, style, dpi) ?? throw new InvalidOperationException($"{text} not drawn");
+    BubbleImage image = BubbleRenderer.Render(code, country, style, dpi)
+        ?? throw new InvalidOperationException($"{code} not drawn");
     made.Add(image);
     return image;
 }
 
-// [look, scale, code]
-var bubbles = new BubbleImage[looks.Length, scales.Length, codes.Length];
-for (int l = 0; l < looks.Length; l++)
-    for (int s = 0; s < scales.Length; s++)
-        for (int c = 0; c < codes.Length; c++)
-            bubbles[l, s, c] = Render(codes[c], looks[l].Style, scales[s].Dpi);
+// [scale, look, layout]
+var bubbles = new BubbleImage[scales.Length, looks.Length, layouts.Length];
+for (int s = 0; s < scales.Length; s++)
+    for (int l = 0; l < looks.Length; l++)
+        for (int c = 0; c < layouts.Length; c++)
+            bubbles[s, l, c] = Render(layouts[c].Code, layouts[c].Country, looks[l].Style, scales[s].Dpi);
 
 // Labels are bubbles too: no background, small text in the backdrop's ink.
-BubbleImage Label(string text, uint ink) => Render(text, new BubbleStyle { Opacity = 0, Text = ink, TextSize = 10 }, 96);
+BubbleImage Label(string text, uint ink) =>
+    Render(text, "", new BubbleStyle { Opacity = 0, Text = ink, TextSize = 10, Content = BubbleContent.CodeOnly }, 96);
 
-var columnWidth = new int[scales.Length];
-var rowHeight = new int[looks.Length];
-for (int l = 0; l < looks.Length; l++)
-    for (int s = 0; s < scales.Length; s++)
-    {
-        int cell = Gap * (codes.Length - 1);
-        for (int c = 0; c < codes.Length; c++)
+// The widest bubble of each column and the tallest of each row, per scale.
+var columnWidth = new int[scales.Length, layouts.Length];
+var rowHeight = new int[scales.Length, looks.Length];
+var panelWidth = new int[scales.Length];
+var panelHeight = new int[scales.Length];
+for (int s = 0; s < scales.Length; s++)
+    for (int l = 0; l < looks.Length; l++)
+        for (int c = 0; c < layouts.Length; c++)
         {
-            cell += bubbles[l, s, c].Width;
-            rowHeight[l] = Math.Max(rowHeight[l], bubbles[l, s, c].Height);
+            columnWidth[s, c] = Math.Max(columnWidth[s, c], bubbles[s, l, c].Width);
+            rowHeight[s, l] = Math.Max(rowHeight[s, l], bubbles[s, l, c].Height);
         }
-        columnWidth[s] = Math.Max(columnWidth[s], cell);
-    }
 
-// One panel per backdrop, stacked: a title, the scales across, the looks down.
-var panels = backdrops.Select(b => (
-    Title: Label(b.Name, b.Ink),
-    Scales: scales.Select(s => Label(s.Name, b.Ink)).ToArray(),
-    Looks: looks.Select(l => Label(l.Name, b.Ink)).ToArray())).ToArray();
+// One panel per backdrop and scale, stacked: a title, then the looks down and the layouts across.
+var panels = backdrops.SelectMany(b => scales.Select((scale, s) => (
+    Backdrop: b,
+    Scale: s,
+    Title: Label($"{b.Name}, {scale.Name}", b.Ink),
+    Looks: looks.Select(l => Label(l.Name, b.Ink)).ToArray()))).ToArray();
 int labelWidth = panels.Max(p => p.Looks.Max(i => i.Width));
-int headerHeight = panels.Max(p => p.Scales.Max(i => i.Height));
 int titleHeight = panels.Max(p => p.Title.Height);
-int width = 2 * Margin + labelWidth + columnWidth.Sum() + Gap * scales.Length;
-int panelHeight = 2 * Margin + titleHeight + headerHeight + rowHeight.Sum() + Gap * looks.Length;
-int height = panelHeight * backdrops.Length;
+for (int s = 0; s < scales.Length; s++)
+{
+    panelWidth[s] = 2 * Margin + labelWidth;
+    panelHeight[s] = 2 * Margin + titleHeight;
+    for (int c = 0; c < layouts.Length; c++)
+        panelWidth[s] += Gap + columnWidth[s, c];
+    for (int l = 0; l < looks.Length; l++)
+        panelHeight[s] += Gap + rowHeight[s, l];
+}
+int width = panelWidth.Max();
+int height = panels.Sum(p => panelHeight[p.Scale]);
 var sheet = new uint[width * height];
 
-for (int b = 0; b < backdrops.Length; b++)
+int top = 0;
+foreach (var panel in panels)
 {
-    int top = b * panelHeight;
-    Array.Fill(sheet, 0xFF000000 | backdrops[b].Colour, top * width, panelHeight * width);
-    Draw(panels[b].Title, Margin, top + Margin);
-    int y = top + Margin + titleHeight, x = Margin + labelWidth + Gap;
-    for (int s = 0; s < scales.Length; s++)
-    {
-        Draw(panels[b].Scales[s], x + (columnWidth[s] - panels[b].Scales[s].Width) / 2, y);
-        x += columnWidth[s] + Gap;
-    }
-    y += headerHeight;
+    int s = panel.Scale;
+    Array.Fill(sheet, 0xFF000000 | panel.Backdrop.Colour, top * width, panelHeight[s] * width);
+    Draw(panel.Title, Margin, top + Margin);
+    int y = top + Margin + titleHeight + Gap;
     for (int l = 0; l < looks.Length; l++)
     {
-        Draw(panels[b].Looks[l], Margin, y + (rowHeight[l] - panels[b].Looks[l].Height) / 2);
-        x = Margin + labelWidth + Gap;
-        for (int s = 0; s < scales.Length; s++)
+        Draw(panel.Looks[l], Margin, y + (rowHeight[s, l] - panel.Looks[l].Height) / 2);
+        int x = Margin + labelWidth + Gap;
+        for (int c = 0; c < layouts.Length; c++)
         {
-            int cx = x;
-            for (int c = 0; c < codes.Length; c++)
-            {
-                BubbleImage bubble = bubbles[l, s, c];
-                Draw(bubble, cx, y + (rowHeight[l] - bubble.Height) / 2);
-                cx += bubble.Width + Gap;
-            }
-            x += columnWidth[s] + Gap;
+            BubbleImage bubble = bubbles[s, l, c];
+            Draw(bubble, x, y + (rowHeight[s, l] - bubble.Height) / 2);
+            x += columnWidth[s, c] + Gap;
         }
-        y += rowHeight[l] + Gap;
+        y += rowHeight[s, l] + Gap;
     }
+    top += panelHeight[s];
 }
 
 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
@@ -102,7 +108,7 @@ if (!Bmp.Write(output, sheet, width, height, alpha: false))
 Console.WriteLine($"{output} {width}x{height}");
 for (int s = 0; s < scales.Length; s++)
     Console.WriteLine($"  {scales[s].Name}: " + string.Join(", ",
-        codes.Select((code, c) => $"{code} {bubbles[0, s, c].Width}x{bubbles[0, s, c].Height}")));
+        looks.Take(3).Select((look, l) => $"{look.Name} {bubbles[s, l, 0].Width}x{bubbles[s, l, 0].Height}")));
 foreach (BubbleImage image in made)
     image.Dispose();
 return 0;

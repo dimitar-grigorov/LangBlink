@@ -50,6 +50,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- the flags' licence goes wherever the exe goes -->
+    <None Include="..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="LangBlink.Tests" />
     <InternalsVisibleTo Include="Sheet" />
   </ItemGroup>
@@ -64,6 +69,35 @@
     <ItemGroup>
       <Compile Include="$(BuildInfoFile)" />
       <FileWrites Include="$(BuildInfoFile)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Assets\flags.bin as a byte literal of Indicator.Flags: the bytes land in the exe's read-only data, which Windows
+       maps from the file, and the tests get them without a resource API -->
+  <UsingTask TaskName="WriteBytesAsCode" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Code ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        byte[] bytes = System.IO.File.ReadAllBytes(Source);
+        var text = new System.Text.StringBuilder(bytes.Length * 4 + 256);
+        text.Append("namespace LangBlink.Indicator;\ninternal static partial class Flags\n{\n    static System.ReadOnlySpan<byte> Pack => new byte[]\n    {");
+        for (int i = 0; i < bytes.Length; i++)
+            text.Append(i % 32 == 0 ? "\n        " : "").Append(bytes[i]).Append(',');
+        text.Append("\n    };\n}\n");
+        // the same bytes leave the file alone, so that the compiler has nothing new to do
+        if (!System.IO.File.Exists(Code) || System.IO.File.ReadAllText(Code) != text.ToString())
+            System.IO.File.WriteAllText(Code, text.ToString());
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="WriteFlagsPack" BeforeTargets="CoreCompile">
+    <WriteBytesAsCode Source="Assets\flags.bin" Code="$(IntermediateOutputPath)FlagsPack.g.cs" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)FlagsPack.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)FlagsPack.g.cs" />
     </ItemGroup>
   </Target>
 

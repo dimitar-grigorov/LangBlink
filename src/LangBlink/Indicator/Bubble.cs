@@ -35,12 +35,13 @@ internal sealed unsafe class Bubble(string? dumpFolder) : Window
             DestroyWindow(Hwnd);
     }
 
-    // Shows code on the anchor's monitor; a bubble still on screen is drawn again and held from the start.
-    public void Show(string code, BubbleStyle style, Anchor anchor)
+    // Shows the country's flag and the code on the anchor's monitor; a bubble still on screen is drawn again and held
+    // from the start.
+    public void Show(string code, string country, BubbleStyle style, Anchor anchor)
     {
         KillTimer(Hwnd, TimerHold);
         KillTimer(Hwnd, TimerFade);
-        using BubbleImage? image = BubbleRenderer.Render(code, style, anchor.Dpi);
+        using BubbleImage? image = BubbleRenderer.Render(code, country, style, anchor.Dpi);
         if (image is null)
         {
             Log.Line($"bubble {code} not drawn: GDI is out of resources");
