@@ -5,6 +5,16 @@ what apps share, whatever language they are written in. LangBlink is the first u
 `src/AppUpdate` (see [ARCHITECTURE.md](ARCHITECTURE.md#updates)). A Delphi client follows the same rules with
 WinHTTP, `System.JSON` and `System.Hash`.
 
+## Why a manifest
+
+An app could ask its host's API for the latest release instead. The manifest is there for three reasons:
+
+- GitHub's API allows 60 requests an hour per address without an account, and colleagues behind one company NAT
+  share an address. The manifest is a plain download from a fixed URL, which that limit does not cover (inferred
+  from GitHub's documentation, not measured).
+- It carries each file's size and SHA-256, so the client checks a download before installing it.
+- Every host serves the same small file, so one client works with GitHub, GitLab or any web server.
+
 ## Publishing a release
 
 A release is a set of files and one small manifest, `update.json`, reachable at a **fixed URL that always answers
@@ -160,7 +170,7 @@ page. Levels 2 and 3 do.
 
 ## Testing a client
 
-`tools/fake-update-server.js <newer exe> [port]` serves `/update.json` and the file on `127.0.0.1`. Modes, chosen
+`tools/fake-update-server.cs <newer exe> [port]` serves `/update.json` and the file on `127.0.0.1`. Modes, chosen
 with `?mode=` on the manifest URL or switched at run time with `GET /mode?mode=...`:
 
 | Mode | Serves | The client must |

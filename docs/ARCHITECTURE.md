@@ -38,7 +38,8 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
 src/AppUpdate/                the reusable update client library (net10.0), no reference to LangBlink
 tests/LangBlink.Tests/        xUnit, pure logic and the renderer
 tests/AppUpdate.Tests/        xUnit, protocol logic, and the client against the fake server
-tools/                        build.js, version.js, manifest.js, flags.js, measure.js, fake-update-server.js,
+tools/                        build.js and version.js (C# before CI), manifest.cs, fake-update-server.cs,
+                              flags.js and measure.js (development only),
                               Sheet/ (contact sheets), WinTest/ (screenshots and messages to our own windows),
                               layout-trigger/ (real layout switches, run by hand)
 installer/LangBlink.iss
@@ -163,7 +164,8 @@ See [Seams](#seams-for-later-features).
   the exe and are not private memory.
 - **Decoding:** on the first bubble that needs a flag, Windows Imaging Component decodes the PNG and scales it to
   the needed height (Fant interpolation). The result is cached per country and size; the settings preview is the
-  only thing that changes the size. With flags off, WIC is never loaded.
+  only thing that changes the size. The app icon's frames are PNG, so the tray icon already brings WIC in at start
+  (step 2, 2026-12-04); step 6 tries BMP frames for the small sizes.
 - **Mapping:** the country of the input language's locale. `en-US` gives US, `en-GB` gives GB, `bg-BG` gives BG.
   This is the language the user added in Windows, not the layout variant, which matches what Windows itself shows.
 - **Fallback:** a locale without a two-letter country (`001`, `419`) or without a flag in the pack shows the code
@@ -201,8 +203,8 @@ See [Seams](#seams-for-later-features).
   better default in a new version reaches everyone who never touched that setting.
 - Records that are not settings (last update check, notified version, last run version) live in the `State` subkey.
 - "Start with Windows" is not stored there: it mirrors the `Run` value and Task Manager's `StartupApproved` switch.
-- `--profile <name>` moves all of it to `HKCU\Software\LangBlink.<name>`, with its own single-instance name and no
-  autostart writes, so tests never touch the user's settings.
+- `--profile <name>` moves all of it to `HKCU\Software\LangBlink.<name>`, with its own single-instance name, its own
+  log folder `%LOCALAPPDATA%\LangBlink.<name>` and no autostart writes, so tests never touch the user's settings.
 - Parts read the current `Settings` when they act and keep no copies; `App.ApplySettings` clamps, saves, and
   restarts what depends on a changed value.
 
@@ -322,7 +324,8 @@ LangBlink.exe [--settings | --exit] [--log [file]]
 ```
 
 A second start asks the running instance to open its settings through a registered window message and exits.
-`--exit` asks it to close and waits. Not in the user documentation: `--restarted` (wait for the old process),
+`--exit` asks it to close and waits up to 5 s: exit code 0 once it is gone, 1 when none runs or it did not close.
+Not in the user documentation: `--restarted` (wait for the old process),
 `--profile <name>`, `--update-url <url>` (https or loopback, with a profile only), `--simulate <locales>
 [--every <ms>] [--count <n>]`, `--dump <folder>`.
 
@@ -346,12 +349,15 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
 - `build.cmd` runs `tools/build.js`: `build` publishes `bin\LangBlink.exe`; `build test` also runs the unit tests;
   `build setup` also compiles `bin\LangBlink-Setup.exe`. Warnings are errors, including trim and AOT warnings.
 - The version lives in `Directory.Build.props`. `tools/version.js --check <tag>` fails a release whose tag differs.
+- What the build, the release and CI run needs no JavaScript, a decision (2026-12-04): `build.js` and
+  `version.js` become C# files run by `dotnet run` before CI is written, the manifest writer and the fake update
+  server are C# from the start. Node stays for the development helpers (`measure.js`, `flags.js`).
 - Publish settings measured on the prototype (2026-12-04): size optimisation, invariant globalization, system
   resource keys, workstation non-concurrent GC, `System.GC.HeapHardLimit` 32 MB, `IlcDehydrate=false`, no stack
   trace data, no event source, no debugger support, `ControlFlowGuard=Guard` (14.8 KB of exe, 2026-12-04).
 - CI (`.github/workflows/ci.yml`, `windows-2025`): `build test` on every push to `main` and on pull requests.
 - Release (`release.yml`, on a `v*.*.*` tag): check the tag, `build test setup`, write `update.json` with
-  `tools/manifest.js`, attest the exe and the setup (`actions/attest`), create a draft release with
+  `tools/manifest.cs`, attest the exe and the setup (`actions/attest`), create a draft release with
   `LangBlink.exe`, `LangBlink-Setup.exe` and `update.json`, then publish it. The signing token exists only in the
   job that runs no code from the repository. Actions are pinned by commit hash.
 - Network touchpoints of a build: nuget.org (CsWin32, the ILCompiler pack, xUnit; the test platform's and the
@@ -369,7 +375,7 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
   writes each rendered bubble as an image. This is how rendering, placement and memory are tested unattended.
 - **The app's own windows** are driven by messages from `tools/WinTest` (`BM_CLICK`, `TDM_CLICK_BUTTON`,
   `PrintWindow` screenshots of windows of our process only).
-- **Updates:** `tools/fake-update-server.js` serves a manifest and an exe on loopback with modes for each failure.
+- **Updates:** `tools/fake-update-server.cs` serves a manifest and an exe on loopback with modes for each failure.
 - **Contact sheets:** `tools/Sheet` renders the bubble for a matrix of settings, languages and scales on light and
   dark backdrops into one image to look at.
 - **Real layout switches** need a person, because the foreground lock keeps a background process from taking the
@@ -383,7 +389,7 @@ Private working set in MB, without the security product's DLLs (they add about 2
 
 | State | Known | Gate |
 |---|---|---|
-| Started, tray only | 1.4 (prototype, 2026-12-04) | 2.0 |
+| Started, tray only | 1.4 (step 2, 2026-12-04) | 2.0 |
 | After 40 bubbles, text only | 1.5 (prototype, 2026-12-04) | start + 0.3 |
 | After 40 bubbles with flags (WIC loaded, cache filled) | to measure, step 6 | start + 1.0 |
 | Settings window open | to measure, step 7 | start + 2.5 |
@@ -392,7 +398,7 @@ Private working set in MB, without the security product's DLLs (they add about 2
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
 
-Exe size: 829 KB for the prototype (2026-12-04). Gates: flags add at most 450 KB, the updater at most 400 KB, the
+Exe size: 843 KB after step 2 (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
 whole exe stays under 2.0 MB.
 
 ## Seams for later features
@@ -432,7 +438,7 @@ The predecessor (C++) is the predecessor and stays as a read-only reference.
 | `app/settings_window`, `settings_form` | Redesigned: two tabs, instant apply with preview, no baseline merging |
 | `update/updater`, `http`, `schedule`, `app/update_flow`, `update_dialog` | Behaviour kept; restructured into the library (protocol, transport, swap, policy) and the app's controller and dialog. The result becomes one enum with data instead of five flags; texts move out of the flow |
 | `update/json` | Replaced by `System.Text.Json`, unless it breaks the size gate |
-| `app/instance`, `command_line`, `autostart` | Ported as is |
+| `app/instance`, `command_line`, `autostart` | Ported |
 | `main.cpp` hardening | Ported; Control Flow Guard through the NativeAOT property |
 | `installer/the predecessor.iss`, workflows, `fake-release-server.js`, `tools/shot.cpp` | Ported and extended as described above |
 
