@@ -83,6 +83,13 @@ internal sealed class Settings
             Background = colours.Background,
             Text = colours.Text,
             Opacity = Opacity,
+            Content = Content switch
+            {
+                ContentChoice.CodeOnly => BubbleContent.CodeOnly,
+                ContentChoice.FlagOnly => BubbleContent.FlagOnly,
+                _ => BubbleContent.FlagAndCode,
+            },
+            FlagSize = FlagSize,
             TextSize = TextSize,
             BorderWidth = BorderWidth,
             PositionX = PositionX,

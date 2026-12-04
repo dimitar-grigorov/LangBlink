@@ -32,6 +32,9 @@ internal static class Tuning
     // The fade lowers the bubble's opacity this often, about one tick of Windows' default 15.6 ms timer resolution.
     public const uint FadeStepMs = 15;
 
+    // Scaled flags kept, one per country and size; a settings preview that tries more sizes starts the list over.
+    public const int FlagCacheSize = 16;
+
     // A tray icon that a busy Explorer did not take, or lock messages asked for before Remote Desktop Services were up
     // after sign-in, are tried again this often, this many times: a minute in all.
     public const uint RetryEveryMs = 5000;

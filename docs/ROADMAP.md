@@ -6,9 +6,10 @@ review found in the exe (a crash line in the log, retries of the tray icon and t
 display state): 848 KB, 1.6 MB private working set at start. Steps 10 and 11 are done too (the update library:
 protocol logic, WinHTTP transport, verified download and the exe swap, with the fake update server; done early in
 a git worktree with the owner's leave for a second agent), and so are the defects the review found in the library.
-Step 5 is built (settings without a window: 872 KB, 1.6 MB at start); its hand check waits for the owner, after
-owner check 1. The review the owner asked for (architecture, organisation of code and documents, this plan;
-2026-12-04) marked its changes to the plan "review" below. In progress in its own worktree: step 6, the flags.
+Steps 5 and 6 are built (settings without a window; the flags): 1,183 KB, 1.6 MB at start, 1.7 MB after 40
+bubbles. Waiting for the owner, in this order: owner check 1, the hand check of step 5, owner check 2. The review
+the owner asked for (architecture, organisation of code and documents, this plan; 2026-12-04) marked its changes
+to the plan "review" below. Next: step 7, the settings window.
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in
 order; update this file when a step is done or a decision is made, and remove what is finished.
 
@@ -23,8 +24,8 @@ order; update this file when a step is done or a decision is made, and remove wh
 - A step marked **Owner check** stops there after its own verification: put the block to the owner as written and
   go on with steps that do not depend on the answer.
 - A failed gate is reported, not worked around.
-- Each step reports the exe size. Under the 2 MB gate, steps 5, 7 and 9 share about 300 KB: 872 KB after step 5, up
-  to 450 KB for flags and 400 KB for the updater (review, 2026-12-04).
+- Each step reports the exe size. The gate is 2 MB: 1,183 KB after step 6 and up to 400 KB for the updater leave
+  steps 7 and 9 about 400 KB together (review, 2026-12-04).
 
 ## Steps to the first release
 
@@ -85,30 +86,12 @@ presentations" has only its unit test.
 
 ### 6. Flags
 
-- **Build:** `tools/flags.js` (pinned flag-icons version, 4x3 SVG to 96x72 PNG, pack to `flags.bin`),
-  `assets/flags/*.png`, `Indicator/Flags` (index lookup, WIC decode and scale, cache), the renderer's flag part and
-  the `Content` setting, `THIRD-PARTY-NOTICES.txt` with the MIT text. Extend `tools/Sheet`: flag and code, code
-  only, flag only for BG, US, GB, DE, RU, JP, plus a locale without a country.
-- **From step 4:** `BubbleRenderer.Render` takes only the code string, so the flag needs a content type. Put
-  `tools/Sheet` into `LangBlink.slnx` so that `build test` compiles it.
-- **Network:** the owner allowed `tools/flags.js` to download pinned `flag-icons` and `@resvg/resvg-js` from
-  registry.npmjs.org (2026-12-04).
-- **Format:** the owner asked whether PNG is the best choice, and not to overdo the comparison. Use palette PNG at
-  maximum compression where it is smaller than plain PNG, and report the pack size and the memory WIC adds. The
-  app icon's frames are PNG too, so the tray icon loads WIC at start already: try BMP frames for its small sizes
-  and measure whether WIC then stays out until the first flag.
-- **Verify:** unit tests: country lookup for known and unknown codes, the fallback to the code, the flag region of
-  a rendered BG bubble has white, green and red rows. Simulate 40 changes over four locales.
-  **Gates:** exe grows by at most 450 KB over step 5; private working set after the run at most start + 1.0 MB.
-  If the size gate fails, repack at 64x48. If the memory gate fails, decode through `CreateIconFromResourceEx`
-  (PNG into an icon, no COM) with an area-average scale in our code, and measure again.
-- **Review, 2026-12-04:** that second fallback probably keeps `windowscodecs.dll` in the process, since Windows
-  decodes a PNG icon with it (inferred from the tray icon's PNG frames loading WIC at start; not measured). If so,
-  the fallback that needs no DLL at all is a pack of our own: each flag as a palette and run lengths, written by
-  `tools/flags.js` and decoded and scaled by our code, about 40 lines. Flat flags pack well that way; measure the
-  pack against the PNG one before choosing. WIC is COM: whatever DLL only the flags need (`windowscodecs`, and
-  `ole32` if nothing else needs it by then) is delay-loaded like wtsapi32, so the numbers at start do not move;
-  add "private working set at start unchanged against step 5" to the gates.
+Built and verified on 2026-12-04 (508 tests): flags from flag-icons in a pack of our own (palette and run lengths,
+no WIC), the content and flag size settings wired, `THIRD-PARTY-NOTICES.txt`, the contact sheet with the three
+content rows. Exe 1,211,392 bytes (+318,464 over step 5, gate 450 KB); private working set 1.6 MB at start and
+1.7 MB after 40 bubbles with flags (gate start + 1.0). The comparison with PNG through WIC is in ARCHITECTURE.md,
+Flags. Left: owner check 2, after owner check 1 and the hand check of step 5. Known and accepted for now: 46
+flags lose a few emblem shades, a flag enlarged past 72 px is blocky.
 
 > **Owner check 2: the flags.**
 > *What it is about:* flags come from the MIT-licensed flag-icons set, shown left of the code as flat 4:3
@@ -117,8 +100,10 @@ presentations" has only its unit test.
 > `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --profile look --simulate bg-BG,en-US,en-GB,de-DE --every 2000 --count 8`.
 > *You should see:* in the sheet, rows for "flag and code", "code only" and "flag only"; live, eight bubbles two
 > seconds apart with the Bulgarian, US, UK and German flags.
-> *Question:* is the flag's size against the text right, and is the flat style acceptable? The measured cost is
-> in the step's report (exe size and memory).
+> *Question:* is the flag's size against the text right, and is the flat style acceptable? Two smaller ones: on
+> the light colours a flag's white parts merge with the bubble (Bulgaria's top stripe, Japan's field in the "Light"
+> rows); should a flag get a thin outline? And does the flag look centred against the letters (it sits 1 to 2 px
+> higher)? The cost: the exe grew from 872 to 1,183 KB, memory after 40 bubbles 1.7 MB against 1.6 at start.
 > *Recommendation:* accept the flat style; it stays sharp at every scale.
 > *A yes:* closes the bubble's design. A no on the style means another flag set, with the licence check repeated.
 
@@ -284,7 +269,8 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
   it; test once with a thrown exception under `--profile test`.
 - **Start-up DLLs (review):** list what a fresh start has loaded (`tasklist /m /fi "imagename eq LangBlink.exe"`)
   and delay-load what the first bubble does not need (`ole32` serves only the default log path today). Record the
-  list and the gain in DEVELOPMENT.md.
+  list and the gain in DEVELOPMENT.md. The app icon's PNG frames bring WIC in at start; BMP frames for the tray
+  sizes (16 to 32 px, about 9 KB) saved 0.09 MB at start in a step 6 probe.
 - **Log (review):** `Platform/Log` (rotation, truncation) has no test; add one against a temp file.
 - **Verify:** start with `--profile test`, then `node tools/measure.js LangBlink --every 60 --for 3600 --csv
   bin\idle.csv`. **Gate:** after one hour at most start + 0.5 MB, commit flat within 0.5 MB.

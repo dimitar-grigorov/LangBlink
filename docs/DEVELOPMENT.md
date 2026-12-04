@@ -110,6 +110,7 @@ Windows 11 26100, 2026-12-04, both apps started from the same folder, MB:
 | LangBlink, step 4 (the bubble, code only) | 1.6 / 2.7 | 1.7 / 2.9 after 40 simulated bubbles | | 844 KB |
 | LangBlink, the fixes from the review | 1.6 / 2.7 | | | 848 KB |
 | LangBlink, step 5 (settings without a window) | 1.6 / 2.7 | | | 872 KB |
+| LangBlink, step 6 (flags) | 1.6 / 2.7 | 1.7 / 2.9 after 40 simulated bubbles with flags | | 1,183 KB |
 
 The hour columns come from a 2.5 hour timeline (2026-12-04, 13:12 to 15:42, a reading a minute) while the owner
 worked normally, both apps from one scratch folder without the security DLL. Windows trims the working set over
@@ -136,6 +137,7 @@ Exe size of LangBlink by roadmap step:
 | 4, the bubble, code only | 2026-12-04 | 864,256 bytes | every system DLL bound at load time or delay-loaded; no `Math.Round` with a `MidpointRounding` |
 | Fixes from the review | 2026-12-04 | 868,352 bytes | the crash line, the retries of the tray icon and the lock messages |
 | 5, settings without a window | 2026-12-04 | 892,928 bytes | the settings model 22,016 of it |
+| 6, flags | 2026-12-04 | 1,211,392 bytes | the pack 313,353 of it; PNG through WIC was 54 KB smaller and 0.12 MB more after 40 bubbles |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 
@@ -151,6 +153,9 @@ NativeAOT and CsWin32 findings (2026-12-04):
   planted copy beside a probe exe, a static import loaded the copy without the flag and stopped with 0xC0000135
   with it. A delay load ignores the flag (MSVC's helper calls `LoadLibraryEx(name, NULL, 0)`) and stays in System32
   only after `SetDefaultDllDirectories`.
+- CsWin32's struct COM methods throw on a failed HRESULT unless listed under `comInterop.preserveSigMethods` in
+  `NativeMethods.json` (step 6, in the WIC probe). A managed resource needs `GetManifestResourceStream`, so
+  `flags.bin` becomes a byte literal at build time instead.
 - `Math.Round(double, MidpointRounding)` adds 66,560 bytes (its exception path formats the enum), so `Dpi.Scale`
   rounds with integers; `Math.Clamp(float)` adds nothing (step 4).
 - Lock and display-off detection (`WTSRegisterSessionNotification`, `RegisterPowerSettingNotification`) leave two

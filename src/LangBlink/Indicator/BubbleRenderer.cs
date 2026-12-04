@@ -6,35 +6,57 @@ using static Windows.Win32.PInvoke;
 namespace LangBlink.Indicator;
 
 // Draws the bubble without a window, so that the tests and tools/Sheet get exactly what the bubble shows. GDI draws the
-// text white on black, which gives each pixel's text coverage; one pass then lays the text over the border over the
-// rounded background.
+// text white on black, which gives each pixel's text coverage; one pass then lays the text and the flag over the
+// border over the rounded background.
 internal static unsafe class BubbleRenderer
 {
+    // The country's flag, then the code, as the style's content picks; the code alone for a country without a flag.
     // Null when GDI is out of resources.
-    public static BubbleImage? Render(string text, BubbleStyle style, uint dpi)
+    public static BubbleImage? Render(string code, string country, BubbleStyle style, uint dpi)
     {
         HDC dc = CreateCompatibleDC(default);
         if (dc.IsNull)
             return null;
+        var flag = new RECT();
+        uint[]? flagPixels = null;
+        if (style.Content != BubbleContent.CodeOnly)
+        {
+            flag.bottom = (Dpi.FromPoints(style.FlagSize, dpi) * BubbleStyle.FlagHeightPercent + 50) / 100;
+            flag.right = (flag.bottom * 4 + 1) / 3;
+            flagPixels = Flags.Get(country, flag.right, flag.bottom);
+        }
+        string text = flagPixels is null || style.Content != BubbleContent.FlagOnly ? code : "";
         int padX = Dpi.Scale(BubbleStyle.PaddingX, dpi), padY = Dpi.Scale(BubbleStyle.PaddingY, dpi);
         int border = Dpi.Scale(style.BorderWidth, dpi);
+        int emHeight = Dpi.FromPoints(style.TextSize, dpi);
         // a negative height is the em, as Pango sizes GNOME's text in points; 700 is FW_BOLD
-        HFONT font = CreateFont(-Dpi.FromPoints(style.TextSize, dpi), 0, 0, 0, 700, 0, 0, 0, FONT_CHARSET.DEFAULT_CHARSET,
+        HFONT font = CreateFont(-emHeight, 0, 0, 0, 700, 0, 0, 0, FONT_CHARSET.DEFAULT_CHARSET,
             FONT_OUTPUT_PRECISION.OUT_TT_PRECIS, FONT_CLIP_PRECISION.CLIP_DEFAULT_PRECIS, FONT_QUALITY.ANTIALIASED_QUALITY, 0,
             BubbleStyle.Font);
         HGDIOBJ oldFont = SelectObject(dc, font);
         BubbleImage? image;
         fixed (char* p = text)
         {
-            SIZE extent;
-            GetTextExtentPoint32W(dc, p, text.Length, &extent);
-            int inX = padX + border, inY = padY + border;
-            image = BubbleImage.Create(dc, extent.cx + 2 * inX, extent.cy + 2 * inY);
+            var extent = new SIZE();
+            if (text.Length > 0)
+                GetTextExtentPoint32W(dc, p, text.Length, &extent);
+            int inX = padX + border, inY = padY + border, textLeft = inX;
+            if (flagPixels is null)
+                flag = default;
+            else
+                textLeft += flag.right + (text.Length > 0 ? (emHeight * BubbleStyle.FlagGapPercent + 50) / 100 : 0);
+            int inHeight = Math.Max(extent.cy, flag.bottom);
+            image = BubbleImage.Create(dc, textLeft + extent.cx + inX, inHeight + 2 * inY);
             if (image is not null)
             {
+                flag.left = inX;
+                flag.right += inX;
+                flag.top = inY + (inHeight - flag.bottom) / 2;
+                flag.bottom += flag.top;
                 SetTextColor(dc, new COLORREF(0xFFFFFF));
                 SetBkMode(dc, BACKGROUND_MODE.TRANSPARENT);
-                var box = new RECT { left = inX, top = inY, right = image.Width - inX, bottom = image.Height - inY };
+                int textTop = inY + (inHeight - extent.cy) / 2;
+                var box = new RECT { left = textLeft, top = textTop, right = image.Width - inX, bottom = textTop + extent.cy };
                 DrawText(dc, p, text.Length, &box,
                     DRAW_TEXT_FORMAT.DT_SINGLELINE | DRAW_TEXT_FORMAT.DT_NOPREFIX | DRAW_TEXT_FORMAT.DT_NOCLIP);
                 GdiFlush();
@@ -47,13 +69,16 @@ internal static unsafe class BubbleRenderer
             DeleteDC(dc);
             return null;
         }
-        Compose(image, style, Dpi.Scale(BubbleStyle.Radius, dpi), border);
+        Compose(image, style, Dpi.Scale(BubbleStyle.Radius, dpi), border, flagPixels, flag,
+            Dpi.Scale(BubbleStyle.FlagRadius, dpi));
         return image;
     }
 
-    // Writes each pixel back as premultiplied BGRA: the background at the opacity, the border ring over it, the text
-    // over both. Channels are 0 to 255, alpha 0 to 1.
-    static void Compose(BubbleImage image, BubbleStyle style, int radius, int border)
+    // Writes each pixel back as premultiplied BGRA: the background at the opacity, the border ring over it, the flag
+    // with its rounded corners and the text over both. Channels are 0 to 255, alpha 0 to 1. flag is premultiplied and
+    // fills flagBox; null for none.
+    static void Compose(BubbleImage image, BubbleStyle style, int radius, int border, uint[]? flag, RECT flagBox,
+        int flagRadius)
     {
         int w = image.Width, h = image.Height;
         // as CSS does with a radius larger than half the box
@@ -77,6 +102,17 @@ internal static unsafe class BubbleRenderer
                 g = textG * ring + g * (1 - ring);
                 b = textB * ring + b * (1 - ring);
                 a = ring + a * (1 - ring);
+                if (flag is not null && x >= flagBox.left && x < flagBox.right && y >= flagBox.top && y < flagBox.bottom)
+                {
+                    uint pixel = flag[(y - flagBox.top) * (flagBox.right - flagBox.left) + x - flagBox.left];
+                    float part = Coverage(x + 0.5f, y + 0.5f, flagBox.left, flagBox.top, flagBox.right, flagBox.bottom,
+                        flagRadius);
+                    float over = 1 - (pixel >> 24) / 255f * part;
+                    r = Channel(pixel, 16) * part + r * over;
+                    g = Channel(pixel, 8) * part + g * over;
+                    b = Channel(pixel, 0) * part + b * over;
+                    a = 1 - over + a * over;
+                }
                 r = textR * text + r * (1 - text);
                 g = textG * text + g * (1 - text);
                 b = textB * text + b * (1 - text);

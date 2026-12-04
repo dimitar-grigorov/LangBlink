@@ -7,7 +7,7 @@ namespace LangBlink.Tests;
 public class BubbleRendererTests
 {
     static BubbleImage Render(BubbleStyle? style = null, uint dpi = 96) =>
-        BubbleRenderer.Render("EN", style ?? BubbleStyle.Dark, dpi) ?? throw new InvalidOperationException("not drawn");
+        BubbleRenderer.Render("EN", "", style ?? BubbleStyle.Dark, dpi) ?? throw new InvalidOperationException("not drawn");
 
     // A colour at an alpha, premultiplied, rounded as the renderer rounds.
     static uint Premultiplied(uint grey, double alpha)
