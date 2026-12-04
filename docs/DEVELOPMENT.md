@@ -57,11 +57,12 @@ bin\LangBlink.exe --profile test --simulate bg-BG --count 1 --dump bin\dump     
 bin\LangBlink.exe --profile test --exit                                           closes that instance
 ```
 
-- `--profile <name>` keeps settings in `HKCU\Software\LangBlink.<name>` and never writes the autostart entry.
+- `--profile <name>` keeps settings in `HKCU\Software\LangBlink.<name>`, has its own instance and log folder
+  (`%LOCALAPPDATA%\LangBlink.<name>`) and never writes the autostart entry.
 - `--simulate` produces no operating system input: it replaces the layout read with a script.
 - `tools/WinTest` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages (`BM_CLICK`,
   `TDM_CLICK_BUTTON`). `tools/Sheet` renders contact sheets of the bubble into `bin\`.
-- `node tools/fake-update-server.js <newer LangBlink.exe> [port]` with `--update-url
+- `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
   http://127.0.0.1:8765/update.json?mode=good`; the modes are in [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on
   a copy outside `bin\`, since the update replaces the exe.
 - `tools/layout-trigger` switches the layout of its own window with `ActivateKeyboardLayout` (no simulated
@@ -98,6 +99,7 @@ Windows 11 26100, 2026-12-04, both apps started from the same folder, MB:
 |---|---|---|---|---|
 | LangCue (C++, Direct2D on WARP, caret lookup through UI Automation in Windows Terminal) | 2.8 / 4.0 | 7.8 / 14.8 | not measured yet | 529 KB |
 | Prototype (C# NativeAOT, GDI) | 1.4 / 2.4 | 1.5 / 2.6 | not measured yet | 829 KB |
+| LangBlink, step 2 (tray only) | 1.4 / 2.5; from `bin\` with the DLL 3.7 / 6.9 | | | 843 KB |
 
 What moved the prototype's numbers (2026-12-04):
 
@@ -115,8 +117,16 @@ Exe size of LangBlink by roadmap step:
 | Step | Date | Exe | Note |
 |---|---|---|---|
 | 1, skeleton (`Main` returns 0) | 2026-12-04 | 785,920 bytes | 771,072 without Control Flow Guard; CFG kept for 14.8 KB |
+| 2, app shell | 2026-12-04 | 862,720 bytes | 809,984 with the system DLLs bound at load time (step 3 adopts it) |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
+
+NativeAOT and CsWin32 findings (2026-12-04):
+
+- Boxing an enum (a `record` with an enum field, an enum in an interpolated string) pulls in enum formatting and
+  reflection metadata: about 69 KB of exe. The parsed command line is a class for that reason.
+- The tray tooltip holds at most 127 characters; a longer one throws when copied into CsWin32's fixed buffer.
+- `measure.js` prints "not running" in its DLL column when the process runs without the security product's DLL.
 
 ## Release
 

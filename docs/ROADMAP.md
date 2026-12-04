@@ -1,7 +1,7 @@
 # Roadmap
 
-State on 2026-12-04: step 1 is done (the build skeleton: `build test` is green, the exe is an empty `Main` of 768
-KB); step 2 is next. `proto/` holds the measured NativeAOT prototype (the starting point for steps 2 to 4, deleted
+State on 2026-12-04: steps 1 and 2 are done (the build skeleton; the app shell with tray icon, menu, command line
+and single instance, 843 KB, 1.4 MB private working set); step 3 is next. `proto/` holds the measured NativeAOT prototype (the starting point for steps 2 to 4, deleted
 at the end of step 4), `tools/` the measuring scripts (`measure.js` and
 `layout-trigger` stay, `measure-run.js` goes with the prototype). `reference/gnome/` is the look to copy; the owner
 removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file when a step
@@ -26,24 +26,17 @@ The order: the bubble and its settings first (steps 1 to 7), then the installer 
 is complete before the first build that reaches anyone but the owner. The tray icon's styles come right after
 the release (step 16): they need the owner's eye and nothing else waits for them.
 
-### 2. App shell
-
-- **Build:** `Platform/` (Registry, Log, Paths, Window, Dpi, CommandLine, Instance), `Program.cs` with DLL
-  hardening, `App.cs` with the hidden window and message loop, `Tray/TrayIcon` (app icon, tooltip, `TaskbarCreated`),
-  `Tray/TrayMenu` with "Exit". Command line: `--settings` (no window yet, logs), `--exit`, `--log [file]`,
-  `--profile <name>`, `--help`. Second start signals the first.
-- **Port from LangCue:** `app/instance.cpp`, `app/command_line.cpp` with its tests, `base/log.cpp`,
-  `base/registry.cpp`, `main.cpp` hardening.
-- **Verify:** unit tests for the command line. Start `bin\LangBlink.exe --profile test --log bin\test.log`; after
-  10 s `node tools/measure.js LangBlink` shows at most 2.0 MB; `bin\LangBlink.exe --profile test --exit` returns 0
-  and the process is gone within 5 s; the log has a start and an exit line.
-
 ### 3. Layout detection
 
 - **Build:** `Layouts/InputLayout`, `LayoutReader` (focused thread, conhost), `LayoutWatcher` with pure `Observe`,
   `Activity` (idle, lock, display off), `LayoutNames` (code, country, names, cache per layout), `ScriptedLayouts`
-  and the `--simulate`, `--every`, `--count` switches, `Tuning.cs`. `App.OnLayoutChanged` logs the change and sets
-  the tooltip.
+  and the `--simulate`, `--every`, `--count` switches, the poll constants in `Tuning.cs`. `App.OnLayoutChanged`
+  logs the change and sets the tooltip.
+- **Also:** bind the system DLLs that are KnownDLLs at load time (`DirectPInvoke`): step 2 measured 52 KB less exe
+  and 0.2 MB less commit. Never a DLL outside KnownDLLs (comctl32, winhttp, windowscodecs, dwmapi, uxtheme): a
+  static import is looked for beside the exe before our System32 rule applies. An export missing on the oldest
+  supported Windows would stop the exe at start; the Windows 10 run in step 15 checks that. Fix the DLL column of
+  `measure.js` (it says "not running" when the process runs without the DLL).
 - **Port from LangCue:** `detect/watcher.cpp`, `activity.cpp`, `layout_info.cpp`, `tests/watcher_test.cpp`,
   `tests/layout_info_test.cpp`.
 - **Verify:** unit tests. `bin\LangBlink.exe --profile test --simulate bg-BG,en-US --every 300 --count 20 --log
@@ -60,7 +53,9 @@ the release (step 16): they need the owner's eye and nothing else waits for them
   pixels opaque white). Simulate 40 changes 1200 ms apart: the log has 40 bubble lines, memory after is at most
   the start value + 0.3 MB, and 5 s after the last bubble the window is hidden (`tools/WinTest` is not there yet:
   log the hide).
-- **Then:** delete `proto/` and `tools/measure-run.js`. Their numbers are in DEVELOPMENT.md.
+- **Then:** delete `proto/` and `tools/measure-run.js`. Their numbers are in DEVELOPMENT.md. Note in
+  ARCHITECTURE.md what was taken from the GNOME extension (the look, the timing, the position, its settings window
+  as orientation) before the owner removes `reference/gnome/` (owner, 2026-12-04).
 
 > **Owner check 1: the bubble's look and the first real switches.**
 > *What it is about:* the bubble now exists with the language code only, no flag yet. It should look like your
@@ -97,7 +92,9 @@ the release (step 16): they need the owner's eye and nothing else waits for them
 - **Network:** the owner allowed `tools/flags.js` to download pinned `flag-icons` and `@resvg/resvg-js` from
   registry.npmjs.org (2026-12-04).
 - **Format:** the owner asked whether PNG is the best choice, and not to overdo the comparison. Use palette PNG at
-  maximum compression where it is smaller than plain PNG, and report the pack size and the memory WIC adds.
+  maximum compression where it is smaller than plain PNG, and report the pack size and the memory WIC adds. The
+  app icon's frames are PNG too, so the tray icon loads WIC at start already: try BMP frames for its small sizes
+  and measure whether WIC then stays out until the first flag.
 - **Verify:** unit tests: country lookup for known and unknown codes, the fallback to the code, the flag region of
   a rendered BG bubble has white, green and red rows. Simulate 40 changes over four locales.
   **Gates:** exe grows by at most 450 KB over step 5; private working set after the run at most start + 1.0 MB.
@@ -135,6 +132,8 @@ the release (step 16): they need the owner's eye and nothing else waits for them
 The setup from this step is for the owner's machine only: it has no updater yet, and whoever installed it would
 stay on it. Nothing is handed to anyone else before step 12 is done.
 
+- **Before building:** look at how popular .NET desktop apps with Inno Setup set up their installer, and at Inno
+  Setup's own documentation (owner, 2026-12-04).
 - **Build:** `installer/LangBlink.iss` as described in ARCHITECTURE.md; `build setup`.
 - **Port from LangCue:** `installer/LangCue.iss`.
 - **Verify:** `build setup` produces `bin\LangBlink-Setup.exe`. Only when `reg query
@@ -191,8 +190,9 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
 ### 11. Update library: transport and install
 
 - **Build:** `WinHttpTransport`, `UpdateClient.Check` and `Download` (one file handle, SHA-256 while writing, size
-  cap, deadline, cancel), `ExeSwap`, `Cleanup`, `RegistryUpdateState`. `tools/fake-update-server.js` with all
-  modes of the protocol document. `tools/manifest.js` writes `update.json` for a set of files.
+  cap, deadline, cancel), `ExeSwap`, `Cleanup`, `RegistryUpdateState`. `tools/fake-update-server.cs` with all
+  modes of the protocol document. `tools/manifest.cs` writes `update.json` for a set of files. Both in C#, since
+  the tests and the release run them and the owner prefers no JavaScript there (2026-12-04).
 - **Port from LangCue:** `update/http.cpp`, the swap and leftovers in `updater.cpp`, `tools/fake-release-server.js`.
 - **Verify:** the test project starts the fake server and runs the client against every mode with a small dummy
   exe in a temp folder: the expected result per mode as in the protocol's table; after `good` the target file has
@@ -227,6 +227,10 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
 
 - **Build:** fixes only. Check DPI change and a second monitor in code paths with unit tests where pure; session
   lock and display off stop the timer (log lines); explorer restart handled by `TaskbarCreated`.
+- **Publish settings:** the owner asked whether they are too aggressive (2026-12-04). Weigh each against what it
+  costs in diagnosis: the 32 MB heap limit (an out-of-memory crash instead of growth), no stack trace data (crash
+  logs without method names), system resource keys (exception messages as keys). Keep one only when its measured
+  saving is worth that.
 - **Verify:** start with `--profile test`, then `node tools/measure.js LangBlink --every 60 --for 3600 --csv
   bin\idle.csv`. **Gate:** after one hour at most start + 0.5 MB, commit flat within 0.5 MB.
   After using everything once (40 bubbles with flags, the settings window opened and closed): at most 5.0 MB.
@@ -236,7 +240,16 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
 - **Build:** `.github/workflows/ci.yml` and `release.yml` as described in ARCHITECTURE.md, actions pinned by
   commit hash as in LangCue. Bring README.md up to what was built; remove "in development" only at the release.
   Two loose ends from step 1: the native link is not reproducible (the link timestamp; try the linker's
-  `/Brepro`), and the version resource gives `LangBlink.dll` as the original file name.
+  `/Brepro`), and the version resource gives `LangBlink.dll` as the original file name. Before the workflows,
+  `tools/build.js` and `tools/version.js` become C# files run by `dotnet run`, so CI needs no JavaScript.
+- **From the owner (2026-12-04):** a README read at a glance: what it does, a small GIF of the bubble appearing and
+  fading (rendered from our own frames), install in a line or two, a short privacy note, the licence, a settings
+  screenshot further down; no milliseconds and such. Settings, install folder, updates, command line and the
+  privacy details go to one document for those who want them; building goes to DEVELOPMENT.md. DEVELOPMENT.md says
+  which tools the build and the release need and which are only for development, and in a line what
+  `NativeMethods.txt` is (CsWin32's list of the Win32 APIs to generate; `D:\Open Source\win32\vanara` is the lookup
+  for constants and structs). Before writing the workflows, look at how popular .NET desktop apps build and
+  release, and at GitHub's and Microsoft's guidance; the owner's `dimitar-grigorov/vss2git` is one reference, older.
 - **Verify:** `gh workflow run` is not possible before a push, so: validate both files with `gh api` after the
   owner pushes, and watch the first CI run with `gh run watch`. The release workflow's first real run is the
   release itself; a tag `v0.1.0-rc1` exercises it as a pre-release first.
@@ -274,15 +287,20 @@ window, a Bulgarian interface, an ARM64 build, a winget package, a per-language 
 owner (2026-12-04): LangCue's accent bar as an option, a short vertical bar left of the code in a colour per layout
 (`src/ui/skin_card.cpp`, 4 by 16 DIPs, radius 2), and later a setting for each language's colour. LangCue colours
 by position among the layouts set up in Windows (`src/ui/palette.cpp`, English always blue); a setting would list
-those layouts and store the colour by language tag, so adding a language moves no colour (a suggestion).
+those layouts and store the colour by language tag, so adding a language moves no colour (a suggestion). Another
+way to see a change, should Windows ever offer one (owner, 2026-12-04): `LayoutReader` is the only place that
+reads, and `ScriptedLayouts` already stands in for it; what LangCue tried is under "Windows findings" in
+DEVELOPMENT.md.
 
 ## Open decisions for the owner
 
 Each stands on its own. None blocks steps 1 to 14; the first three block the release.
 
 1. **Licence of the repository.** There is none, and a public repository without one gives nobody the right to
-   use the code. *Example:* MIT, the same as flag-icons, one file `LICENSE`. *Recommendation:* MIT. *A yes:* the
-   file is added, named in the README and installer, and SignPath's free signing becomes possible.
+   use the code. The owner leans to GPL-3.0 (2026-12-04). *Example:* GPL-3.0 in one file `LICENSE`; flag-icons'
+   MIT allows that. *Recommendation:* GPL-3.0 for the app, MIT for the update library (`src/AppUpdate`), which is
+   meant for all the owner's apps, so a closed one can use it too. *A yes:* the files are added, named in the
+   README and installer, and SignPath's free signing stays possible (GPL-3.0 is an OSI licence).
 2. **Repository visibility.** The update check downloads
    `https://github.com/dimitar-grigorov/LangBlink/releases/latest/download/update.json` without a token, which
    works only for a public repository. *Recommendation:* make it public just before the first tag.
@@ -308,7 +326,6 @@ Each stands on its own. None blocks steps 1 to 14; the first three block the rel
 7. **Default opacity.** GNOME's default is 85 %, your own setting there is 25 %. *Example:* owner check 1 shows
    85 %; the sheet shows both. *Recommendation:* keep 85 % as the default, it reads better on busy backgrounds.
    *A yes to 25 %:* one number in `Settings`.
-
 ## Ruled out
 
 - **Keyboard or mouse hooks, raw input, simulated input:** endpoint security flags them as keylogging, and in one

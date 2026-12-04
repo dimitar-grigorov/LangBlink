@@ -51,7 +51,9 @@ Win32 through CsWin32, built by `tools/build.js`.
   edges.
 - A new Win32 API goes into `NativeMethods.txt`; no hand-written `DllImport` in the exe.
 - Comments: one line, the non-obvious why, not what the code does. Two or three lines only at a truly complex spot.
-- Before writing something new, look at how LangCue or the neighbouring file does it.
+- Before writing something new, look at how LangCue or the neighbouring file does it, at similar projects in
+  `D:\Open Source` (for Win32 details `win32/vanara` and `win32/microsoftdocs-win32`) and at Microsoft's
+  documentation: to learn from, not to depend on.
 
 ## Asking the owner
 
