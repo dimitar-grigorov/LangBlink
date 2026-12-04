@@ -28,9 +28,10 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
   App.cs                      owns the parts, the hidden window and its message dispatch
   Tuning.cs                   internal constants: poll cadence, settle time, fade step
   Strings.cs                  every text the user sees
-  Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, Worker, CommandLine, Instance
+  Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, Worker, CommandLine, Instance, Bmp
   Layouts/                    InputLayout, LayoutReader, LayoutWatcher, Activity, LayoutNames, ScriptedLayouts
-  Indicator/                  Bubble, BubbleRenderer, BubbleStyle, Placement, Anchor, CenterAnchor, FullScreen, Flags
+  Indicator/                  Bubble, BubbleRenderer, BubbleImage, BubbleStyle, Placement, Anchor, CenterAnchor,
+                              FullScreen, Flags
   Tray/                       TrayIcon, TrayMenu, TrayArt
   Settings/                   Settings, Schema, SettingsStore, Migrations, Autostart, SettingsWindow, SettingsForm
   Updates/                    UpdateController, UpdateDialog, RegistryUpdateState
@@ -70,7 +71,7 @@ poll timer (50 ms)                         settings window (preview)
                                                        TrayIcon.Update(layout)
                                                        FullScreen.Hide()? stop
                                                        anchors.Request(change, anchor => Bubble.Show(...))
-Bubble.Show: BubbleRenderer.Render(content, style, dpi) -> pixels
+Bubble.Show: BubbleRenderer.Render(content, style, dpi) -> BubbleImage
              Placement.Place(anchor, size) -> point
              UpdateLayeredWindow, hold timer, fade timer
 ```
@@ -108,8 +109,9 @@ Windows has no cross-process event for a layout change (see the Windows findings
 
 ### Look
 
-A copy of the GNOME bubble ([reference/gnome/bubble.png](../reference/gnome/bubble.png)): flag, a gap, the code in
-bold, on a rounded rectangle. The content setting picks flag and code, code only, or flag only.
+A copy of the layout bubble of the owner's GNOME Shell extension ([what was taken](#taken-from-the-gnome-extension)):
+flag, a gap, the code in bold, on a rounded rectangle. The content setting picks flag and code, code only, or flag
+only.
 
 | Part | Value (DIPs scale with the monitor's DPI) |
 |---|---|
@@ -122,10 +124,33 @@ bold, on a rounded rectangle. The content setting picks flag and code, code only
 
 In high contrast mode the bubble uses the system window and text colours, fully opaque, with a 1 px border.
 
+### Taken from the GNOME extension
+
+From the layout indicator of the owner's extension grigorov-gnome-tweaks (`features/layoutOsd.js`, its settings
+schema and `prefs.js`; screenshots in `reference/gnome/` until the owner removes them):
+
+- Style: bold white text on `rgba(30,30,30)` at the opacity, padding 6 by 14, radius 14, an optional white border
+  at 40 % outside the padding. The text size is in points (Pango's unit); the text is the layout's short name in
+  capitals.
+- Position: centred horizontally, the vertical centre at a percentage of the monitor's height. LangBlink adds a
+  horizontal position and clamping.
+- Behaviour: above every window, never focused, clicks pass through. A new switch stops the timers and shows at
+  full opacity. Held for the duration, then a 150 ms ease-out fade on a timer, because GNOME, like Windows over
+  remote desktop, has no animations in remote sessions.
+- The defaults and ranges of the Basic tab below: flag 16 pt, text 18 pt, duration 800 ms, opacity 85 %, position
+  70 %, border 0.
+- For the settings window: the groups "Layout OSD" and "Appearance", spin steps (duration 100, position 5, opacity
+  5, border 1), a size row disabled while its part is hidden, "Reset all to defaults", a live preview on every
+  change.
+- Not taken: the colour emoji flag (LangBlink draws flat flags) and GNOME's current monitor (LangBlink uses the
+  monitor of the window in front).
+
 ### Rendering
 
 `BubbleRenderer.Render(content, style, dpi)` is a pure function from content and style to a premultiplied 32-bit
-image, so tests and the contact-sheet tool call it without a window. It draws with plain GDI into a DIB section:
+image, so tests and the contact-sheet tool call it without a window. The image is a `BubbleImage`, a DIB section in
+its own memory DC that `UpdateLayeredWindow` takes; it is null when GDI is out of resources. Until the flag arrives
+(step 6) the content is the code. It draws with plain GDI into a DIB section:
 white text on black gives the coverage of each pixel, then one pass composes text, flag, border and the rounded
 background. No Direct2D, DirectWrite or WARP: they cost LangCue about 5 MB after the first popup.
 
@@ -237,8 +262,8 @@ See [Seams](#seams-for-later-features).
 Changes apply at once and show a preview bubble; there is no OK, Apply or Cancel. "Reset all to defaults" is at the
 bottom of the window. A choice list holds only valid states, so no warning rows are needed.
 
-**Basic tab**: where the indicator appears and how it looks. [The GNOME window](../reference/gnome/settings.png) is
-the orientation.
+**Basic tab**: where the indicator appears and how it looks. The GNOME extension's settings window is the
+orientation ([what was taken](#taken-from-the-gnome-extension)).
 
 | Group | Setting | Registry value | Default | Range |
 |---|---|---|---|---|
@@ -320,9 +345,11 @@ app starts itself with `--restarted`; the new process waits for the old one, rem
 ## Process start, single instance, command line
 
 `Program.Main` first restricts DLL loading to System32 (`SetDefaultDllDirectories`, and
-`DefaultDllImportSearchPaths(System32)` on the assembly), then parses the command line. System DLLs that are
-KnownDLLs are bound at load time (`DirectPInvoke`: less code than NativeAOT's lazy binding); no other DLL is a
-plain static import, because the loader would look for it beside the exe before `Main` restricted anything.
+`DefaultDllImportSearchPaths(System32)` on the assembly), then parses the command line. Every system DLL
+is bound at load time (`DirectPInvoke`: less code than NativeAOT's lazy binding) or delay-loaded. The linker's
+`/DEPENDENTLOADFLAG:0x800` makes Windows take the exe's static imports from System32 only (Windows 10 1607 and
+later), which covers `bcrypt.dll`, the runtime's one import outside the KnownDLLs and API sets. wtsapi32 is
+delay-loaded; the delay helper ignores that flag, so its first call must come after `Main` restricted the search.
 
 ```
 LangBlink.exe [--settings | --exit] [--log [file]]
@@ -394,8 +421,8 @@ Private working set in MB, without the security product's DLLs (they add about 2
 
 | State | Known | Gate |
 |---|---|---|
-| Started, before the first bubble | 1.7 (step 3, 2026-12-04) | 2.0 |
-| After 40 bubbles, text only | 1.5 (prototype, 2026-12-04) | start + 0.3 |
+| Started, before the first bubble | 1.6 (step 4, 2026-12-04) | 2.0 |
+| After 40 bubbles, text only | 1.7 (step 4, 2026-12-04) | start + 0.3 |
 | After 40 bubbles with flags (WIC loaded, cache filled) | to measure, step 6 | start + 1.0 |
 | Settings window open | to measure, step 7 | start + 2.5 |
 | 30 s after the settings window closed | to measure, step 7 | before opening + 0.5 |
@@ -403,7 +430,7 @@ Private working set in MB, without the security product's DLLs (they add about 2
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
 
-Exe size: 874 KB after step 3 (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
+Exe size: 844 KB after step 4 (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
 whole exe stays under 2.0 MB.
 
 ## Seams for later features

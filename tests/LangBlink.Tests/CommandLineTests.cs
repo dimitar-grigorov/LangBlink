@@ -61,6 +61,14 @@ public class CommandLineTests
         Assert.Equal("--count", CommandLine.Parse(["--count", "3"]).Error);
     }
 
+    [Fact]
+    public void ReadsADumpFolder()
+    {
+        Assert.Equal(@"bin\dump", CommandLine.Parse(["--dump", @"bin\dump"]).Dump);
+        Assert.Equal("--dump", CommandLine.Parse(["--dump"]).Error);
+        Assert.Equal("--dump", CommandLine.Parse(["--dump", "--log"]).Error);
+    }
+
     [Theory]
     [InlineData("test", true)]
     [InlineData("look-2_B", true)]

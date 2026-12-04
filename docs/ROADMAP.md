@@ -1,13 +1,14 @@
 # Roadmap
 
-State on 2026-12-04: steps 1 to 3 are done (the build skeleton; the app shell with tray icon, menu, command line
-and single instance; layout detection with `--simulate`; 874 KB, 1.7 MB private working set) and step 10 (the
-update library's protocol logic, done early in its own git worktree with the owner's leave for a second agent).
-In progress: step 4 in the main working tree, step 11 in its own worktree. `proto/` holds the measured NativeAOT
-prototype (the starting point for steps 2 to 4, deleted at the end of step 4), `tools/` the measuring scripts
-(`measure.js` and `layout-trigger` stay, `measure-run.js` goes with the prototype). `reference/gnome/` is the look to copy; the owner
-removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file when a step
-is done or a decision is made, and remove what is finished.
+State on 2026-12-04: steps 1 to 4 are done (the build skeleton; the app shell with tray icon, menu, command line
+and single instance; layout detection with `--simulate`; the bubble with the code; 844 KB, 1.6 MB private working
+set at start) and step 10 (the update library's protocol logic, done early in its own git worktree with the
+owner's leave for a second agent). Owner check 1 waits for the owner. Step 11 is built and verified in its own
+worktree and comes over next. Then, before step 5: a review of the architecture, the organisation of code and
+documents, and this plan by a subagent on Fable, which updates the plan where needed and lists bugs and places to
+optimise or improve, without fixing them (owner, 2026-12-04). `reference/gnome/` is the look to copy; the owner
+removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file
+when a step is done or a decision is made, and remove what is finished.
 
 ## How to work a step
 
@@ -28,29 +29,6 @@ The order: the bubble and its settings first (steps 1 to 7), then the installer 
 is complete before the first build that reaches anyone but the owner. The tray icon's styles come right after
 the release (step 16): they need the owner's eye and nothing else waits for them.
 
-### 4. The bubble, code only
-
-- **Build:** `Indicator/BubbleStyle`, `BubbleRenderer` (pure), `Bubble` (window, hold and fade timers),
-  `Placement`, `Anchor`, `CenterAnchor`, `--dump <folder>`. `tools/Sheet` renders code-only bubbles for EN, BG, DEU
-  at 100, 150 and 200 % in the dark and light colours on a light and a dark backdrop into `bin\sheet-bubble.bmp`.
-  Start from `proto/LangBlinkProto/Bubble.cs`. The bubble hooks into `App.OnLayoutChanged`.
-- **Also:** bind the remaining system DLLs, since one lazily bound DLL keeps NativeAOT's lazy binder (about 50 KB,
-  DEVELOPMENT.md): gdi32 and `api-ms-win-shcore-scaling-l1-1-1` into `DirectPInvoke`; wtsapi32 delay-loaded
-  (`/DELAYLOAD`, `delayimp.lib`; MSVC's helper loads it with `LoadLibraryEx(name, NULL, 0)`, which follows our
-  System32 rule, and the first call comes after `Main`; 848,896 bytes in a step 3 probe). `bcrypt.dll` is a static
-  import of the runtime and not a KnownDLL: find out whether `/DEPENDENTLOADFLAG:0x800` or a delay load keeps it
-  in System32. At the end `dumpbin /imports` shows only KnownDLLs as plain static imports, or the report says what
-  is left and why. An export missing on the oldest supported Windows would stop the exe at start; the Windows 10
-  run in step 15 checks that.
-- **Verify:** unit tests: placement (centre, 70 %, clamping, a monitor with negative coordinates); renderer (size
-  grows with DPI, corner pixels transparent, centre background pixel equals the colour at the opacity, some text
-  pixels opaque white). Simulate 40 changes 1200 ms apart: the log has 40 bubble lines, memory after is at most
-  the start value + 0.3 MB, and 5 s after the last bubble the window is hidden (`tools/WinTest` is not there yet:
-  log the hide).
-- **Then:** delete `proto/` and `tools/measure-run.js`. Their numbers are in DEVELOPMENT.md. Note in
-  ARCHITECTURE.md what was taken from the GNOME extension (the look, the timing, the position, its settings window
-  as orientation) before the owner removes `reference/gnome/` (owner, 2026-12-04).
-
 > **Owner check 1: the bubble's look and the first real switches.**
 > *What it is about:* the bubble now exists with the language code only, no flag yet. It should look like your
 > GNOME bubble (`reference\gnome\bubble.png`) without the flag: bold white code on a dark rounded rectangle,
@@ -66,6 +44,10 @@ the release (step 16): they need the owner's eye and nothing else waits for them
 > *A yes:* fixes the constants in `BubbleStyle` and step 6 builds the flag on top.
 
 ### 5. Settings without a window
+
+- **From step 4:** `BubbleStyle` already uses the settings' names (`Opacity`, `TextSize`, `BorderWidth`,
+  `PositionX`, `PositionY`, `DurationMs`, `FadeOutMs`); `Theme` picks `BubbleStyle.Dark` or `.Light`. The
+  window-change and full-screen rules go where the comment in `App.OnLayoutChanged` marks the spot.
 
 - **Build:** `Settings/Settings`, `Schema` (all rows of both tabs), `SettingsStore` (non-default storage, clamp,
   `State` subkey, profiles), `Migrations` (the step list with version 1, `ISettingsBag`, backup, stamping),
@@ -84,6 +66,8 @@ the release (step 16): they need the owner's eye and nothing else waits for them
   `assets/flags/*.png`, `Indicator/Flags` (index lookup, WIC decode and scale, cache), the renderer's flag part and
   the `Content` setting, `THIRD-PARTY-NOTICES.txt` with the MIT text. Extend `tools/Sheet`: flag and code, code
   only, flag only for BG, US, GB, DE, RU, JP, plus a locale without a country.
+- **From step 4:** `BubbleRenderer.Render` takes only the code string, so the flag needs a content type. Put
+  `tools/Sheet` into `LangBlink.slnx` so that `build test` compiles it.
 - **Network:** the owner allowed `tools/flags.js` to download pinned `flag-icons` and `@resvg/resvg-js` from
   registry.npmjs.org (2026-12-04).
 - **Format:** the owner asked whether PNG is the best choice, and not to overdo the comparison. Use palette PNG at

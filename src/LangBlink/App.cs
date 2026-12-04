@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using LangBlink.Indicator;
 using LangBlink.Layouts;
 using LangBlink.Platform;
 using LangBlink.Tray;
@@ -18,7 +19,9 @@ internal sealed unsafe class App(string appName) : Window
 
     readonly uint taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     readonly Activity activity = new();
+    readonly CenterAnchor anchors = new();
     TrayIcon? tray;
+    Bubble? bubble;
     ScriptedLayouts? script;
     LayoutWatcher? watcher;
     // The poll timer's period, 0 while it is stopped; none yet, so that the first Schedule logs even a stop.
@@ -35,6 +38,9 @@ internal sealed unsafe class App(string appName) : Window
             return 2;
         }
         tray = new TrayIcon(Hwnd, WM_APP_TRAY);
+        bubble = new Bubble(cmd.Dump);
+        if (!bubble.Create())
+            Log.Line($"bubble window not created, error {Marshal.GetLastPInvokeError()}");
         if (cmd.Simulate is not null)
         {
             script = new ScriptedLayouts(cmd.Simulate, cmd.EveryMs, cmd.Count);
@@ -82,6 +88,7 @@ internal sealed unsafe class App(string appName) : Window
                 KillTimer(Hwnd, TimerPoll);
                 activity.Stop(Hwnd);
                 tray?.Remove();
+                bubble?.Close();
                 PostQuitMessage(0);
                 return default;
         }
@@ -149,12 +156,13 @@ internal sealed unsafe class App(string appName) : Window
                 watcher.Reason));
     }
 
-    // The bubble joins here with roadmap step 4.
     void OnLayoutChanged(LayoutChange change)
     {
         Log.Line($"change {Describe(change.Previous)} -> {Describe(change.Current)}, {change.ReasonText}");
         if (!tray!.Update(change.Current) && tray.Add())
             Log.Line("tray icon added again: it was missing when the tooltip was updated");
+        // step 5 brings the settings: the style, the full-screen rule and the window-change rule
+        anchors.Request(change, anchor => bubble!.Show(change.Current.Code, BubbleStyle.Dark, anchor));
     }
 
     // EN US 04090409; the handle's low 32 bits, since Windows sign-extends a variant layout's on x64.
