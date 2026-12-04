@@ -10,15 +10,15 @@ public enum CheckStatus
     Failed,
 }
 
-// Why a check failed. The app turns it into its own text; CheckResult.Detail is for the log.
+// Why a check or a download failed. The app turns it into its own text; Detail is for the log.
 public enum UpdateError
 {
     None,
     // No reply: name resolution, connection, TLS, proxy or timeout.
     Network,
-    // A status other than 200 that names no time to wait.
+    // A status other than 200 that names no time to wait, or a redirect to a URL the protocol does not allow.
     HttpStatus,
-    // HTTP 403 or 429 with a time to wait in CheckResult.RetryAt.
+    // HTTP 403 or 429 with a time to wait in RetryAt.
     RateLimited,
     // A manifest over 64 KB.
     TooLarge,
@@ -28,6 +28,16 @@ public enum UpdateError
     InvalidManifest,
     // The manifest of another app; Detail names it.
     WrongApp,
+    // The caller set the cancel flag.
+    Cancelled,
+    // <exe>.new cannot be created beside the exe (Program Files): install nothing and offer the release's page.
+    NoWriteAccess,
+    // <exe>.new could not be written: a full disk, a file in use.
+    WriteFailed,
+    // The download is longer or shorter than the manifest's size.
+    SizeMismatch,
+    // The download's SHA-256 is not the manifest's.
+    HashMismatch,
 }
 
 // What a check found, one of the three statuses with the data that belongs to it.

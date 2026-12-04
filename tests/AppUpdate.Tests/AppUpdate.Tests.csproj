@@ -2,7 +2,8 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
+    <!-- Windows: the registry state's test reads and cleans its scratch key with Microsoft.Win32.Registry -->
+    <TargetFramework>net11.0-windows</TargetFramework>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,6 +16,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AppUpdate\AppUpdate.csproj" />
+  </ItemGroup>
+
+  <!-- The fake server and the manifest writer are file-based apps' sources, run here in-process -->
+  <ItemGroup>
+    <Compile Include="..\..\tools\FakeUpdateServer.cs" Link="Tools\FakeUpdateServer.cs" />
+    <Compile Include="..\..\tools\ManifestWriter.cs" Link="Tools\ManifestWriter.cs" />
   </ItemGroup>
 
 </Project>

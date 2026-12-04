@@ -34,12 +34,13 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
                               FullScreen, Flags
   Tray/                       TrayIcon, TrayMenu, TrayArt
   Settings/                   Settings, Schema, SettingsStore, Migrations, Autostart, SettingsWindow, SettingsForm
-  Updates/                    UpdateController, UpdateDialog, RegistryUpdateState
+  Updates/                    UpdateController, UpdateDialog
   Assets/                     app.ico, app.manifest, flags.bin
 src/AppUpdate/                the reusable update client library (net10.0), no reference to LangBlink
 tests/LangBlink.Tests/        xUnit, pure logic and the renderer
 tests/AppUpdate.Tests/        xUnit, protocol logic, and the client against the fake server
-tools/                        build.js, version.js, manifest.cs, fake-update-server.cs, flags.js, measure.js,
+tools/                        build.js, version.js, manifest.cs, fake-update-server.cs (their code in
+                              ManifestWriter.cs and FakeUpdateServer.cs, which the tests compile in), flags.js, measure.js,
                               Sheet/ (contact sheets), WinTest/ (screenshots and messages to our own windows),
                               layout-trigger/ (real layout switches, run by the owner)
 installer/LangBlink.iss
@@ -323,10 +324,11 @@ package.
 | `UpdateManifest` | Parses and validates `update.json` (`System.Text.Json`'s `JsonDocument`, no serializer) |
 | `AppVersion` | `major.minor.patch` parse and compare |
 | `UpdateSchedule` | Pure: when the next check is due, from interval, last success, last attempt, failures, a time a rate-limited reply named, and now |
-| `IUpdateTransport`, `WinHttpTransport` | GET text with a size cap; GET to a file with size cap, deadline, progress, cancel, SHA-256 computed while writing. WinHTTP with the system proxy; plain http only to loopback |
+| `IUpdateTransport`, `WinHttpTransport` | One GET that hands the body to a callback, with a size cap, deadline, progress and cancel. WinHTTP with the system proxy (none for loopback); plain http only to loopback; redirects by the same rule, at most 10 |
 | `UpdateSource` | The manifest URL: `GitHub(owner, repo)`, `Url(https)`; `GitLab(host, project, token)` with its request header comes with roadmap step 18 |
 | `IUpdateState`, `RegistryUpdateState` | Last check, notified version, last run version |
-| `UpdateClient` | `Check()` returns up to date, available, or failed with a reason; `Download()` verifies; `ExeSwap.Apply()` renames the running exe to `.old`, moves the new one in, rolls back on failure; `Cleanup()` removes leftovers |
+| `UpdateClient` | `Check()` returns up to date, available, or failed with a reason; `Download()` writes `.new` and checks its size and SHA-256 (BCrypt) while writing |
+| `ExeSwap` | `Apply()` renames the running exe to `.old`, moves `.new` in, rolls back on failure; `Cleanup()` removes leftovers |
 | `UpdatePolicy` | Pure, for automatic checks: given state, settings and a check result, what to do: nothing, announce once, install silently. A manual check always answers |
 
 All calls are synchronous and take a cancel flag. A GUI app runs them on its own thread; a console or service app

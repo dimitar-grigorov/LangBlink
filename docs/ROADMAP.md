@@ -2,11 +2,11 @@
 
 State on 2026-12-04: steps 1 to 4 are done (the build skeleton; the app shell with tray icon, menu, command line
 and single instance; layout detection with `--simulate`; the bubble with the code; 844 KB, 1.6 MB private working
-set at start) and step 10 (the update library's protocol logic, done early in its own git worktree with the
-owner's leave for a second agent). Owner check 1 waits for the owner. Step 11 is built and verified in its own
-worktree and comes over next. Then, before step 5: a review of the architecture, the organisation of code and
-documents, and this plan by a subagent on Fable, which updates the plan where needed and lists bugs and places to
-optimise or improve, without fixing them (owner, 2026-12-04). `reference/gnome/` is the look to copy; the owner
+set at start), and steps 10 and 11 (the update library: protocol logic, WinHTTP transport, verified download and
+the exe swap, with the fake update server; done early in a git worktree with the owner's leave for a second
+agent). Owner check 1 waits for the owner. Next, before step 5: a review of the architecture, the organisation of
+code and documents, and this plan by a subagent on Fable, which updates the plan where needed and lists bugs and
+places to optimise or improve, without fixing them (owner, 2026-12-04). `reference/gnome/` is the look to copy; the owner
 removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file
 when a step is done or a decision is made, and remove what is finished.
 
@@ -156,26 +156,20 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
 > *Recommendation:* judge the labels as a colleague who has never seen the app would.
 > *A yes:* freezes the registry value names; after the first release a rename needs a migration step.
 
-### 11. Update library: transport and install
-
-- **Build:** `WinHttpTransport`, `UpdateClient.Check` and `Download` (one file handle, SHA-256 while writing, size
-  cap, deadline, cancel), `ExeSwap`, `Cleanup`, `RegistryUpdateState`. `tools/fake-update-server.cs` with all
-  modes of the protocol document. `tools/manifest.cs` writes `update.json` for a set of files. Both in C#: the C#
-  tests host the fake server in-process, so no Node runs inside `dotnet test`; it also shows whether C# tools are
-  a complication (open decision 8).
-- **From step 10:** `CheckResult.FromManifest` is the pure decision that `Check()` wraps; transport failures use
-  `CheckResult.Failed(error, detail, retryAt)`; `UpdateManifest.MaxBytes` is the 64 KB cap; `UpdateSource.IsAllowedUrl`
-  is also the rule for redirects; `UpdateSchedule.StampFirstStart` stamps a new install.
-- **Port from LangCue:** `update/http.cpp`, the swap and leftovers in `updater.cpp`, `tools/fake-release-server.js`.
-- **Verify:** the test project starts the fake server and runs the client against every mode with a small dummy
-  exe in a temp folder: the expected result per mode as in the protocol's table; after `good` the target file has
-  the new content, `.old` exists, `.new` does not; after `badhash` nothing changed.
-
 ### 12. Updates in the app
 
 - **Build:** `Updates/UpdateController` (hourly tick, worker thread, result message, swap on the UI thread,
   restart with `--restarted`, `DisplayVersion`), `UpdateDialog` (question, progress, error), the notification
   path, the tray menu item, "Check now", `--update-url`.
+- **From steps 10 and 11:** `Check` and `Download` block, so they run on the worker thread, which also gets the
+  progress. A new install's first start calls `UpdateSchedule.StampFirstStart`. After `ExeSwap.Apply`, start the
+  new exe with `--restarted`; the new process waits for the old one itself, since `Cleanup` retries `.old` for only
+  about 2 s. `NoWriteAccess` means offering the manifest's page; `RateLimited` carries `RetryAt` for
+  `UpdateSchedule`. If `Apply`'s rollback fails too, only `.old` remains and the error says so.
+- **Known gaps of the library (step 11):** Cancel is read between WinHTTP steps, so a stalled step ends only at its
+  timeout (at most 30 s); a proxy that asks for authentication (407) is not answered; any 403 with
+  `X-RateLimit-Reset` counts as a rate limit; mode `noasset` offers an `arm64` asset, which would match on an ARM64
+  machine.
 - **Port from LangCue:** `app/update_flow.cpp`, `update_dialog.cpp`, `Restart` and `Notify` in `app.cpp`.
 - **Verify:** build a second exe with version 99.0.0 (`build` with the version property overridden) and serve it
   with the fake server. Copy `bin\LangBlink.exe` to a temp folder and start it with `--profile test --update-url
@@ -185,8 +179,8 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
   `slow` (Cancel leaves the old exe). **Gates:** exe grows by at most 400 KB over step 9; 30 s after a check at
   most the value before + 1.0 MB. If the size gate fails, replace `System.Text.Json` with a port of LangCue's
   `update/json.cpp`. `tools/build.js` passes no MSBuild property through yet; the 99.0.0 build needs that. The
-  size gate is tight: the protocol part alone added 220 KB to a probe (DEVELOPMENT.md, NativeAOT findings), so
-  measure the clock too (`DateTimeOffset.UtcNow` cost 54 KB there).
+  size gate is tight: the library alone adds about 300 KB to a probe (DEVELOPMENT.md, NativeAOT findings), before
+  the controller and the dialog.
 
 > **Owner check 5: the update question.**
 > *What it is about:* when a newer version is found, LangBlink asks once in a small dialog: "LangBlink 0.2.0 is
@@ -311,8 +305,9 @@ nothing.
 8. **JavaScript in the build, the release and CI.** The owner would rather not depend on it there, but whether
    all-C# tools are an over-complication is still to be seen (2026-12-04). `build.js`, `version.js` and
    `measure.js` are Node, following the owner's rule for the agents' helper scripts during development; since
-   .NET 10 a single C# file runs with `dotnet run tools/x.cs` (checked with SDK 11). Step 11's fake server and
-   manifest writer in C# are the first trial. *Recommendation:* decide before step 14 from how step 11 went.
+   .NET 10 a single C# file runs with `dotnet run tools/x.cs` (checked with SDK 11). Step 11 tried it: the fake server and
+   the manifest writer are single C# files run with `dotnet run`, and the tests compile the same code; both built
+   and ran without warnings (2026-12-04). *Recommendation:* decide before step 14 from how step 11 went.
    *A yes to C#:* `build.js` and `version.js` become C# files before CI; `flags.js` and `measure.js` stay Node as
    development helpers.
 

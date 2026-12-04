@@ -149,10 +149,12 @@ NativeAOT and CsWin32 findings (2026-12-04):
   rounds with integers; `Math.Clamp(float)` adds nothing (step 4).
 - Lock and display-off detection (`WTSRegisterSessionNotification`, `RegisterPowerSettingNotification`) leave two
   more threads in the process: about 0.15 MB private working set and 0.3 MB commit (step 3).
-- The update library (step 10) adds 220,160 bytes to a NativeAOT probe with LangBlink's settings: about 46 KB is
-  `System.Text.Json`, about 38 KB enum formatting its exception messages pull in (read from the map file).
-  `JsonElement.TryGetDateTimeOffset` alone added 213 KB (it brings `TimeZoneInfo`), so `published` has a strict
-  parser of its own; `DateTimeOffset.UtcNow` alone added 54 KB.
+- The update library adds 220,160 bytes for its protocol part (step 10) and 87,552 for transport and install
+  (step 11) to a NativeAOT probe with LangBlink's settings (761,856 bytes without it, 1,069,568 with it). Of the
+  protocol part about 46 KB is `System.Text.Json` and about 38 KB enum formatting its exception messages pull in
+  (read from the map file). `JsonElement.TryGetDateTimeOffset` alone added 213 KB (it brings `TimeZoneInfo`), so
+  `published` has a strict parser of its own. SHA-256 calls BCrypt directly: `IncrementalHash` cost 65,024 bytes
+  more. `DateTimeOffset.UtcNow` added 54 KB to the protocol part alone, 3,584 bytes once the transport is in.
 
 ## Release
 
