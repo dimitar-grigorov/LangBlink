@@ -8,7 +8,7 @@ internal static class Strings
 
     public const string MenuExit = "Exit";
 
-    // --profile, --simulate, --every and --count are left out on purpose: they are for tests.
+    // --profile, --simulate, --every, --count and --dump are left out on purpose: they are for tests.
     public const string Usage =
         "LangBlink shows the keyboard language for a moment when it changes.\n\n" +
         "LangBlink.exe [--settings | --exit] [--log [file]]\n\n" +

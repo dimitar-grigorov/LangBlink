@@ -28,4 +28,7 @@ internal static class Tuning
 
     // The shortest --every: time for the stable readings at the active pace, with a timer that comes late.
     public const uint ScriptMinEveryMs = 4 * ActivePollMs;
+
+    // The fade lowers the bubble's opacity this often, about one tick of Windows' default 15.6 ms timer resolution.
+    public const uint FadeStepMs = 15;
 }

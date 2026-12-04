@@ -1,0 +1,50 @@
+using System.Drawing;
+using LangBlink.Indicator;
+using Windows.Win32.Foundation;
+
+namespace LangBlink.Tests;
+
+// A 100x40 bubble on a 1920x1080 monitor unless a test says otherwise.
+public class PlacementTests
+{
+    static Anchor Monitor(int left, int top, int width = 1920, int height = 1080) =>
+        new(new RECT { left = left, top = top, right = left + width, bottom = top + height }, 96);
+
+    [Fact]
+    public void PutsTheCentreAtThePosition() =>
+        Assert.Equal(new Point(910, 520), Placement.Place(Monitor(0, 0), 100, 40, 50, 50));
+
+    [Fact]
+    public void TheDefaultIsCentredAt70PercentOfTheHeight() =>
+        Assert.Equal(new Point(910, 736),
+            Placement.Place(Monitor(0, 0), 100, 40, BubbleStyle.Dark.PositionX, BubbleStyle.Dark.PositionY));
+
+    [Theory]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(100, 100, 1820, 1040)]
+    [InlineData(1, 99, 0, 1040)]
+    public void KeepsTheBubbleOnTheMonitor(int positionX, int positionY, int x, int y) =>
+        Assert.Equal(new Point(x, y), Placement.Place(Monitor(0, 0), 100, 40, positionX, positionY));
+
+    [Fact]
+    public void WorksOnAMonitorWithNegativeCoordinates()
+    {
+        // left of the primary monitor and higher up
+        Anchor monitor = Monitor(-1920, -300);
+        Assert.Equal(new Point(-1010, 436), Placement.Place(monitor, 100, 40, 50, 70));
+        Assert.Equal(new Point(-1920, -300), Placement.Place(monitor, 100, 40, 0, 0));
+        Assert.Equal(new Point(-100, 740), Placement.Place(monitor, 100, 40, 100, 100));
+    }
+
+    [Fact]
+    public void RoundsAHalfPixelTheSameOnEveryMonitor()
+    {
+        // 960 - 50.5 = 909.5
+        Assert.Equal(910, Placement.Place(Monitor(0, 0), 101, 40, 50, 50).X);
+        Assert.Equal(-1920 + 910, Placement.Place(Monitor(-1920, 0), 101, 40, 50, 50).X);
+    }
+
+    [Fact]
+    public void ABubbleLargerThanTheMonitorKeepsItsTopLeftCornerOnIt() =>
+        Assert.Equal(new Point(0, 0), Placement.Place(Monitor(0, 0, 80, 30), 100, 40, 50, 50));
+}

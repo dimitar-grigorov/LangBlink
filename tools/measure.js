@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Memory snapshot / sampler for Windows processes via typeperf (no PowerShell, no npm deps).
 // Usage:
-//   node measure.js the predecessor LangBlinkProto            one-shot table
-//   node measure.js the predecessor LangBlinkProto --every 60 --for 3600 --csv out.csv
+//   node measure.js the predecessor LangBlink                 one-shot table
+//   node measure.js the predecessor LangBlink --every 60 --for 3600 --csv out.csv
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 

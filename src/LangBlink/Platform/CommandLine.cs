@@ -20,6 +20,8 @@ internal sealed class CommandLine
     public uint EveryMs { get; init; }
     // --count: the number of scripted changes; 0 for one per language.
     public uint Count { get; init; }
+    // --dump: the folder that gets each drawn bubble as a BMP file; null without it.
+    public string? Dump { get; init; }
     // The first argument that could not be read.
     public string? Error { get; init; }
 
@@ -28,7 +30,7 @@ internal sealed class CommandLine
     {
         var action = CommandAction.Run;
         bool log = false;
-        string? logPath = null, profile = null, error = null;
+        string? logPath = null, profile = null, dump = null, error = null;
         ushort[]? simulate = null;
         uint every = 0, count = 0;
         for (int i = 0; i < args.Length && error is null; i++)
@@ -63,6 +65,9 @@ internal sealed class CommandLine
                 case "--count" when hasValue && uint.TryParse(args[i + 1], out count) && count > 0:
                     i++;
                     break;
+                case "--dump" when hasValue:
+                    dump = args[++i];
+                    break;
                 default:
                     error = a;
                     break;
@@ -74,7 +79,7 @@ internal sealed class CommandLine
         return new()
         {
             Action = action, Log = log, LogPath = logPath, Profile = profile, Simulate = simulate, EveryMs = every,
-            Count = count, Error = error,
+            Count = count, Dump = dump, Error = error,
         };
     }
 

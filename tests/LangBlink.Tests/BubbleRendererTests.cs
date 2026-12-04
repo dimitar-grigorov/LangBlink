@@ -1,0 +1,86 @@
+using LangBlink.Indicator;
+using LangBlink.Platform;
+
+namespace LangBlink.Tests;
+
+// The renderer draws with GDI into memory, so these need no window. Pixels are premultiplied 0xAARRGGBB.
+public class BubbleRendererTests
+{
+    static BubbleImage Render(BubbleStyle? style = null, uint dpi = 96) =>
+        BubbleRenderer.Render("EN", style ?? BubbleStyle.Dark, dpi) ?? throw new InvalidOperationException("not drawn");
+
+    // A colour at an alpha, premultiplied, rounded as the renderer rounds.
+    static uint Premultiplied(uint grey, double alpha)
+    {
+        uint a = (uint)(255 * alpha + 0.5), c = (uint)(grey * alpha + 0.5);
+        return a << 24 | c << 16 | c << 8 | c;
+    }
+
+    // The middle of the top padding, which no text reaches.
+    static uint Background(BubbleImage image, uint dpi = 96) => image[image.Width / 2, Dpi.Scale(BubbleStyle.PaddingY, dpi) / 2];
+
+    [Fact]
+    public void GrowsWithTheDpi()
+    {
+        using BubbleImage at100 = Render(dpi: 96), at150 = Render(dpi: 144), at200 = Render(dpi: 192);
+        Assert.True(at150.Width > at100.Width && at150.Height > at100.Height);
+        Assert.True(at200.Width > at150.Width && at200.Height > at150.Height);
+        // twice the DPI, about twice the size: font hinting moves the text's width by a pixel or two
+        Assert.InRange(at200.Width, 2 * at100.Width - 4, 2 * at100.Width + 4);
+        Assert.InRange(at200.Height, 2 * at100.Height - 4, 2 * at100.Height + 4);
+    }
+
+    [Fact]
+    public void TheCornersAreTransparent()
+    {
+        using BubbleImage image = Render();
+        Assert.Equal(0u, image[0, 0]);
+        Assert.Equal(0u, image[image.Width - 1, 0]);
+        Assert.Equal(0u, image[0, image.Height - 1]);
+        Assert.Equal(0u, image[image.Width - 1, image.Height - 1]);
+    }
+
+    [Theory]
+    [InlineData(85)]
+    [InlineData(25)]
+    public void TheBackgroundIsItsColourAtTheOpacity(int opacity)
+    {
+        using BubbleImage image = Render(new BubbleStyle { Opacity = opacity });
+        Assert.Equal(Premultiplied(0x1E, opacity / 100.0), Background(image));
+    }
+
+    [Fact]
+    public void SomeTextPixelsAreOpaqueWhite()
+    {
+        using BubbleImage image = Render();
+        int white = 0;
+        foreach (uint pixel in image.Span)
+            if (pixel == 0xFFFFFFFF)
+                white++;
+        Assert.True(white >= 20, $"{white} opaque white pixels");
+    }
+
+    [Fact]
+    public void TheLightColoursDrawDarkTextOnLightGrey()
+    {
+        using BubbleImage image = Render(BubbleStyle.Light);
+        Assert.Equal(Premultiplied(0xF3, 0.85), Background(image));
+        Assert.Contains(0xFF1E1E1Eu, image.Span.ToArray());
+    }
+
+    [Fact]
+    public void ABorderAddsToTheSizeInTheTextColourAt40Percent()
+    {
+        using BubbleImage plain = Render(dpi: 144), bordered = Render(new BubbleStyle { BorderWidth = 2 }, 144);
+        // 2 DIPs are 3 pixels at 150 %
+        Assert.Equal(plain.Width + 6, bordered.Width);
+        Assert.Equal(plain.Height + 6, bordered.Height);
+        // the middle of the left edge: white at 40 % over the background at 85 %
+        uint edge = bordered[0, bordered.Height / 2];
+        uint alpha = (uint)(255 * (0.4 + 0.85 * 0.6)), grey = (uint)(255 * 0.4 + 0x1E * 0.85 * 0.6);
+        Assert.InRange(edge >> 24, alpha - 1, alpha + 1);
+        Assert.InRange(edge & 0xFF, grey - 1, grey + 1);
+        // inside the border the background is as without one
+        Assert.Equal(Background(plain, 144), bordered[bordered.Width / 2, 3 + Dpi.Scale(BubbleStyle.PaddingY, 144) / 2]);
+    }
+}

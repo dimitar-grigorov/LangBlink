@@ -13,4 +13,13 @@ public class DpiTests
     [InlineData(0, 144, 0)]
     public void ScalesFrom96DpiRoundingHalvesUp(int value, uint dpi, int pixels) =>
         Assert.Equal(pixels, Dpi.Scale(value, dpi));
+
+    [Theory]
+    [InlineData(18, 96, 24)]
+    [InlineData(18, 144, 36)]
+    [InlineData(18, 192, 48)]
+    [InlineData(9, 100, 13)]
+    [InlineData(8, 96, 11)]
+    public void TurnsPointsIntoPixelsRoundingHalvesUp(int points, uint dpi, int pixels) =>
+        Assert.Equal(pixels, Dpi.FromPoints(points, dpi));
 }
