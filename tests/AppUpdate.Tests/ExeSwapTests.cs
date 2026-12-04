@@ -88,4 +88,38 @@ public sealed class ExeSwapTests : IDisposable
             Assert.False(ExeSwap.Cleanup(folder.Exe));
         Assert.True(File.Exists(folder.Old));
     }
+
+    // A scanner opens a new file for a moment, without sharing it for a rename.
+    [Fact]
+    public void WaitsForADownloadThatIsReleasedSoon()
+    {
+        File.WriteAllBytes(folder.New, NewExe);
+        FileStream open = File.Open(folder.New, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var release = new Thread(() =>
+        {
+            Thread.Sleep(400);
+            open.Dispose();
+        });
+        release.Start();
+        Assert.True(ExeSwap.Apply(folder.Exe, out string? error), error);
+        release.Join();
+        Assert.Equal(NewExe, File.ReadAllBytes(folder.Exe));
+        Assert.Equal(ExeFolder.OldExe, File.ReadAllBytes(folder.Old));
+        Assert.False(File.Exists(folder.New));
+    }
+
+    [Fact]
+    public void PutsTheExeBackAndNamesADownloadThatStaysInUse()
+    {
+        File.WriteAllBytes(folder.New, NewExe);
+        using (File.Open(folder.New, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.False(ExeSwap.Apply(folder.Exe, out string? error));
+            Assert.StartsWith("Rename .new to ", error);
+            Assert.Contains("; " + folder.New + " is left: ", error);
+        }
+        Assert.Equal(ExeFolder.OldExe, File.ReadAllBytes(folder.Exe));
+        Assert.False(File.Exists(folder.Old));
+        Assert.True(File.Exists(folder.New));
+    }
 }

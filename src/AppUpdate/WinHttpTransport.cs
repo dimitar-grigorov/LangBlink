@@ -19,7 +19,7 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
     public TransferResult Get(string url, long maxBytes, TimeSpan limit, BodySink sink, CancelFlag? cancel = null,
         Action<long>? progress = null)
     {
-        if (!UpdateSource.IsAllowedUrl(url))
+        if (!UpdateSource.IsAllowedUrl(url, localHttp: true))
             throw new ArgumentException("not a URL the protocol allows: " + url, nameof(url));
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
         long deadline = Environment.TickCount64 + (long)limit.TotalMilliseconds;
@@ -29,7 +29,7 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
             if (location is null)
                 return result;
             string? next = Redirect(url, location);
-            if (next is null || !UpdateSource.IsAllowedUrl(next))
+            if (next is null || !UpdateSource.IsAllowedRedirect(url, next))
                 return TransferResult.Failed(UpdateError.HttpStatus,
                     "a redirect to a URL the protocol does not allow: " + Origin(next ?? location));
             if (redirects == MaxRedirects)

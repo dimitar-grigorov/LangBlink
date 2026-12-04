@@ -13,7 +13,15 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
 
     public void Dispose() => folder.Dispose();
 
-    UpdateClient Client(string mode) => new("LangBlink", Running, UpdateSource.Url(Server.ManifestUrl(mode))!);
+    // The app's own releases page, on the fake server like the manifest.
+    string OwnPage => Server.Url("/releases");
+
+    UpdateClient Client(string mode, long maxDownloadBytes = UpdateClient.DefaultMaxDownloadBytes) =>
+        new("LangBlink", Running, UpdateSource.Url(Server.ManifestUrl(mode))!, OwnPage, maxDownloadBytes: maxDownloadBytes);
+
+    // A client of a release host elsewhere that answers every request with this manifest.
+    static UpdateClient Elsewhere(FixedTransport transport) =>
+        new("LangBlink", Running, UpdateSource.Url("https://example.com/update.json")!, Manifests.Page + "s", transport);
 
     // The requests a test made, without the User-Agent.
     string[] RequestsSince(int count) => Server.Requests[count..].Select(r => r[..r.LastIndexOf(' ')]).ToArray();
@@ -111,6 +119,7 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
         Assert.Null(result.Asset);
         Assert.Equal(protocol, result.Manifest!.Protocol);
         Assert.Equal(Server.Url("/release"), result.Manifest.Page);
+        Assert.Equal(Server.Url("/release"), result.Page);
     }
 
     [Fact]
@@ -212,5 +221,82 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
         Assert.Equal(UpdateError.WriteFailed, Verify(TransferResult.Failed(UpdateError.WriteFailed), 1, sha, "Write: disk full"));
         // a cancel after the last byte still keeps the file from being installed
         Assert.Equal(UpdateError.Cancelled, Verify(TransferResult.Done, 3, sha, cancelled: true));
+    }
+
+    [Fact]
+    public void AManifestElsewhereMayNotNameThisMachine()
+    {
+        const string here = "http://127.0.0.1:9/x.exe";
+        CheckResult url = Elsewhere(new(Manifests.With(json => Manifests.Asset(json, 0)["url"] = here))).Check();
+        Failed(url, UpdateError.InvalidManifest);
+        Assert.Equal("assets[0].url", url.Detail);
+        CheckResult page = Elsewhere(new(Manifests.With(json => json["page"] = here))).Check();
+        Failed(page, UpdateError.InvalidManifest);
+        Assert.Equal("page", page.Detail);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/update.json", "http://127.0.0.1:9/releases")]
+    [InlineData("https://example.com/update.json", "http://example.com/releases")]
+    [InlineData("http://127.0.0.1:9/update.json", "releases")]
+    public void TheAppsOwnPageFollowsTheUrlRule(string manifest, string page) =>
+        Assert.Throws<ArgumentException>(() => new UpdateClient("LangBlink", Running, UpdateSource.Url(manifest)!, page));
+
+    [Fact]
+    public void ANewerProtocolWithoutAPageOffersTheAppsOwn()
+    {
+        var transport = new FixedTransport(Manifests.Bytes("""{"protocol": 2, "app": "LangBlink", "version": "0.2.0"}"""));
+        CheckResult result = Elsewhere(transport).Check();
+        Assert.Equal((CheckStatus.Available, (UpdateAsset?)null), (result.Status, result.Asset));
+        Assert.Equal(Manifests.Page + "s", result.Page);
+    }
+
+    [Fact]
+    public void ASizeOverTheCapIsNotDownloaded()
+    {
+        var transport = new FixedTransport(Manifests.With(json => Manifests.Asset(json, 0)["size"] = 1L << 40));
+        UpdateClient client = Elsewhere(transport);
+        CheckResult result = client.Check();
+        Assert.Equal(CheckStatus.Available, result.Status);
+        UpdateAsset asset = result.Manifest!.Assets[0];
+        TransferResult download = client.Download(asset, folder.Exe);
+        Assert.Equal(UpdateError.TooLarge, download.Error);
+        Assert.Contains("1099511627776", download.Detail);
+        // the manifest only
+        Assert.Single(transport.Urls);
+        folder.AssertUnchanged();
+    }
+
+    [Fact]
+    public void TheAppSetsTheCap()
+    {
+        int before = Server.Requests.Length;
+        UpdateClient small = Client("good", ServerFixture.NewExe.Length - 1);
+        Assert.Equal(UpdateError.TooLarge, small.Download(Available(small.Check()), folder.Exe).Error);
+        Assert.Equal(["GET /update.json?mode=good"], RequestsSince(before));
+        folder.AssertUnchanged();
+        UpdateClient exact = Client("good", ServerFixture.NewExe.Length);
+        Assert.True(exact.Download(Available(exact.Check()), folder.Exe).Succeeded);
+    }
+
+    [Fact]
+    public void AReadOnlyDownloadLeftFromBeforeIsReplaced()
+    {
+        File.WriteAllBytes(folder.New, "half a download"u8.ToArray());
+        File.SetAttributes(folder.New, FileAttributes.ReadOnly | FileAttributes.Hidden);
+        UpdateClient client = Client("good");
+        TransferResult download = client.Download(Available(client.Check()), folder.Exe);
+        Assert.True(download.Succeeded, download.Detail);
+        Assert.Equal(ServerFixture.NewExe, File.ReadAllBytes(folder.New));
+    }
+
+    [Fact]
+    public void AProgressCallbackThatThrowsLeavesNoDownload()
+    {
+        UpdateClient client = Client("good");
+        UpdateAsset asset = Available(client.Check());
+        Assert.Throws<InvalidOperationException>(() =>
+            client.Download(asset, folder.Exe, progress: _ => throw new InvalidOperationException("the window is gone")));
+        folder.AssertUnchanged();
     }
 }

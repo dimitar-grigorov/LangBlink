@@ -333,12 +333,12 @@ package.
 | `UpdateManifest` | Parses and validates `update.json` (`System.Text.Json`'s `JsonDocument`, no serializer) |
 | `AppVersion` | `major.minor.patch` parse and compare |
 | `UpdateSchedule` | Pure: when the next check is due, from interval, last success, last attempt, failures, a time a rate-limited reply named, and now |
-| `IUpdateTransport`, `WinHttpTransport` | One GET that hands the body to a callback, with a size cap, deadline, progress and cancel. WinHTTP with the system proxy (none for loopback); plain http only to loopback; redirects by the same rule, at most 10 |
-| `UpdateSource` | The manifest URL: `GitHub(owner, repo)`, `Url(https)`; `GitLab(host, project, token)` with its request header comes with roadmap step 18 |
+| `IUpdateTransport`, `WinHttpTransport` | One GET that hands the body to a callback, with a size cap, deadline, progress and cancel. WinHTTP with the system proxy (none for loopback); plain http only to loopback; redirects to https, or from loopback to plain http on loopback, at most 10 |
+| `UpdateSource` | The manifest URL: `GitHub(owner, repo)`, `Url(https)`; `GitLab(host, project, token)` with its request header comes with roadmap step 18. `IsLocal` says the manifest is on loopback, which alone lets the URLs inside it be plain http to loopback |
 | `IUpdateState`, `RegistryUpdateState` | Last check, notified version, last run version |
-| `UpdateClient` | `Check()` returns up to date, available, or failed with a reason; `Download()` writes `.new` and checks its size and SHA-256 (BCrypt) while writing |
-| `ExeSwap` | `Apply()` renames the running exe to `.old`, moves `.new` in, rolls back on failure; `Cleanup()` removes leftovers |
-| `UpdatePolicy` | Pure, for automatic checks: given state, settings and a check result, what to do: nothing, announce once, install silently. A manual check always answers |
+| `UpdateClient` | `Check()` returns up to date, available, or failed with a reason, and the page to offer (the manifest's, else the app's own releases page given to the constructor); `Download()` refuses a declared size over the cap (100 MB by default), replaces a leftover `.new`, writes `.new` and checks its size and SHA-256 (BCrypt) while writing |
+| `ExeSwap` | `Apply()` renames the running exe to `.old`, moves `.new` in (for about a second while another program holds it), rolls back on failure and names a `.new` it could not delete; `Cleanup()` removes leftovers |
+| `UpdatePolicy` | Pure, for automatic checks: given state, settings and a check result, what to do: nothing, announce once, install silently; a version whose silent install failed is announced once instead. A manual check always answers |
 
 All calls are synchronous and take a cancel flag. A GUI app runs them on its own thread; a console or service app
 calls them inline and may install silently.

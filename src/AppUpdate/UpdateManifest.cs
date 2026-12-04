@@ -69,8 +69,10 @@ public sealed class UpdateManifest
         return null;
     }
 
-    // Null when the manifest is rejected; error and detail then say why.
-    internal static UpdateManifest? Parse(ReadOnlySpan<byte> utf8, string app, out UpdateError error, out string? detail)
+    // Null when the manifest is rejected; error and detail then say why. localHttp: the manifest came from this
+    // machine, so its URLs may be plain http to this machine.
+    internal static UpdateManifest? Parse(ReadOnlyMemory<byte> utf8, string app, out UpdateError error, out string? detail,
+        bool localHttp = false)
     {
         error = UpdateError.None;
         detail = null;
@@ -81,14 +83,14 @@ public sealed class UpdateManifest
             return null;
         }
         // RFC 8259 lets a reader skip a byte order mark; JsonDocument does that for streams only.
-        if (utf8 is [0xEF, 0xBB, 0xBF, ..])
+        if (utf8.Span is [0xEF, 0xBB, 0xBF, ..])
             utf8 = utf8[3..];
         try
         {
-            using JsonDocument json = JsonDocument.Parse(utf8.ToArray(), Options);
+            using JsonDocument json = JsonDocument.Parse(utf8, Options);
             if (json.RootElement.ValueKind != JsonValueKind.Object)
                 throw new Rejected(UpdateError.NotJson, "not a JSON object");
-            return Read(json.RootElement, app);
+            return Read(json.RootElement, app, localHttp);
         }
         catch (JsonException e)
         {
@@ -104,7 +106,7 @@ public sealed class UpdateManifest
     }
 
     // The checks run in the order of "What a check decides": the app, then the protocol.
-    static UpdateManifest Read(JsonElement root, string app)
+    static UpdateManifest Read(JsonElement root, string app, bool localHttp)
     {
         string id = Text(root, "app", required: true)!;
         if (id != app)
@@ -115,7 +117,7 @@ public sealed class UpdateManifest
         if (!AppVersion.TryParse(Text(root, "version", required: true), out AppVersion version))
             throw Invalid("version");
         string? page = Text(root, "page");
-        if (page is not null && !UpdateSource.IsAllowedUrl(page))
+        if (page is not null && !UpdateSource.IsAllowedUrl(page, localHttp))
             throw Invalid("page");
         // A newer protocol may change any other field: the client offers the page and installs nothing.
         if (protocol > SupportedProtocol)
@@ -128,10 +130,10 @@ public sealed class UpdateManifest
         string? notes = Text(root, "notes");
         if (notes is { Length: > MaxNotes })
             throw Invalid("notes");
-        return new UpdateManifest(protocol, id, version, published, page, notes, ReadAssets(root));
+        return new UpdateManifest(protocol, id, version, published, page, notes, ReadAssets(root, localHttp));
     }
 
-    static UpdateAsset[] ReadAssets(JsonElement root)
+    static UpdateAsset[] ReadAssets(JsonElement root, bool localHttp)
     {
         JsonElement list = Field(root, "assets");
         if (list.ValueKind == JsonValueKind.Undefined)
@@ -147,7 +149,7 @@ public sealed class UpdateManifest
                 throw Invalid(at);
             string kind = Text(a, "kind", required: true, at)!, os = Text(a, "os", required: true, at)!;
             string arch = Text(a, "arch", required: true, at)!, url = Text(a, "url", required: true, at)!;
-            if (!UpdateSource.IsAllowedUrl(url))
+            if (!UpdateSource.IsAllowedUrl(url, localHttp))
                 throw Invalid(at + ".url");
             JsonElement s = Field(a, "size");
             if (s.ValueKind != JsonValueKind.Number || !s.TryGetInt64(out long size) || size < 1)

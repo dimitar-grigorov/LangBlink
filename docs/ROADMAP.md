@@ -5,10 +5,10 @@ and single instance; layout detection with `--simulate`; the bubble with the cod
 review found in the exe (a crash line in the log, retries of the tray icon and the lock messages, the session's
 display state): 848 KB, 1.6 MB private working set at start. Steps 10 and 11 are done too (the update library:
 protocol logic, WinHTTP transport, verified download and the exe swap, with the fake update server; done early in
-a git worktree with the owner's leave for a second agent). Owner check 1 waits for the owner. The review the owner
-asked for (architecture, organisation of code and documents, this plan; 2026-12-04) marked its changes to the
-plan "review" below. In progress, at the owner's word to run more subagents (2026-12-04), each in its own
-worktree: step 5's first sitting (the settings model) and the update library's defects listed under step 12.
+a git worktree with the owner's leave for a second agent), and so are the defects the review found in the library.
+Owner check 1 waits for the owner. The review the owner asked for (architecture, organisation of code and
+documents, this plan; 2026-12-04) marked its changes to the plan "review" below. In progress, in its own worktree
+at the owner's word to run more subagents (2026-12-04): step 5's first sitting (the settings model).
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in
 order; update this file when a step is done or a decision is made, and remove what is finished.
 
@@ -223,36 +223,20 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
   restart with `--restarted`, `DisplayVersion`), `UpdateDialog` (question, progress, error), the notification
   path, the tray menu item, "Check now", `--update-url`.
 - **From steps 10 and 11:** `Check` and `Download` block, so they run on the worker thread, which also gets the
-  progress. A new install's first start calls `UpdateSchedule.StampFirstStart`. After `ExeSwap.Apply`, start the
-  new exe with `--restarted`; the new process waits for the old one itself, since `Cleanup` retries `.old` for only
-  about 2 s. `NoWriteAccess` means offering the manifest's page; `RateLimited` carries `RetryAt` for
-  `UpdateSchedule`. If `Apply`'s rollback fails too, only `.old` remains and the error says so.
-- **Known gaps of the library (step 11):** Cancel is read between WinHTTP steps, so a stalled step ends only at its
-  timeout (at most 30 s); a proxy that asks for authentication (407) is not answered; any 403 with
-  `X-RateLimit-Reset` counts as a rate limit; mode `noasset` offers an `arm64` asset, which would match on an ARM64
-  machine.
-- **Found by the review in the library (2026-12-04), to fix here; proposed, not decided:**
-  - Plain http to this machine is accepted everywhere, not only in tests: in a manifest's `url` and `page` and
-    as the target of a redirect from an https host (`UpdateSource.IsAllowedUrl`; a manifest with
-    `http://127.0.0.1:9/x.exe` parsed as available in a probe). A release host could point the client at a
-    service on the user's machine. Allow it only when the manifest's own URL is on this machine, and say so in
-    UPDATE-PROTOCOL.md.
-  - A manifest may name any `size` (1 TB passed in a probe) and `Download` writes until then or for 10 minutes.
-    Give the client a cap the app sets, 100 MB by default.
-  - `ExeSwap.Apply` gives up at the first failure. With `.new` held open by another program for a moment (a
-    scanner; a probe held it without delete sharing) the swap failed with error 32, rolled back correctly, and
-    left `.new` behind although the comment says none is left. Try the second rename a few times over a second
-    before rolling back, and name the leftover in the error.
-  - `UpdateClient.Download` reports `NoWriteAccess` ("offer the page") for every access-denied error, also when
-    only an old `.new` is read-only (probe). Delete a leftover `.new` first and keep `NoWriteAccess` for a folder
-    that cannot be written.
-  - A `progress` callback that throws leaves `.new` behind (probe); delete it in the `finally`.
-  - A manifest under a newer protocol without `page` gives "available" with nothing to offer (probe): the app
-    falls back to its own releases page.
-  - `UpdatePolicy.Decide` answers "install" at every due check while "Install updates without asking" is on,
-    also after that version failed to install (no write access, a wrong hash). Announce it once instead.
-  - `UpdateManifest` copies the downloaded buffer before parsing (`UpdateManifest.cs:88`): pass it as it is,
-    64 KB less garbage per check.
+  progress. A new install's first start calls `UpdateSchedule.StampFirstStart`. `UpdateClient` takes the app's own
+  releases page, and `CheckResult.Page` is the page to offer (no write access, a newer protocol, no asset).
+  `RateLimited` carries `RetryAt` for `UpdateSchedule`. After `ExeSwap.Apply`, start the new exe with
+  `--restarted`; the new process waits for the old one itself, since `Cleanup` retries `.old` for only about 2 s.
+  `Apply` may wait up to a second on the UI thread while a scanner holds `.new`; if its rollback fails too, only
+  `.old` remains and the error says so. `UpdatePolicy.Decide` takes the version whose silent install failed. A
+  proposal, not decided: keep it in memory for the run of the process, so such a version is tried once per run and
+  announced once; storing it would need a new value in the protocol's state table, and would also stop the retry
+  after a passing network failure.
+- **Known gaps of the library:** Cancel is read between WinHTTP steps, so a stalled step ends only at its timeout
+  (at most 30 s); a proxy that asks for authentication (407) is not answered; any 403 with `X-RateLimit-Reset`
+  counts as a rate limit; mode `noasset` offers an `arm64` asset, which would match on an ARM64 machine; a leftover
+  `.new` that cannot be deleted (a folder of that name, a restrictive ACL) still reads as no write access; a
+  manifest at `https://localhost` may name plain http loopback URLs too.
 - **Risks the review adds (2026-12-04):**
   - *Memory after a check.* WinHTTP over https brings its own DLLs (TLS, certificates, sockets) and thread pool
     threads into the process, and none of it leaves. The loopback tests do not show this. Measure a check against

@@ -271,4 +271,31 @@ public class UpdateManifestTests
         Refused(With(json => { json["protocol"] = 2; json.Remove("version"); }), UpdateError.InvalidManifest, "version");
         Refused(With(json => { json["protocol"] = 2; json["app"] = "LangCue"; }), UpdateError.WrongApp, "LangCue");
     }
+
+    // A release host must not point the client at a service on the user's machine.
+    [Theory]
+    [InlineData("http://127.0.0.1:9/x.exe")]
+    [InlineData("http://localhost:9/x.exe")]
+    [InlineData("http://[::1]:9/x.exe")]
+    public void PlainHttpToThisMachineIsReadOnlyFromAManifestOnThisMachine(string url)
+    {
+        byte[] inUrl = With(json => Asset(json, 0)["url"] = url), inPage = With(json => json["page"] = url);
+        Refused(inUrl, UpdateError.InvalidManifest, "assets[0].url");
+        Refused(inPage, UpdateError.InvalidManifest, "page");
+        UpdateManifest local = UpdateManifest.Parse(inUrl, "LangBlink", out _, out _, localHttp: true)!;
+        Assert.Equal(url, local.Assets[0].Url);
+        Assert.Equal(url, UpdateManifest.Parse(inPage, "LangBlink", out _, out _, localHttp: true)!.Page);
+    }
+
+    // The 64 KB a check downloads are parsed where they are, not copied first.
+    [Fact]
+    public void ParsesTheBufferWithoutCopyingIt()
+    {
+        byte[] large = With(json => json["padding"] = new string('x', 60_000));
+        // the first call fills the pools JsonDocument rents from
+        Read(large);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        UpdateManifest.Parse(large, "LangBlink", out _, out _);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 30_000);
+    }
 }

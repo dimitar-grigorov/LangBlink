@@ -20,7 +20,7 @@ public enum UpdateError
     HttpStatus,
     // HTTP 403 or 429 with a time to wait in RetryAt.
     RateLimited,
-    // A manifest over 64 KB.
+    // A manifest over 64 KB, or a download whose declared size is over the client's cap.
     TooLarge,
     // Not a JSON object: a portal's login page, a cut-off reply.
     NotJson,
@@ -44,10 +44,11 @@ public enum UpdateError
 public sealed class CheckResult
 {
     CheckResult(CheckStatus status, UpdateManifest? manifest, UpdateAsset? asset, UpdateError error, string? detail,
-        DateTimeOffset? retryAt)
+        DateTimeOffset? retryAt, string? page = null)
     {
         Status = status;
         Manifest = manifest;
+        Page = manifest?.Page ?? page;
         Asset = asset;
         Error = error;
         Detail = detail;
@@ -59,6 +60,8 @@ public sealed class CheckResult
     public UpdateManifest? Manifest { get; }
     // Available: the file this client installs. Null under a newer protocol or when no asset fits this machine.
     public UpdateAsset? Asset { get; }
+    // The page to offer: the manifest's, else the app's own releases page. Null when the check failed.
+    public string? Page { get; }
     public UpdateError Error { get; }
     // Failed: the field, the status code or the system's message, in English.
     public string? Detail { get; }
@@ -66,18 +69,19 @@ public sealed class CheckResult
     public DateTimeOffset? RetryAt { get; }
 
     // "What a check decides" from the manifest's bytes. The asset must match kind and, unless given, the running
-    // process's operating system and architecture.
-    public static CheckResult FromManifest(ReadOnlySpan<byte> utf8, string app, AppVersion running, string kind = "exe",
-        string? os = null, string? arch = null)
+    // process's operating system and architecture. page is the app's own releases page, offered when the manifest
+    // names none; localHttp says the manifest came from this machine (UpdateSource.IsLocal).
+    public static CheckResult FromManifest(ReadOnlyMemory<byte> utf8, string app, AppVersion running, string kind = "exe",
+        string? os = null, string? arch = null, string? page = null, bool localHttp = false)
     {
-        UpdateManifest? manifest = UpdateManifest.Parse(utf8, app, out UpdateError error, out string? detail);
+        UpdateManifest? manifest = UpdateManifest.Parse(utf8, app, out UpdateError error, out string? detail, localHttp);
         if (manifest is null)
             return Failed(error, detail);
         if (manifest.Version <= running)
-            return new(CheckStatus.UpToDate, manifest, null, UpdateError.None, null, null);
+            return new(CheckStatus.UpToDate, manifest, null, UpdateError.None, null, null, page);
         os ??= ProcessOs();
         arch ??= ArchName(RuntimeInformation.ProcessArchitecture);
-        return new(CheckStatus.Available, manifest, manifest.Find(kind, os, arch), UpdateError.None, null, null);
+        return new(CheckStatus.Available, manifest, manifest.Find(kind, os, arch), UpdateError.None, null, null, page);
     }
 
     internal static CheckResult Failed(UpdateError error, string? detail = null, DateTimeOffset? retryAt = null) =>
