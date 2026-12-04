@@ -7,9 +7,8 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Tray;
 
-// The notification area icon. Explorer forgets it when it restarts, so App adds it again on TaskbarCreated, and tries
-// again on a timer when an add fails.
-// The icon handles live as long as the tray icon: Windows drops a notification whose icon is gone.
+// Explorer forgets the icon when it restarts, so App adds it again on TaskbarCreated and on a timer. The icon handles
+// live as long as the tray icon: Windows drops a notification whose icon is gone.
 internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
 {
     HICON icon, noticeIcon;
@@ -30,13 +29,11 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
         }
     }
 
-    // The icon should be there and is not.
     public bool Missing => !hidden && !Added;
 
     // False when the exe had no icon and the system's application icon stands in.
     public bool FromExe { get; private set; }
 
-    // True from an Add that put the icon there until Remove.
     public bool Added { get; private set; }
 
     // False while there is no taskbar to take the icon, or Explorer is too busy to answer.
@@ -58,7 +55,7 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
         return true;
     }
 
-    // Shows a notification from the icon; without the icon it waits for the next Add. False when it was not shown.
+    // Without the icon the notification waits for the next Add.
     public bool Notify(string title, string text)
     {
         (noticeTitle, noticeText) = (title, text);
@@ -86,8 +83,7 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
         return shown;
     }
 
-    // Names the layout in the tooltip. False when the icon is not there, as after Explorer lost it without a
-    // TaskbarCreated; the next Add shows the new tooltip.
+    // False when Explorer lost the icon without a TaskbarCreated; the next Add shows the new tooltip.
     public bool Update(InputLayout layout)
     {
         tip = Strings.Tooltip(layout.Code, layout.LanguageName, layout.LayoutName);

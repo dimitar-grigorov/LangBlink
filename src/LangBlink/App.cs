@@ -147,7 +147,6 @@ internal sealed unsafe class App(string appName) : Window
         return DefWindowProc(Hwnd, msg, wp, lp);
     }
 
-    // Switches the log to where the command line and the setting send it.
     void SetLog(bool setting)
     {
         string? path = Log.Target(logAsked, logAskedPath, setting, () => Paths.DefaultLogFile(appName));
@@ -156,8 +155,7 @@ internal sealed unsafe class App(string appName) : Window
         Log.Enable(path);
     }
 
-    // After a start with another version than the last one the tray icon says so once, with the lines of the
-    // migration steps; a first start only records the version.
+    // After an update the tray says so once; a first start only records the version.
     void NoticeUpdate()
     {
         Registry state = store.State;
@@ -200,8 +198,7 @@ internal sealed unsafe class App(string appName) : Window
         settings.Autostart = on;
     }
 
-    // Clamps and saves the new values and applies what depends on a changed one; the bubble takes its look from
-    // the settings at each show.
+    // The bubble takes its look from the settings at each show, so it needs nothing here.
     bool ApplySettings(Settings.Settings next)
     {
         Schema.Clamp(next);
@@ -230,7 +227,7 @@ internal sealed unsafe class App(string appName) : Window
         return true;
     }
 
-    // A change made in the settings window: applied, then shown as a bubble. Returns the settings now in force.
+    // A change in the settings window shows at once as a preview bubble.
     Settings.Settings EditSettings(Settings.Settings next)
     {
         if (ApplySettings(next))
@@ -241,7 +238,6 @@ internal sealed unsafe class App(string appName) : Window
         return settings;
     }
 
-    // The scripted reading under --simulate, else the focused window's layout.
     nint Read(ulong now, out nint foreground) =>
         script is null ? LayoutReader.ReadFocused(out foreground) : script.Read(now, out foreground);
 
@@ -258,7 +254,7 @@ internal sealed unsafe class App(string appName) : Window
         tray!.Update(layout);
     }
 
-    // Sets the poll timer to what the activity asks for: on each tick, and when the lock or the display state changes.
+    // On each tick, and when the lock or the display state changes.
     void Schedule()
     {
         uint period = activity.Period(script?.IdleMs(GetTickCount64()) ?? Activity.InputIdleMs());
@@ -355,7 +351,7 @@ internal sealed unsafe class App(string appName) : Window
         }
     }
 
-    // Opens the settings window, or brings the open one to the front: the tray reports a key press on its icon twice.
+    // An open window only comes to the front: the tray reports a key press on its icon twice.
     void OpenSettings(string from)
     {
         Log.Line(settingsWindow.IsOpen ? $"settings requested by {from}: the open window comes to the front"

@@ -11,9 +11,7 @@ public static class ExeSwap
     // A scanner may hold a new .new open for a moment: the second rename is tried this often, a second in all.
     const int RenameAttempts = 5, RenameWaitMs = 250;
 
-    // Renames exePath to <exe>.old, then <exe>.new to exePath; when the second rename keeps failing, the first is
-    // undone. False, with the reason in error, when exePath was not replaced; the error names a .new that could not
-    // be deleted either. Sleeps up to a second while another program holds .new.
+    // When the second rename keeps failing the first is undone. Sleeps up to a second while another program holds .new.
     public static bool Apply(string exePath, out string? error)
     {
         string fresh = exePath + ".new", old = exePath + ".old";
@@ -45,8 +43,7 @@ public static class ExeSwap
         return error is null;
     }
 
-    // Removes <exe>.old and <exe>.new. The image of an exe that has just exited can stay locked for a moment, so .old
-    // is tried for up to 2 s. True when neither is left.
+    // The image of an exe that has just exited can stay locked for a moment, so .old is tried for up to 2 s.
     public static bool Cleanup(string exePath)
     {
         bool old = Remove(exePath + ".old", 10);

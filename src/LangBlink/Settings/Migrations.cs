@@ -2,7 +2,7 @@ using LangBlink.Platform;
 
 namespace LangBlink.Settings;
 
-// The stored values by name, as a migration step sees them: the registry key, or a dictionary in a test.
+// The registry key, or a dictionary in a test.
 internal interface ISettingsBag
 {
     bool TryRead(string name, out uint value);
@@ -11,8 +11,7 @@ internal interface ISettingsBag
     string[] Names();
 }
 
-// Upgrades the stored values by one version. Data where it can be, so that a step reads as what it does; safe to
-// run twice, since a crash can come between a step and its stamp.
+// Data where it can be, so a step reads as what it does; safe to run twice, as a crash can come before its stamp.
 internal sealed class MigrationStep
 {
     string? from, to;
@@ -64,9 +63,8 @@ internal static class Migrations
         MigrationStep.None(), // 1: the first stored layout
     ];
 
-    // Runs the steps after the stamped version, stamping after each, and adds their notes. Values without a stamp
-    // are version 1, as set by hand; no values at all are stamped with the current version. A newer stamp is left
-    // alone. Before the first step the values are copied to backup, one generation.
+    // Values without a stamp are version 1, as set by hand; no values at all get the current version; a newer stamp
+    // is left alone. One backup generation, copied before the first step.
     public static void Run(ISettingsBag values, ISettingsBag backup, ReadOnlySpan<MigrationStep> steps,
         List<string>? notes = null)
     {

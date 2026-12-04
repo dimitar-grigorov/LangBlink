@@ -1,8 +1,7 @@
 namespace LangBlink.Layouts;
 
-// Stands in for LayoutReader under --simulate, so everything after the read runs unattended. The readings start at
-// the last language and move one step every EveryMs: the first change goes to the first language, then round the
-// list, and after Count changes they stay. It produces no input of any kind.
+// Stands in for LayoutReader under --simulate, so everything after the read runs unattended; it produces no input of
+// any kind. The readings start at the last language, so the first change goes to the first.
 internal sealed class ScriptedLayouts
 {
     // One pretend window, so each step is the user's switch rather than a window change.

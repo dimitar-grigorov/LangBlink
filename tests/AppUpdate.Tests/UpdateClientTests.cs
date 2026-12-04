@@ -39,7 +39,6 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
         Assert.NotNull(result.Detail);
     }
 
-    // The new exe in place, the old one beside it as .old, no .new.
     void AssertInstalled()
     {
         Assert.Equal(ServerFixture.NewExe, File.ReadAllBytes(folder.Exe));

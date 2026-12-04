@@ -6,12 +6,15 @@ the settings window with both tabs, the tray menu, the hidden icon, high contras
 installer; the update library with WinHTTP, the verified download, the exe swap and the fake update server), with
 the defects the review found: 1,254 KB, 1.7 MB private working set at start, 1.7 MB after 40 bubbles, 2.2 MB
 with the settings window open. The look is accepted (owner checks 1 and 2, below); the owner ran the installer by
-hand and it works (owner check 3). Waiting for the owner: the first-run welcome (step 9, owner's note), the hand
-check of step 5, owner check 4. The review the owner asked for (2026-12-04) marked its changes to the plan
-"review" below. Next: a second review, a comment and document pass, faster live checks (the owner, 2026-12-04),
-then step 12.
-`reference/gnome/` is the look to copy; the owner removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in
-order; update this file when a step is done or a decision is made, and remove what is finished.
+hand and it works (owner check 3). Waiting for the owner: the hand check of step 5, owner check 4. The review
+the owner asked for (2026-12-04) marked its changes to the plan "review" below. The comment and document pass is
+done (2026-12-04). Next, one agent at a time (the owner): a second review (read-only, stopped once by the owner
+and restarted on the trimmed code), faster live checks, the first-run welcome (step 9, owner's note, the owner
+said yes), then steps 12 to 14. One local commit per verified step, never a push (the owner, 2026-12-04, for
+this session).
+`reference/gnome/` is the look to copy; the owner removes it later. The design is in
+[ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file when a step is done or a decision
+is made, and remove what is finished.
 
 ## How to work a step
 
@@ -24,29 +27,23 @@ order; update this file when a step is done or a decision is made, and remove wh
 - A step marked **Owner check** stops there after its own verification: put the block to the owner as written and
   go on with steps that do not depend on the answer.
 - A failed gate is reported, not worked around.
-- Each step reports the exe size. The gate is 2 MB: 1,183 KB after step 6 and up to 400 KB for the updater leave
-  steps 7 and 9 about 400 KB together (review, 2026-12-04).
+- Each step reports the exe size. The gate is 2 MB; the updater may add up to 400 KB (review, 2026-12-04). Sizes
+  by step are in [DEVELOPMENT.md](DEVELOPMENT.md#measurements).
 
 ## Steps to the first release
 
-The order: the bubble and its settings first (steps 1 to 7), then the installer so the owner can live with it
-(8), the settings window's look (9), the updater (10 to 12), hardening and the release (13 to 15). The updater
-is complete before the first build that reaches anyone but the owner. The tray icon's styles come right after
-the release (step 16): they need the owner's eye and nothing else waits for them.
+Steps 1 to 11 are done; what is left of them is below. Then the updater in the app (12), hardening and the
+release (13 to 15). The updater is complete before the first build that reaches anyone but the owner. The tray
+icon's styles come right after the release (step 16): they need the owner's eye and nothing else waits for them.
 
-Owner checks 1 and 2 (the bubble's look, the flags): the owner left them to the manager (2026-12-04), who
-accepted both from the contact sheet against `reference\gnome\bubble.png`: the same bold white code on a dark
-rounded rectangle, the flag flat instead of GNOME's waving emoji. Open, nobody's call yet: on the light colours a
-flag's white parts merge with the bubble (Japan becomes a red dot); a thin outline would fix it. The real switches
-of owner check 1 (Notepad, cmd, Windows Terminal, a browser, remote desktop) moved into the hand check of step 5,
-which the owner runs once the installer of step 8 puts the app on their machine.
+Owner checks 1 and 2 (the bubble's look, the flags): accepted by the manager for the owner (2026-12-04). Open,
+nobody's call yet: on the light colours a flag's white parts merge with the bubble (Japan becomes a red dot); a
+thin outline would fix it. The real switches of owner check 1 are in the hand check of step 5.
 
 ### 5. Settings without a window
 
-Built and verified on 2026-12-04 (481 tests; 892,928 bytes; 1.6 MB at start): the settings load at start and are
-logged, the show rule with its reason in the log, the full-screen check, "Match Windows", the tray menu's "Show the
-indicator" and "Start with Windows" (left out under a profile). Left: the hand check below. No automated run can
-open the tray menu, so its two items have only been compiled and unit-tested in parts; "Hide in games and
+Done 2026-12-04. Left: the hand check below. No automated run can open the tray menu, so its two items ("Show the
+indicator", "Start with Windows") have only been compiled and unit-tested in parts; "Hide in games and
 presentations" has only its unit test.
 
 - **Risk (review):** "switched" against "window changed" is new in LangBlink (LangCue's watcher had no reason) and
@@ -82,35 +79,19 @@ presentations" has only its unit test.
 
 ### 6. Flags
 
-Built and verified on 2026-12-04 (508 tests): flags from flag-icons in a pack of our own (palette and run lengths,
-no WIC), the content and flag size settings wired, `THIRD-PARTY-NOTICES.txt`, the contact sheet with the three
-content rows. Exe 1,211,392 bytes (+318,464 over step 5, gate 450 KB); private working set 1.6 MB at start and
-1.7 MB after 40 bubbles with flags (gate start + 1.0). The comparison with PNG through WIC is in ARCHITECTURE.md,
-Flags. Known and accepted for now: 46 flags lose a few emblem shades, a flag enlarged past 72 px is blocky.
+Done 2026-12-04; the comparison with PNG through WIC is in ARCHITECTURE.md, Flags. Known and accepted for now: 46
+flags lose a few emblem shades, a flag enlarged past 72 px is blocky.
 
 ### 7. Settings window, Basic tab
 
-Built and verified on 2026-12-04 in two sittings (550 tests): `tools/WinTest`, `Settings/SettingsWindow` and
-`SettingsForm` with the rows of both tabs from the schema, instant apply with a preview bubble, "Reset all to
-defaults", the window's size from its rows. Exe 1,251,840 bytes; 1.6 MB at start, 2.0 open after changes, 1.9 30 s
-after closing (gates 4.1 and 2.1). The Advanced rows came early: "Hidden" tray icon, "Install updates without
-asking" and "Write a diagnostic log" are stored but act only from steps 9 and 12; "Check now" and "Open log folder"
-are not built.
+Done 2026-12-04. "Install updates without asking" is stored but acts only from step 12; "Check now" is not built.
 
 - **Not seen at run time** (one DPI here, no input allowed): Tab order, mnemonics, typing, the up-down arrows, an
-  open list, a DPI change with rows, Escape, the tray icon's click and Enter. They go into owner check 4. Ctrl+Tab
-  does not switch tabs (no property sheet); decide in step 9.
-- **Known:** the page colour is read once at open (Windows 11 tab pages are grey 249, through uxtheme,
-  delay-loaded); a theme or high contrast change while the window is open is step 9's. The memory 30 s after
-  closing is 0.3 to 0.4 MB over the value before opening against a gate of 0.5: step 9 adds to the same window.
+  open list, a DPI change with rows, Escape, the tray icon's click and Enter. They go into owner check 4.
 
 ### 8. Installer
 
-Built and verified on 2026-12-04 (522 tests; setup 2,573 KB): `installer/LangBlink.iss`, per user, the two finish
-page boxes in `[Code]`. A silent install with `/AUTOSTART=0` and `1`, a silent upgrade while a `--profile` copy
-of the installed exe runs (the Restart Manager closes it cleanly, the `Run` value stays) and a silent uninstall
-leave nothing behind. `--exit` and a second start now wait up to 5 s for the window of an instance that is still
-starting. The setup from this step is for the owner's machine only until step 12 is done.
+Done 2026-12-04. The setup is for the owner's machine only until step 12 is done.
 
 - **Known, accepted for now:** a silent uninstall while a `--profile` copy (or a copy in another Windows session)
   runs leaves the exe behind; the uninstaller has no Restart Manager step, and the wizard asks to close it and
@@ -122,26 +103,17 @@ starting. The setup from this step is for the owner's machine only until step 12
 
 ### 9. Settings window: look, Advanced tab, the rest of the tray
 
-Built and verified on 2026-12-04 (574 tests; exe 1,284,096 bytes, +32 KB; 1.7 MB at start, 2.2 open, 2.2 30 s after
-closing): the look pass (buttons 23 high, the hint under "Tray icon", "Open log folder" at the end of the log row),
-"Hidden" tray icon (a second start opens the settings), the tray menu (version line, Show the indicator, Start with
-Windows, Settings... as the default item, Exit), colours and font read again on a theme, colour or font change
-with the text colour that stands out on the page, the log switch (`--log` wins), "Open log folder" through
-`explorer.exe` started with `CreateProcess` (ShellExecute would load the shell into the process), the "updated
-from version X" notice from `State\LastVersion`, Ctrl+Tab and Ctrl+Page Down between the tabs. It fixed a step 7
-defect: after a second layout (a DPI change) every up-down's arrows hid themselves. Not built: the first-run
-welcome below, waiting for the owner.
+Done 2026-12-04. Not built: the first-run welcome below.
 
-- **Memory gate at its limit:** 30 s after closing the window the manager read 2.2 MB twice against a gate of 2.2
-  (1.7 before opening + 0.5), after both tabs' screenshots, changes and a reset; the step's own run read 1.9. Before
-  step 12 adds its dialog: find whether a second open and close grows it further (a leak) or it is the one-time
-  cost of comctl32, uxtheme and the DLLs they load, and then decide between accepting it and the second process
-  ARCHITECTURE.md describes.
+- **Memory after closing:** 2.2 MB 30 s after closing the window, at the target (1.7 before opening + 0.5;
+  DEVELOPMENT.md). Far inside the owner's limits (ARCHITECTURE.md, Memory budget), so the window stays in the
+  process. Left to check: that repeated opening and closing does not grow it (a leak).
 - **Not seen at run time:** 125 to 200 % (one monitor at 100 %, and a posted `WM_DPICHANGED` is not delivered), a
   real contrast theme, Ctrl+Tab, the notice's toast. All in owner check 4.
 - **Owner's note (2026-12-04): show that LangBlink started, and help get its icon visible.** Windows 11 puts a
   new tray icon among the hidden ones (under ^), so after an install nobody sees that LangBlink runs; not at every
-  sign-in; done the way well-made apps do it, no hack. Proposal from the research (2026-12-04), not decided:
+  sign-in; done the way well-made apps do it, no hack. The owner said yes to this proposal as written
+  (2026-12-04, late evening); a small sitting builds it before step 12:
   - The first start the user makes (the setup's "Launch LangBlink now" or the Start menu; the `Run` value gets an
     `--autostart` argument to tell them apart, the repair at start adds it to an old value) opens the settings
     window with a welcome bar on top, once, plus a preview bubble. Text: "LangBlink is running. It shows the keyboard
@@ -183,6 +155,15 @@ welcome below, waiting for the owner.
 > choices above right?
 > *Recommendation:* judge the labels as a colleague who has never seen the app would.
 > *A yes:* freezes the registry value names; after the first release a rename needs a migration step.
+
+### Fixes after the second review
+
+The second review's real findings land here. Already known, from the comment pass (2026-12-04): ARCHITECTURE.md's
+`Platform/` list lacks `Shell`; its data flow gives `Render(content, style, dpi)` (the code takes code, country,
+style, dpi); it lists `--restarted` and `--update-url` as if built (step 12) and leaves out `--help`, `-h`, `/?`, as
+does README.md; `Settings.cs` calls the border width DIPs while the schema, ARCHITECTURE.md and README.md say px
+(check which is true); `tools/layout-trigger`'s usage line leaves out `--wait-idle-min`. Unclear comments to
+reword: `Schema.cs` "says what the setting does not", "with the caret module", "with the tray styles".
 
 ### 12. Updates in the app
 

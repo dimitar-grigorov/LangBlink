@@ -11,8 +11,7 @@ internal static unsafe class Paths
     // shares none of them with the user's own LangBlink.
     public static string AppName(string? profile) => profile is null ? "LangBlink" : "LangBlink." + profile;
 
-    // %LOCALAPPDATA%\<app name>\LangBlink.log, its folder created when missing; null, which keeps the log off,
-    // when that fails.
+    // %LOCALAPPDATA%\<app name>\LangBlink.log; null, which keeps the log off, when the folder cannot be made.
     public static string? DefaultLogFile(string appName)
     {
         HRESULT found = SHGetKnownFolderPath(FOLDERID_LocalAppData, KNOWN_FOLDER_FLAG.KF_FLAG_DEFAULT, default,

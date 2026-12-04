@@ -6,12 +6,10 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Indicator;
 
-// Anchors the bubble to the monitor that holds the window in front, the primary one when no window is, or to the
-// monitor of a window the caller names. It answers at
-// once on the UI thread; the caret module's anchor will answer later, from its own thread.
+// Answers at once on the UI thread; the caret module's anchor will answer later, from its own thread.
 internal sealed unsafe class CenterAnchor
 {
-    // Calls reply with the anchor, or not at all when the monitor cannot be read.
+    // reply is not called at all when the monitor cannot be read.
     public void Request(LayoutChange change, Action<Anchor> reply, HWND window = default)
     {
         HMONITOR monitor = MonitorFromWindow(window.IsNull ? GetForegroundWindow() : window,

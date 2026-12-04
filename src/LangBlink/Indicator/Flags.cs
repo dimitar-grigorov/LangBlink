@@ -2,9 +2,8 @@ using System.Buffers.Binary;
 
 namespace LangBlink.Indicator;
 
-// The country flags, from Assets/flags.bin as tools/flags.js packs it (the layout is written there): an index of
-// two-letter codes, then per flag a palette and run lengths. The build turns the file into the byte literal Pack, so
-// it is read in place from the exe's mapped read-only data and only a scaled flag is memory of ours.
+// Assets/flags.bin, laid out in tools/flags.js. The build turns it into the byte literal Pack, read in place from the
+// exe's mapped read-only data, so only a scaled flag is memory of ours.
 internal static partial class Flags
 {
     const int Header = 4, Entry = 6;
@@ -24,7 +23,7 @@ internal static partial class Flags
     public static int Width => Pack[2];
     public static int Height => Pack[3];
 
-    // The flag's number in the pack, -1 when there is none: a country that is a region (419) or has no flag.
+    // -1 for a region (419) or a country without a flag.
     public static int Find(string country)
     {
         if (country.Length != 2)
@@ -63,7 +62,6 @@ internal static partial class Flags
         return pixels;
     }
 
-    // Fills pixels, Width by Height, with flag number flag.
     public static void Decode(int flag, Span<uint> pixels) =>
         Decode(Pack[(int)BinaryPrimitives.ReadUInt32LittleEndian(Pack[(Header + flag * Entry + 2)..])..], pixels);
 
@@ -88,8 +86,7 @@ internal static partial class Flags
         }
     }
 
-    // Area average: each new pixel is the mean of the old ones it covers, weighted by how much of each it covers, so
-    // a thin stripe keeps its share at any size. Premultiplied in, premultiplied out.
+    // Area average, so a thin stripe keeps its share at any size. Premultiplied in, premultiplied out.
     public static uint[] Scale(ReadOnlySpan<uint> source, int width, int height, int newWidth, int newHeight)
     {
         var scaled = new uint[newWidth * newHeight];

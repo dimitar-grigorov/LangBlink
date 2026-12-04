@@ -6,9 +6,8 @@ public static class UpdateSchedule
 {
     internal const int MaxDays = 60;
 
-    // Null for never; a time not after now means a check is due. lastCheck is the stamp of IUpdateState.LastCheck.
-    // lastAttempt, failures and retryAt describe this process's automatic checks that failed in a row, retryAt the
-    // time a rate-limited reply named; a manual check does not count.
+    // Null for never; a time not after now means due. lastAttempt, failures and retryAt cover this process's automatic
+    // checks that failed in a row; a manual check does not count.
     public static DateTimeOffset? NextCheck(int intervalDays, DateTimeOffset? lastCheck, DateTimeOffset? lastAttempt,
         int failures, DateTimeOffset? retryAt, DateTimeOffset now)
     {
@@ -33,7 +32,6 @@ public static class UpdateSchedule
         return last + interval;
     }
 
-    // Once at start: a new install has no stamp yet and counts as checked now, so its first automatic check waits
-    // one full interval. Writes nothing when there is a stamp.
+    // A new install counts as checked now, so its first automatic check waits one full interval.
     public static void StampFirstStart(IUpdateState state, DateTimeOffset now) => state.LastCheck ??= now;
 }

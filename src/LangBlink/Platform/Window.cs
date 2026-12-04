@@ -25,8 +25,7 @@ internal abstract unsafe class Window
     public static HICON AppIcon(int size) =>
         (HICON)LoadImage(Module, (char*)AppIconId, GDI_IMAGE_TYPE.IMAGE_ICON, size, size, IMAGE_FLAGS.LR_DEFAULTCOLOR).Value;
 
-    // Registers a class of this process whose windows dispatch to their Window object. A window the user sees
-    // needs the cursor and the background; registering a class again fails harmlessly.
+    // A window the user sees needs the cursor and the background; registering a class again fails harmlessly.
     protected static bool Register(string className, HCURSOR cursor = default, HBRUSH background = default)
     {
         fixed (char* name = className)

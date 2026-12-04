@@ -36,8 +36,7 @@ internal sealed unsafe class Instance(string appName)
         return WaitForSingleObject(mutex, waitMs) is WAIT_EVENT.WAIT_OBJECT_0 or WAIT_EVENT.WAIT_ABANDONED;
     }
 
-    // The first instance holds the mutex before its window exists, so a start right after it waits for the window:
-    // until it is there, the first instance is gone, or Tuning.StartWaitMs passed.
+    // The first instance holds the mutex before its window exists, so a start right after it waits for the window.
     internal static SignalStep Next(bool windowFound, bool firstGone, uint waitedMs) =>
         windowFound ? SignalStep.Send
         : firstGone || waitedMs >= Tuning.StartWaitMs ? SignalStep.GiveUp

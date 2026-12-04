@@ -5,12 +5,10 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Indicator;
 
-// Draws the bubble without a window, so that the tests and tools/Sheet get exactly what the bubble shows. GDI draws the
-// text white on black, which gives each pixel's text coverage; one pass then lays the text and the flag over the
-// border over the rounded background.
+// Without a window, so the tests and tools/Sheet get exactly what the bubble shows. GDI draws the text white on black
+// for each pixel's coverage; one pass then lays text and flag over the border over the rounded background.
 internal static unsafe class BubbleRenderer
 {
-    // The country's flag, then the code, as the style's content picks; the code alone for a country without a flag.
     // Null when GDI is out of resources.
     public static BubbleImage? Render(string code, string country, BubbleStyle style, uint dpi)
     {
@@ -74,9 +72,8 @@ internal static unsafe class BubbleRenderer
         return image;
     }
 
-    // Writes each pixel back as premultiplied BGRA: the background at the opacity, the border ring over it, the flag
-    // with its rounded corners and the text over both. Channels are 0 to 255, alpha 0 to 1. flag is premultiplied and
-    // fills flagBox; null for none.
+    // Premultiplied BGRA, the background, the border ring, the rounded flag and the text in that order. Channels are
+    // 0 to 255, alpha 0 to 1; flag is premultiplied and fills flagBox.
     static void Compose(BubbleImage image, BubbleStyle style, int radius, int border, uint[]? flag, RECT flagBox,
         int flagRadius)
     {

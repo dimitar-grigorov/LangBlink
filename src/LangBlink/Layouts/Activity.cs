@@ -34,15 +34,15 @@ internal sealed unsafe class Activity
     public string Describe() =>
         Locked ? "stopped (locked)" : DisplayOff ? "stopped (display off)" : Idle ? "idle" : "active";
 
-    // The time since the session's last input. It reads only that time: no keys, no hook.
+    // Reads only the time of the last input: no keys, no hook.
     public static uint InputIdleMs()
     {
         var info = new LASTINPUTINFO { cbSize = (uint)sizeof(LASTINPUTINFO) };
         return GetLastInputInfo(ref info) ? GetTickCount() - info.dwTime : 0;
     }
 
-    // Has Windows tell the window about the lock and the display; the first display message brings its state. The
-    // display is the session's: Microsoft names that one for applications, the console's for kernel-mode code.
+    // The session's display, not the console's: Microsoft names that one for applications. Its first message brings
+    // its state.
     public void Start(HWND window)
     {
         if (!ListenForLock(window))
@@ -53,8 +53,7 @@ internal sealed unsafe class Activity
             Log.Line($"no display state messages, error {Marshal.GetLastPInvokeError()}");
     }
 
-    // Asks for the lock messages, then reads the lock state. False, with the last error of
-    // WTSRegisterSessionNotification, while it fails: RPC_S_INVALID_BINDING until Remote Desktop Services are up.
+    // False while WTSRegisterSessionNotification fails: RPC_S_INVALID_BINDING until Remote Desktop Services are up.
     public bool ListenForLock(HWND window)
     {
         LockMessages = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);

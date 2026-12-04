@@ -134,8 +134,7 @@ static unsafe class Program
         return new string(name, 0, GetClassNameW(hwnd, name, 256));
     }
 
-    // The process id of the running instance of this app name; 0 when none runs. A main window whose process is not
-    // named LangBlink is someone else's and is refused.
+    // 0 when none runs; a main window whose process is not named LangBlink is someone else's and is refused.
     static uint Instance(string app)
     {
         nint main = FindWindowW(MainClass, app);

@@ -4,8 +4,7 @@ namespace LangBlink.Indicator;
 
 internal static class Placement
 {
-    // The bubble's top-left corner: its centre at positionX % of the monitor's width and positionY % of its height,
-    // then moved as little as needed to keep all of it on the monitor.
+    // The centre at the position in percent, then moved as little as needed to keep all of it on the monitor.
     public static Point Place(Anchor anchor, int width, int height, int positionX, int positionY)
     {
         var m = anchor.Monitor;

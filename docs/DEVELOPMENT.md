@@ -77,16 +77,14 @@ bin\LangBlink.exe --profile test --exit                                         
   input). It only works when started by a person from a terminal: the foreground lock keeps a background process
   from bringing a window to the front, so an agent session cannot use it.
 
-Rules from real incidents on a corporate machine with endpoint security:
+The rules for tests, which come from real incidents with endpoint security, are in [CLAUDE.md](../CLAUDE.md)
+under Never and Testing. In practice:
 
-- No simulated input. In one LangCue test the focus went to a chat window while the user typed.
-- A test that shows only bubbles runs at any time: the bubble is `WS_EX_NOACTIVATE`. A test that opens a window
-  waits for 10 s without user input (`layout-trigger --dry-run --min-idle 10`), since the settings window takes the
-  foreground; the owner dropped the earlier minute on 2026-12-04. The idle time grows while the session is locked
-  or the display is off too, when LangBlink polls nothing and shows no bubble: a test that needs a bubble or a
-  screenshot checks that the session is unlocked and the display on as well.
-- Screenshots only of LangBlink's own windows.
-- If the endpoint security flags anything, stop and find out why before going on.
+- A bubble is `WS_EX_NOACTIVATE`, so it never takes the focus. The settings window takes the foreground, so a test
+  that opens it first waits with `layout-trigger --dry-run --min-idle 10`.
+- The idle time grows while the session is locked or the display is off too, when LangBlink polls nothing and
+  shows no bubble: a test that needs a bubble or a screenshot checks that the session is unlocked and the display
+  on as well.
 
 ## Measuring memory
 
@@ -148,7 +146,7 @@ Exe size of LangBlink by roadmap step:
 | 7, first sitting: WinTest and the empty settings window | 2026-12-04 | 1,222,144 bytes | comctl32 delay-loaded; its first open loads eight more DLLs that stay |
 | 8, installer | 2026-12-04 | 1,223,168 bytes | `Instance` waits for a starting instance; `LangBlink-Setup.exe` 2,573 KB, start 1.6 MB |
 | 7, second sitting: the rows of both tabs | 2026-12-04 | 1,251,840 bytes | uxtheme delay-loaded for the page colour; open 2.0 MB, 1.9 30 s after closing |
-| 9, window look, tray menu, high contrast, log switch | 2026-12-04 | 1,284,096 bytes | start 1.7 MB, open 2.2, 2.2 30 s after closing |
+| 9, window look, tray menu, high contrast, log switch | 2026-12-04 | 1,284,096 bytes | start 1.7 MB, open 2.2, 2.2 30 s after closing (read twice; 1.9 in the step's own run) |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 
@@ -192,12 +190,11 @@ From LangCue, measured or seen on Windows 11 between 2026-09-24 and 2026-09-26 u
 for LangBlink.
 
 - **There is no cross-process event for a layout change.** Of four tries each, polling the foreground thread's
-  layout caught every change; `HSHELL_LANGUAGE`, a TSF sink, MSAA and IME events caught none. Hence polling every
-  50 ms while there is input, an input check every 250 ms after a minute idle, nothing while locked or with the
-  display off.
+  layout caught every change; `HSHELL_LANGUAGE`, a TSF sink, MSAA and IME events caught none. Hence polling (the
+  cadence is in [ARCHITECTURE.md](ARCHITECTURE.md#layout-detection-layouts)).
 - **Consoles:** the layout is read from the thread of conhost's IME window (`ImmGetDefaultIMEWnd`), not the
   console window's own thread. Seen switching both ways in cmd and in Windows Terminal.
-- **A newly focused thread can report a stale layout** for a moment: 300 ms settle time after a window change,
+- **A newly focused thread can report a stale layout** for a moment, hence the settle time after a window change
   and two equal readings before a change counts.
 - **Layout handles** (2026-12-04): an `HKL` is sign-extended on x64 (`F0AF0402` arrives as `FFFFFFFFF0AF0402`), so
   compare and print its low 32 bits. A variant layout (high word `Fnnn`, such as Bulgarian Phonetic) has no

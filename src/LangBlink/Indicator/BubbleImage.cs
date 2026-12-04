@@ -3,8 +3,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Indicator;
 
-// A 32-bit DIB section selected into its own memory DC, the form UpdateLayeredWindow takes pixels in. After
-// BubbleRenderer they are premultiplied BGRA. Dispose frees the bitmap and the DC.
+// The form UpdateLayeredWindow takes pixels in; after BubbleRenderer they are premultiplied BGRA.
 internal sealed unsafe class BubbleImage : IDisposable
 {
     readonly HBITMAP bitmap;

@@ -52,8 +52,7 @@ public class CheckResultTests
         Assert.Null(result.Asset);
     }
 
-    // 3. No asset matches the client's kind, operating system and architecture: available, cannot install, offer page
-    // (mode noasset).
+    // 3. No asset matches the client's kind, os and arch: available, cannot install, offer page (mode noasset).
     [Fact]
     public void OffersThePageWhenNoAssetFits()
     {

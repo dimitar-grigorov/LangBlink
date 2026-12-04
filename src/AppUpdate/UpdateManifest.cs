@@ -2,7 +2,6 @@ using System.Text.Json;
 
 namespace AppUpdate;
 
-// One file of a release.
 public sealed class UpdateAsset
 {
     internal UpdateAsset(string kind, string os, string arch, string url, long size, string sha256)
@@ -60,7 +59,6 @@ public sealed class UpdateManifest
     // Empty under a newer protocol, whose assets this client does not read.
     public IReadOnlyList<UpdateAsset> Assets => assets;
 
-    // The first asset of this kind for this operating system and architecture.
     internal UpdateAsset? Find(string kind, string os, string arch)
     {
         foreach (UpdateAsset a in assets)
@@ -69,8 +67,7 @@ public sealed class UpdateManifest
         return null;
     }
 
-    // Null when the manifest is rejected; error and detail then say why. localHttp: the manifest came from this
-    // machine, so its URLs may be plain http to this machine.
+    // localHttp: the manifest came from this machine, so its URLs may be plain http to this machine.
     internal static UpdateManifest? Parse(ReadOnlyMemory<byte> utf8, string app, out UpdateError error, out string? detail,
         bool localHttp = false)
     {

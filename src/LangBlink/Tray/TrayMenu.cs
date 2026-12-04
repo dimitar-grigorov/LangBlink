@@ -16,10 +16,9 @@ internal sealed class MenuItem(string? text, MenuCommand command = MenuCommand.N
     public bool? Check => check;
 }
 
-// The tray icon's menu.
 internal static class TrayMenu
 {
-    // The menu from the top down. autostart is null where there is none to switch, and its line is left out.
+    // autostart is null where there is none to switch, and its line is left out.
     public static MenuItem[] Items(string version, bool indicator, bool? autostart)
     {
         var items = new List<MenuItem>
@@ -37,7 +36,7 @@ internal static class TrayMenu
         return [.. items];
     }
 
-    // Shows the menu at a screen point; returns the chosen command, None when the menu was dismissed.
+    // None when the menu was dismissed.
     public static unsafe MenuCommand Show(HWND owner, int x, int y, MenuItem[] items)
     {
         HMENU menu = CreatePopupMenu();

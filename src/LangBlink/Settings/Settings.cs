@@ -24,8 +24,7 @@ internal static class TrayChoice
     public const int AppIcon = 0, Code = 1, Flag = 2, Hidden = 3;
 }
 
-// What the user can change. Every field is an int with its default and has one row in Schema, which loads, saves,
-// clamps, shows and logs it. Only App reads the fields, when it acts, and hands the parts what they take.
+// Every field has one row in Schema, which loads, saves, clamps, shows and logs it. Only App reads the fields.
 internal sealed class Settings
 {
     public int Indicator = IndicatorChoice.Centre;
@@ -57,11 +56,10 @@ internal sealed class Settings
     // A changed copy goes through App.ApplySettings.
     public Settings Copy() => (Settings)MemberwiseClone();
 
-    // Whether a layout change shows the bubble. fullScreen: Windows reports an exclusive full-screen app or a
-    // presentation. A preview shows whatever the settings say, or the settings window could not show the look.
+    // A preview shows whatever the settings say, or the settings window could not show the look.
     public bool ShowsBubble(ChangeReason reason, bool fullScreen) => HiddenBecause(reason, fullScreen) is null;
 
-    // Why a layout change shows no bubble, for the log; null when it shows one.
+    // For the log; null when the bubble shows.
     public string? HiddenBecause(ChangeReason reason, bool fullScreen) =>
         reason == ChangeReason.Preview ? null
         : Indicator == IndicatorChoice.Never ? "the indicator is off (Indicator)"
@@ -70,11 +68,11 @@ internal sealed class Settings
         : fullScreen && HideInFullScreen != 0 ? "a full-screen app or a presentation (HideInFullScreen)"
         : null;
 
-    // Whether the bubble takes the light colours; windowsLight is the Windows app mode ("Light" under Colours).
+    // windowsLight is the Windows app mode ("Light" under Colours).
     public bool LightColours(bool windowsLight) =>
         Theme == ThemeChoice.Light || Theme == ThemeChoice.MatchWindows && windowsLight;
 
-    // The bubble's look from the settings, made when a bubble is shown.
+    // Made at each show.
     public BubbleStyle Style(bool windowsLight)
     {
         BubbleStyle colours = LightColours(windowsLight) ? BubbleStyle.Light : BubbleStyle.Dark;

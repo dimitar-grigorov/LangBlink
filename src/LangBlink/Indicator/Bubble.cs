@@ -8,8 +8,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Indicator;
 
-// The bubble's window: layered, topmost, never active, and clicks pass through it. It is made hidden at start; Show
-// draws and shows it, then its own timers hold it and fade it out. dumpFolder, under --dump, gets each drawn bubble.
+// Layered, topmost, never active, and clicks pass through it; its own timers hold it and fade it out.
 internal sealed unsafe class Bubble(string? dumpFolder) : Window
 {
     const string ClassName = "LangBlink.Bubble";
@@ -35,8 +34,7 @@ internal sealed unsafe class Bubble(string? dumpFolder) : Window
             DestroyWindow(Hwnd);
     }
 
-    // Shows the country's flag and the code on the anchor's monitor; a bubble still on screen is drawn again and held
-    // from the start.
+    // A bubble still on screen is drawn again and held from the start.
     public void Show(string code, string country, BubbleStyle style, Anchor anchor)
     {
         KillTimer(Hwnd, TimerHold);
