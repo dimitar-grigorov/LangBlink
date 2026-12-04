@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LangBlink/LangBlink.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LangBlink.Tests/LangBlink.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -24,20 +24,26 @@ Helper scripts are Node `.js`, never `.ps1`: company policy blocks unsigned Powe
 Line endings are LF in the repository and the working tree; `*.cmd` is CRLF.
 
 Network use of the tool chain: nuget.org on restore (CsWin32, the ILCompiler pack, xUnit), the npm registry only
-when `tools/flags.js` regenerates the flags, github.com for git and `gh`.
+when `tools/flags.js` regenerates the flags, github.com for git and `gh`. The test platform that xUnit v3 brings
+has a telemetry extension; `tools/build.js` turns it and the dotnet CLI's telemetry off
+(`TESTINGPLATFORM_TELEMETRY_OPTOUT`, `DOTNET_CLI_TELEMETRY_OPTOUT`, either one suffices per Microsoft's
+"Microsoft.Testing.Platform telemetry" page, read 2026-12-04). This machine also sets the second for the user.
 
 ## Build
 
-`build.cmd` runs `node tools/build.js` (the script arrives with roadmap step 1):
+`build.cmd` runs `node tools/build.js` (`.\build test` in PowerShell); the arguments combine:
 
 ```
-build                  bin\LangBlink.exe: dotnet publish src/LangBlink -c Release -r win-x64, NativeAOT
-build test             also dotnet test for both test projects
+build                  bin\LangBlink.exe and its .pdb: dotnet publish src/LangBlink -c Release -r win-x64, NativeAOT
+build test             also dotnet test for the test projects of LangBlink.slnx
 build setup            also bin\LangBlink-Setup.exe from installer\LangBlink.iss
 ```
 
-Close LangBlink before building: a running `bin\LangBlink.exe` cannot be overwritten. Warnings are errors,
-including the trim and AOT analysers' warnings. The version lives in `Directory.Build.props` only.
+Close LangBlink before building: a running `bin\LangBlink.exe` cannot be overwritten, and the script says so.
+Warnings are errors, including the trim and AOT analysers' and the native linker's. The version lives in
+`Directory.Build.props` only; `node tools/version.js --check v1.2.3` fails a tag that differs. The tests reach the
+exe's internal code through `InternalsVisibleTo` and run on CoreCLR in Debug, so the exe's publish settings
+(invariant globalization, the heap limit) do not apply to them.
 
 Until step 4 of the roadmap removes it, the prototype builds with
 `dotnet publish proto/LangBlinkProto -c Release -r win-x64`.
@@ -103,6 +109,14 @@ What moved the prototype's numbers (2026-12-04):
 
 New measurements go into this table with their date, and into the memory budget in
 [ARCHITECTURE.md](ARCHITECTURE.md#memory-budget).
+
+Exe size of LangBlink by roadmap step:
+
+| Step | Date | Exe | Note |
+|---|---|---|---|
+| 1, skeleton (`Main` returns 0) | 2026-12-04 | 785,920 bytes | 771,072 without Control Flow Guard; CFG kept for 14.8 KB |
+
+The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 
 ## Release
 

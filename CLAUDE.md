@@ -18,6 +18,7 @@ Win32 through CsWin32, built by `tools/build.js`.
 - Measure with `node tools/measure.js LangBlink` and write the number with its date into DEVELOPMENT.md. Note
   whether the security product's DLL was loaded; compare only runs from the same folder.
 - A failed gate or a blocked step is reported, not worked around.
+- A file or folder the permission check does not let you delete is moved to `D:\_delete` instead.
 
 ## Never
 

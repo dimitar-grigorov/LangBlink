@@ -1,7 +1,8 @@
 # Roadmap
 
-State on 2026-12-04: no product code yet. `proto/` holds the measured NativeAOT prototype (the starting
-point for steps 2 to 4, deleted at the end of step 4), `tools/` the measuring scripts (`measure.js` and
+State on 2026-12-04: step 1 is done (the build skeleton: `build test` is green, the exe is an empty `Main` of 768
+KB); step 2 is next. `proto/` holds the measured NativeAOT prototype (the starting point for steps 2 to 4, deleted
+at the end of step 4), `tools/` the measuring scripts (`measure.js` and
 `layout-trigger` stay, `measure-run.js` goes with the prototype). `reference/gnome/` is the look to copy; the owner
 removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file when a step
 is done or a decision is made, and remove what is finished.
@@ -24,19 +25,6 @@ The order: the bubble and its settings first (steps 1 to 7), then the installer 
 (8), the settings window's look (9), the updater (10 to 12), hardening and the release (13 to 15). The updater
 is complete before the first build that reaches anyone but the owner. The tray icon's styles come right after
 the release (step 16): they need the owner's eye and nothing else waits for them.
-
-### 1. Skeleton and build
-
-- **Build:** `LangBlink.slnx`, `global.json` (SDK 11.0.100, roll forward within the feature band),
-  `Directory.Build.props` (version 0.1.0, nullable, warnings as errors, deterministic, no source revision in the
-  product version), `.gitattributes` (LF, `*.cmd` CRLF), `.gitignore`, `build.cmd` and `tools/build.js` (`build`,
-  `build test`, `build setup`), `tools/version.js`. `src/LangBlink` with the prototype's publish settings, manifest
-  (per-monitor v2, common controls 6, Windows 10 and 11) and `app.ico`; `Main` returns 0.
-  `tests/LangBlink.Tests` with one test. Try `<ControlFlowGuard>Guard</ControlFlowGuard>` and keep it when the exe
-  runs and grows by less than 50 KB.
-- **Files:** as listed, plus `src/LangBlink/NativeMethods.txt` and `.json` from `proto/`.
-- **Verify:** `build test` exits 0 with no warnings. `bin\LangBlink.exe` exists and is under 900 KB.
-  `node tools/version.js --check v0.1.0` exits 0, `--check v9.9.9` exits 1.
 
 ### 2. App shell
 
@@ -106,6 +94,10 @@ the release (step 16): they need the owner's eye and nothing else waits for them
   `assets/flags/*.png`, `Indicator/Flags` (index lookup, WIC decode and scale, cache), the renderer's flag part and
   the `Content` setting, `THIRD-PARTY-NOTICES.txt` with the MIT text. Extend `tools/Sheet`: flag and code, code
   only, flag only for BG, US, GB, DE, RU, JP, plus a locale without a country.
+- **Network:** the owner allowed `tools/flags.js` to download pinned `flag-icons` and `@resvg/resvg-js` from
+  registry.npmjs.org (2026-12-04).
+- **Format:** the owner asked whether PNG is the best choice, and not to overdo the comparison. Use palette PNG at
+  maximum compression where it is smaller than plain PNG, and report the pack size and the memory WIC adds.
 - **Verify:** unit tests: country lookup for known and unknown codes, the fallback to the code, the flag region of
   a rendered BG bubble has white, green and red rows. Simulate 40 changes over four locales.
   **Gates:** exe grows by at most 450 KB over step 5; private working set after the run at most start + 1.0 MB.
@@ -219,7 +211,7 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
   whose file version is 99.0.0 and no `.old` is left. Repeat with `badhash` (error page, version unchanged) and
   `slow` (Cancel leaves the old exe). **Gates:** exe grows by at most 400 KB over step 9; 30 s after a check at
   most the value before + 1.0 MB. If the size gate fails, replace `System.Text.Json` with a port of LangCue's
-  `update/json.cpp`.
+  `update/json.cpp`. `tools/build.js` passes no MSBuild property through yet; the 99.0.0 build needs that.
 
 > **Owner check 5: the update question.**
 > *What it is about:* when a newer version is found, LangBlink asks once in a small dialog: "LangBlink 0.2.0 is
@@ -243,6 +235,8 @@ stay on it. Nothing is handed to anyone else before step 12 is done.
 
 - **Build:** `.github/workflows/ci.yml` and `release.yml` as described in ARCHITECTURE.md, actions pinned by
   commit hash as in LangCue. Bring README.md up to what was built; remove "in development" only at the release.
+  Two loose ends from step 1: the native link is not reproducible (the link timestamp; try the linker's
+  `/Brepro`), and the version resource gives `LangBlink.dll` as the original file name.
 - **Verify:** `gh workflow run` is not possible before a push, so: validate both files with `gh api` after the
   owner pushes, and watch the first CI run with `gh run watch`. The release workflow's first real run is the
   release itself; a tag `v0.1.0-rc1` exercises it as a pre-release first.
@@ -276,7 +270,11 @@ the push of the tag. Checklist:
     LangCue archived?
 
 Later ideas, not planned: "from, to" content (`EN → BG`), a sound on each switch, custom colours, a dark settings
-window, a Bulgarian interface, an ARM64 build, a winget package, a per-language flag override, policies.
+window, a Bulgarian interface, an ARM64 build, a winget package, a per-language flag override, policies. From the
+owner (2026-12-04): LangCue's accent bar as an option, a short vertical bar left of the code in a colour per layout
+(`src/ui/skin_card.cpp`, 4 by 16 DIPs, radius 2), and later a setting for each language's colour. LangCue colours
+by position among the layouts set up in Windows (`src/ui/palette.cpp`, English always blue); a setting would list
+those layouts and store the colour by language tag, so adding a language moves no colour (a suggestion).
 
 ## Open decisions for the owner
 
