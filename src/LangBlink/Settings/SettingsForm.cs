@@ -9,11 +9,12 @@ using static Windows.Win32.PInvoke;
 namespace LangBlink.Settings;
 
 // One line of a tab's page: a group's title, or a setting.
-internal sealed class FormLine(int tab, int y, string text, SettingRow? row, int index)
+internal sealed class FormLine(int tab, int y, int height, string text, SettingRow? row, int index)
 {
     public int Tab => tab;
-    // The top edge in the page, at 96 DPI.
+    // The top edge in the page and the height with a hint, at 96 DPI.
     public int Y => y;
+    public int Height => height;
     // The title, or the setting's label with its mnemonic.
     public string Text { get; set; } = text;
     // Null for a title.
@@ -28,14 +29,16 @@ internal sealed class FormLine(int tab, int y, string text, SettingRow? row, int
 internal sealed unsafe class SettingsForm
 {
     // A setting's control (check box, edit or combo box) has this id plus the setting's place in Schema.Rows, which
-    // tools/WinTest addresses it by.
-    public const int IdFirst = 200;
+    // tools/WinTest addresses it by; the button of a row has IdButtonFirst plus the same place.
+    public const int IdFirst = 200, IdButtonFirst = 300;
 
     // The page at 96 DPI: a title, then its rows indented, each a label and a field or one check box.
     const int RowHeight = 23, RowGap = 6, SwitchGap = 1, TitleHeight = 22, GroupGap = 12;
     const int Indent = 12, LabelWidth = 150, EditWidth = 64, UnitGap = 6, UnitWidth = 90, ChoiceWidth = 210;
     // a text beside an edit starts this much lower to share its base line; a combo box's height is its open list's
     const int TextDrop = 4, TextHeight = 17, ListHeight = 200;
+    // a hint is two lines of text under its row; a row's button ends at the page's right edge
+    const int HintGap = 4, HintHeight = 32, ButtonWidth = 120;
     public const int PageWidth = Indent + LabelWidth + ChoiceWidth;
 
     // The lines of every tab in creation order, which is the tab order. autostart: whether "Start with Windows" has
@@ -44,7 +47,7 @@ internal sealed unsafe class SettingsForm
     {
         var lines = new List<FormLine>();
         SettingRow? last = null;
-        int tab = -1, y = 0;
+        int tab = -1, y = 0, height = 0;
         for (int i = 0; i < Schema.Rows.Length; i++)
         {
             SettingRow row = Schema.Rows[i];
@@ -58,25 +61,31 @@ internal sealed unsafe class SettingsForm
                 y = 0;
             }
             else if (newGroup)
-                y += RowHeight + GroupGap;
+                y += height + GroupGap;
             else
                 // check boxes stack closely, fields get air between them
-                y += RowHeight + (row.Kind == SettingKind.Switch && last!.Kind == SettingKind.Switch ? SwitchGap : RowGap);
+                y += height + (row.Kind == SettingKind.Switch && last!.Kind == SettingKind.Switch ? SwitchGap : RowGap);
             if (newGroup)
             {
-                lines.Add(new FormLine(tab, y, row.Group, null, -1));
+                lines.Add(new FormLine(tab, y, TitleHeight, row.Group, null, -1));
                 y += TitleHeight;
             }
-            lines.Add(new FormLine(tab, y, row.Label, row, i));
+            height = RowHeight + (row.Hint.Length > 0 ? HintGap + HintHeight : 0);
+            lines.Add(new FormLine(tab, y, height, row.Label, row, i));
             last = row;
         }
         for (int t = 0; t <= tab; t++)
         {
             var labels = new List<string>();
+            // the buttons of the tab's rows keep their own mnemonics
+            string taken = others;
             foreach (FormLine line in lines)
                 if (line.Tab == t && line.Row is not null)
+                {
                     labels.Add(line.Text);
-            string[] marked = Mnemonics(labels, others);
+                    taken += line.Row.Button;
+                }
+            string[] marked = Mnemonics(labels, taken);
             int next = 0;
             foreach (FormLine line in lines)
                 if (line.Tab == t && line.Row is not null)
@@ -90,7 +99,7 @@ internal sealed unsafe class SettingsForm
     {
         int height = 0;
         foreach (FormLine line in lines)
-            height = Math.Max(height, line.Y + RowHeight);
+            height = Math.Max(height, line.Y + line.Height);
         return height;
     }
 
@@ -173,10 +182,18 @@ internal sealed unsafe class SettingsForm
     // Whether a row can be changed: not while its setting has no effect.
     public static bool Enabled(SettingRow row, Settings settings) => row.UsedWhen is null || row.UsedWhen(settings);
 
+    // The setting whose button a message to the window reports as pressed; null when it is no such message.
+    public static SettingRow? Pressed(int id, uint code)
+    {
+        int index = id - IdButtonFirst;
+        return code == BN_CLICKED && index >= 0 && index < Schema.Rows.Length && Schema.Rows[index].Button.Length > 0
+            ? Schema.Rows[index] : null;
+    }
+
     // The windows of one line. A title has only the label, a check box only the input.
     sealed class Controls
     {
-        public HWND Label, Input, Spin, Unit;
+        public HWND Label, Input, Spin, Unit, Button, Hint;
         public SettingChoice[] Entries = [];
     }
 
@@ -224,6 +241,10 @@ internal sealed unsafe class SettingsForm
                         | (WINDOW_STYLE)CBS_DROPDOWNLIST, id);
                     break;
             }
+            if (line.Row is { Button.Length: > 0 })
+                c.Button = Child("BUTTON", line.Row.Button, WINDOW_STYLE.WS_TABSTOP, IdButtonFirst + line.Index);
+            if (line.Row is { Hint.Length: > 0 })
+                c.Hint = Child("STATIC", line.Row.Hint, 0);
         }
     }
 
@@ -248,7 +269,7 @@ internal sealed unsafe class SettingsForm
                     Place(c.Label, 0, y, PageWidth, TextHeight);
                     break;
                 case SettingKind.Switch:
-                    Place(c.Input, Indent, y, PageWidth - Indent, RowHeight);
+                    Place(c.Input, Indent, y, PageWidth - Indent - (c.Button.IsNull ? 0 : ButtonWidth + UnitGap), RowHeight);
                     break;
                 case SettingKind.Number:
                     Place(c.Label, Indent, y + TextDrop, LabelWidth, TextHeight);
@@ -262,6 +283,10 @@ internal sealed unsafe class SettingsForm
                     Place(c.Input, Indent + LabelWidth, y, ChoiceWidth, ListHeight);
                     break;
             }
+            if (!c.Button.IsNull)
+                Place(c.Button, PageWidth - ButtonWidth, y, ButtonWidth, RowHeight);
+            if (!c.Hint.IsNull)
+                Place(c.Hint, Indent, y + RowHeight + HintGap, PageWidth - Indent, HintHeight);
         }
         loading = false;
 
@@ -362,7 +387,7 @@ internal sealed unsafe class SettingsForm
         for (int i = 0; i < lines.Length; i++)
         {
             Controls c = controls[i];
-            if (control == c.Label || control == c.Unit
+            if (control == c.Label || control == c.Unit || control == c.Hint
                 || control == c.Input && lines[i].Row?.Kind == SettingKind.Switch)
                 return true;
         }
@@ -379,6 +404,10 @@ internal sealed unsafe class SettingsForm
             act(c.Spin);
         if (!c.Unit.IsNull)
             act(c.Unit);
+        if (!c.Button.IsNull)
+            act(c.Button);
+        if (!c.Hint.IsNull)
+            act(c.Hint);
     }
 
     static string Text(HWND control)

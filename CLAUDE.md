@@ -35,7 +35,8 @@ Win32 through CsWin32, built by `tools/build.js`.
 
 - Run the app under `--profile test` (its own registry key and instance); never touch `HKCU\Software\LangBlink`.
 - Layout changes come from `--simulate`, the app's own windows are driven by messages (`tools/WinTest`).
-- Interactive tests (anything that shows a window or a bubble) only after a minute without user input.
+- A test that shows only bubbles runs at any time (the bubble never takes the focus). A test that opens a window
+  waits for 10 s without user input first, so the window cannot take keys meant for another one (owner, 2026-12-04).
 - Screenshots only of LangBlink's own windows.
 - If the endpoint security flags anything, stop and find out why.
 - Helper scripts are Node `.js`, never `.ps1`.

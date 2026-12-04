@@ -3,6 +3,7 @@ using LangBlink.Platform;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.Controls;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
 using Windows.Win32.UI.WindowsAndMessaging;
 using static Windows.Win32.PInvoke;
 
@@ -24,7 +25,7 @@ internal sealed unsafe class SettingsWindow : Window
     const WINDOW_EX_STYLE ExStyle = WINDOW_EX_STYLE.WS_EX_CONTROLPARENT;
 
     // At 96 DPI: the room around the tab control and the button, the room around the rows inside a tab, the button.
-    const int Margin = 8, PagePadding = 12, ButtonWidth = 160, ButtonHeight = 25;
+    const int Margin = 8, PagePadding = 12, ButtonWidth = 160, ButtonHeight = 23;
 
     // IDCANCEL, which IsDialogMessage sends for Escape
     const int IdCancel = 2;
@@ -35,6 +36,7 @@ internal sealed unsafe class SettingsWindow : Window
     HFONT font, titleFont;
     // The colour of a tab's page in the visual style; none without a style, where the page has the window's colour.
     HBRUSH pageBrush;
+    COLORREF pageText;
     SettingsForm? form;
     Settings current = new();
     Func<Settings, Settings>? apply;
@@ -70,6 +72,17 @@ internal sealed unsafe class SettingsWindow : Window
     public static Point Centre(RECT work, Size window) =>
         new(Math.Max(work.left, (work.left + work.right - window.Width) / 2),
             Math.Max(work.top, (work.top + work.bottom - window.Height) / 2));
+
+    // The tab after this one, or before it; the last and the first follow each other.
+    public static int NextTab(int tab, int count, bool back) => (tab + (back ? count - 1 : 1)) % count;
+
+    // The colour of text on a tab's page: of the two system text colours the one that stands out more against it,
+    // which under a contrast theme need not be the window text. Colours are COLORREFs, red in the low byte.
+    public static uint TextOn(uint page, uint windowText, uint buttonText) =>
+        Math.Abs(Luma(page) - Luma(windowText)) >= Math.Abs(Luma(page) - Luma(buttonText)) ? windowText : buttonText;
+
+    static int Luma(uint colour) =>
+        (int)((colour & 0xFF) * 299 + (colour >> 8 & 0xFF) * 587 + (colour >> 16 & 0xFF) * 114);
 
     // Opens the window on the monitor with the mouse pointer, or brings the open one to the front. False when it
     // could not be created. autostart: whether "Start with Windows" has a row; apply takes the settings after each
@@ -111,7 +124,7 @@ internal sealed unsafe class SettingsWindow : Window
                 SendMessage(tabs, TCM_INSERTITEMW, (nuint)i, (nint)(&item));
             }
         SendMessage(tabs, TCM_SETCURSEL, (nuint)Tab, 0);
-        pageBrush = PageBrush(tabs);
+        ReadColours();
         current = settings;
         this.apply = apply;
         form = new SettingsForm(Hwnd, autostart, Strings.ButtonReset);
@@ -146,11 +159,69 @@ internal sealed unsafe class SettingsWindow : Window
             DestroyWindow(Hwnd);
     }
 
-    // A brush in the colour the visual style fills a tab's page with; none without a style. The page is drawn into a
-    // small bitmap and read back: the style's fill colour property names another colour (244 for 249, Windows 11).
-    static HBRUSH PageBrush(HWND tabs)
+    // Ctrl+Tab and Ctrl+Page Down go to the next tab, with Shift or as Ctrl+Page Up to the one before, as in a
+    // property sheet. True when the message was such a key for this window.
+    public bool Shortcut(in MSG msg)
+    {
+        if (msg.message != WM_KEYDOWN || msg.hwnd != Hwnd && !IsChild(Hwnd, msg.hwnd)
+            || GetKeyState((int)VIRTUAL_KEY.VK_CONTROL) >= 0)
+            return false;
+        var key = (VIRTUAL_KEY)(ushort)msg.wParam.Value;
+        if (key is not (VIRTUAL_KEY.VK_TAB or VIRTUAL_KEY.VK_NEXT or VIRTUAL_KEY.VK_PRIOR))
+            return false;
+        bool back = key == VIRTUAL_KEY.VK_PRIOR || key == VIRTUAL_KEY.VK_TAB && GetKeyState((int)VIRTUAL_KEY.VK_SHIFT) < 0;
+        // the focus leaves a row before the row is hidden
+        SetFocus(tabs);
+        SendMessage(tabs, TCM_SETCURSEL, (nuint)NextTab(Tab, TabNames.Length, back), 0);
+        TabChanged();
+        return true;
+    }
+
+    // The tab control shows another tab: its rows follow.
+    void TabChanged()
+    {
+        Tab = Math.Clamp((int)SendMessage(tabs, TCM_GETCURSEL, 0, 0).Value, 0, TabNames.Length - 1);
+        form?.ShowTab(Tab);
+        Log.Line($"settings window: tab {TabNames[Tab]}");
+    }
+
+    // The page's brush and text colour for the visual style and the system colours of the moment.
+    void ReadColours()
+    {
+        if (!pageBrush.IsNull)
+            DeleteObject(pageBrush);
+        pageBrush = PageBrush(tabs, out uint page);
+        pageText = new COLORREF(TextOn(page, GetSysColor(SYS_COLOR_INDEX.COLOR_WINDOWTEXT),
+            GetSysColor(SYS_COLOR_INDEX.COLOR_BTNTEXT)));
+        Log.Line(pageBrush.IsNull ? "settings window: no visual style, the system's colours"
+            : $"settings window: page colour {page:X6}, text {pageText.Value:X6}");
+    }
+
+    // The window again after its colours, style or font changed, or for another DPI; corner is where Windows wants
+    // it then, null to stay.
+    void Restyle(RECT* corner)
+    {
+        ReadColours();
+        SetFont();
+        Size size = Layout();
+        form?.Load(current);
+        // an up-down told its buddy a second time hides itself
+        form?.ShowTab(Tab);
+        SetWindowPos(Hwnd, default, corner is null ? 0 : corner->left, corner is null ? 0 : corner->top, size.Width,
+            size.Height, SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE
+            | (corner is null ? SET_WINDOW_POS_FLAGS.SWP_NOMOVE : 0));
+        RedrawWindow(Hwnd, null, default, REDRAW_WINDOW_FLAGS.RDW_INVALIDATE | REDRAW_WINDOW_FLAGS.RDW_ERASE
+            | REDRAW_WINDOW_FLAGS.RDW_ALLCHILDREN);
+        Log.Line($"settings window: {dpi} dpi, {size.Width}x{size.Height}");
+    }
+
+    // A brush in the colour the visual style fills a tab's page with, and that colour; none without a style, and
+    // then the colour of the window. The page is drawn into a small bitmap and read back: the style's fill colour
+    // property names another colour (244 for 249, Windows 11).
+    static HBRUSH PageBrush(HWND tabs, out uint colour)
     {
         const int Side = 16;
+        colour = GetSysColor(SYS_COLOR_INDEX.COLOR_BTNFACE);
         HTHEME theme = OpenThemeData(tabs, "TAB");
         if (theme.IsNull)
             return default;
@@ -173,7 +244,8 @@ internal sealed unsafe class SettingsWindow : Window
                 GdiFlush();
                 uint pixel = ((uint*)bits)[Side / 2 * Side + Side / 2];
                 // the bitmap has blue in the low byte, a COLORREF red
-                brush = CreateSolidBrush(new COLORREF((pixel & 0xFF) << 16 | pixel & 0xFF00 | pixel >> 16 & 0xFF));
+                colour = (pixel & 0xFF) << 16 | pixel & 0xFF00 | pixel >> 16 & 0xFF;
+                brush = CreateSolidBrush(new COLORREF(colour));
             }
             SelectObject(dc, old);
             DeleteObject(bitmap);
@@ -246,6 +318,11 @@ internal sealed unsafe class SettingsWindow : Window
             case WM_COMMAND when form is not null && apply is not null:
                 int id = (int)(wp.Value & 0xFFFF);
                 uint code = (uint)(wp.Value >> 16 & 0xFFFF);
+                if (SettingsForm.Pressed(id, code) is SettingRow pressed)
+                {
+                    pressed.Press?.Invoke();
+                    return default;
+                }
                 Settings? next = id == IdReset && code == BN_CLICKED ? Schema.Reset(current)
                     : form.Edited(id, code, current);
                 if (next is not null)
@@ -257,11 +334,10 @@ internal sealed unsafe class SettingsWindow : Window
             // a text or a check box on a tab's page takes the page's colour, not the window's
             case WM_CTLCOLORSTATIC when !pageBrush.IsNull && form is not null && form.OnPage((HWND)lp.Value):
                 SetBkMode((HDC)(nint)wp.Value, BACKGROUND_MODE.TRANSPARENT);
+                SetTextColor((HDC)(nint)wp.Value, pageText);
                 return (LRESULT)(nint)pageBrush.Value;
             case WM_NOTIFY when ((NMHDR*)lp.Value)->hwndFrom == tabs && ((NMHDR*)lp.Value)->code == TCN_SELCHANGE:
-                Tab = Math.Clamp((int)SendMessage(tabs, TCM_GETCURSEL, 0, 0).Value, 0, TabNames.Length - 1);
-                form?.ShowTab(Tab);
-                Log.Line($"settings window: tab {TabNames[Tab]}");
+                TabChanged();
                 return default;
             // a plain window does not give the focus back to its control as a dialog does
             case WM_ACTIVATE when (wp.Value & 0xFFFF) == WA_INACTIVE:
@@ -274,17 +350,21 @@ internal sealed unsafe class SettingsWindow : Window
                 return default;
             case WM_DPICHANGED when (uint)(wp.Value >> 16 & 0xFFFF) != dpi:
                 dpi = (uint)(wp.Value >> 16 & 0xFFFF);
-                SetFont();
-                Size size = Layout();
-                form?.Load(current);
                 // the corner Windows suggests keeps the window under the pointer that drags it
-                var suggested = (RECT*)lp.Value;
-                SetWindowPos(Hwnd, default, suggested->left, suggested->top, size.Width, size.Height,
-                    SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-                Log.Line($"settings window: {dpi} dpi, {size.Width}x{size.Height}");
+                Restyle((RECT*)lp.Value);
                 return default;
             case WM_DPICHANGED:
                 return default;
+            // a contrast theme switched on or off, another visual style, another message font
+            case WM_THEMECHANGED or WM_SYSCOLORCHANGE or WM_SETTINGCHANGE when form is not null
+                && (msg != WM_SETTINGCHANGE || wp.Value == (uint)SYSTEM_PARAMETERS_INFO_ACTION.SPI_SETNONCLIENTMETRICS):
+                // the common controls learn of new system colours only from their parent
+                if (msg == WM_SYSCOLORCHANGE)
+                    for (HWND child = GetWindow(Hwnd, GET_WINDOW_CMD.GW_CHILD); !child.IsNull;
+                         child = GetWindow(child, GET_WINDOW_CMD.GW_HWNDNEXT))
+                        SendMessage(child, msg, wp, lp);
+                Restyle(null);
+                break;
             case WM_NCDESTROY:
                 // the controls are gone by now, so nothing uses the font any more
                 if (!font.IsNull)

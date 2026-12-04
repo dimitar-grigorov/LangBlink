@@ -229,10 +229,14 @@ See [Seams](#seams-for-later-features).
   the user can take a dialog, since there is no icon to carry a notification.
 - **Later styles, behind the same setting:** the code as plain text on a transparent background, in the taskbar's
   text colour (light or dark, from `SystemUsesLightTheme`), or the country flag. No coloured tiles, frames or 3D
-  effects: they looked bad at tray size. `TrayArt.Make(style, layout, size, darkTaskbar)` returns the icon, so a
-  new style is one more branch there and one more choice in the schema.
+  effects: they looked bad at tray size. A `TrayArt.Make(style, layout, size, darkTaskbar)` will return the icon, so
+  a new style is one more branch there and one more choice in the schema.
 - Left click opens the settings, right click the menu: version line, "Show the indicator", "Start with Windows",
-  "Settings...", the update item ("Check for updates", "Install version X", "Restart to use version X"), "Exit".
+  "Settings..." (the default item, in bold), the update item from step 12 ("Check for updates", "Install version
+  X", "Restart to use version X"), "Exit".
+- "Updated from version X" (with the migration steps' lines) is a tray notification, shown once when
+  `State\LastVersion` differs from the running version, after a downgrade too; a first start only records the
+  version. With the icon hidden or not yet added it waits for the icon within the run, otherwise it is only logged.
 - The icon is added again on the `TaskbarCreated` broadcast. A failed add is tried again every 5 s for a minute,
   since a busy Explorer at sign-in refuses it and sends no broadcast later; an add that timed out may still have
   landed, so a failed `NIM_ADD` is followed by `NIM_MODIFY`. A balloon's icon handle lives as long as the tray icon,
@@ -327,12 +331,17 @@ in `Tuning.cs`), and the link to the release notes (the update prompt always has
 
 Plain Win32: a tab control, check boxes, edit fields with up-down buttons, combo boxes, static text, built from the
 schema by `SettingsForm`. Common controls version 6 from the manifest, the message font, per-monitor DPI with a new
-layout on `WM_DPICHANGED`, full keyboard access (`IsDialogMessage`, tab order equals creation order, mnemonics).
+layout on `WM_DPICHANGED`, full keyboard access (`IsDialogMessage`, tab order equals creation order, mnemonics,
+Ctrl+Tab and Ctrl+Page Down between the tabs as in a property sheet, handled for the window's own key messages).
 It follows the Windows light look; a dark window is a later idea.
 
 The window is created when opened and destroyed when closed, with its fonts. It talks to the app through one call,
 `App.EditSettings`: apply, preview when something changed, and return the settings in force. The page takes the
-colour of the tab style's pane (grey 249 on Windows 11), read once at open through uxtheme, which is delay-loaded;
+colour of the tab style's pane (grey 249 on Windows 11) through uxtheme, which is delay-loaded, and the system
+text colour that stands out more on it; both and the font are read again on `WM_THEMECHANGED`,
+`WM_SYSCOLORCHANGE` and a font `WM_SETTINGCHANGE`. A row may carry a hint and a button ("Open log folder"),
+which acts through the schema row's `Press`. A folder opens in `explorer.exe` started with `CreateProcess`:
+ShellExecute would run on the UI thread and leave the shell's DLLs in the process;
 the tab control is last in the Z order so it never paints over the rows, its siblings. "Reset all to defaults"
 leaves "Start with Windows" alone (step 7's choice, for owner check 4). Roadmap step 7 measures private working set before, during and after;
 if the memory does not come back (see the budget), the same window moves into a second process started as
@@ -472,13 +481,13 @@ Private working set in MB, without the security product's DLLs (they add about 2
 | Started, before the first bubble | 1.6 (step 4, 2026-12-04) | 2.0 |
 | After 40 bubbles, text only | 1.7 (step 4, 2026-12-04) | start + 0.3 |
 | After 40 bubbles with flags (cache filled) | 1.7 (step 6, 2026-12-04) | start + 1.0 |
-| Settings window open | 2.0 with its rows, after changes (step 7, 2026-12-04) | start + 2.5 |
-| 30 s after the settings window closed | 1.9 (step 7, 2026-12-04) | before opening + 0.5 |
+| Settings window open | 2.2 after changes (step 9, 2026-12-04) | start + 2.5 |
+| 30 s after the settings window closed | 2.2 (step 9, 2026-12-04) | before opening + 0.5 |
 | 30 s after an update check | to measure, step 12 | before + 1.0 |
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
 
-Exe size: 1,223 KB after steps 7 and 8, 311 KB of it the flags (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
+Exe size: 1,254 KB after step 9, 311 KB of it the flags (2026-12-04; the prototype had 829 KB). Gates: flags add at most 450 KB, the updater at most 400 KB, the
 whole exe stays under 2.0 MB.
 
 ## Seams for later features

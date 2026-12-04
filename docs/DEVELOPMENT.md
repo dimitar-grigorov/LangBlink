@@ -67,7 +67,9 @@ bin\LangBlink.exe --profile test --exit                                         
 - `tools/WinTest\bin\Debug\net11.0-windows\WinTest.exe [--profile <name>] wait|shot|click|set|close <window class>
   ...` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages, for that profile's instance
   only; `WinTest` without arguments lists the commands. The settings window's control ids: tabs 100 (`set` 0 or
-  1), "Reset all to defaults" 101, a setting's row 200 plus its index in `Schema.Rows` (Content 201, Opacity 205).
+  1), "Reset all to defaults" 101, a setting's row 200 plus its index in `Schema.Rows` (Content 201, Opacity 205),
+  a row's button 300 plus that index ("Open log folder" 317). `list <class>` prints the controls in Z order with
+  place and "hidden"; `send <class> <message> [wparam]` sends a message without a pointer.
 - `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
   http://127.0.0.1:8765/update.json?mode=good`; the modes are in [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on
   a copy outside `bin\`, since the update replaces the exe.
@@ -78,9 +80,11 @@ bin\LangBlink.exe --profile test --exit                                         
 Rules from real incidents on a corporate machine with endpoint security:
 
 - No simulated input. In one LangCue test the focus went to a chat window while the user typed.
-- Interactive tests (anything that shows a window or a bubble) only after a minute without user input. The idle
-  time grows while the session is locked or the display is off too, when LangBlink polls nothing and shows no
-  bubble: check that the session is unlocked and the display on as well (2026-12-04).
+- A test that shows only bubbles runs at any time: the bubble is `WS_EX_NOACTIVATE`. A test that opens a window
+  waits for 10 s without user input (`layout-trigger --dry-run --min-idle 10`), since the settings window takes the
+  foreground; the owner dropped the earlier minute on 2026-12-04. The idle time grows while the session is locked
+  or the display is off too, when LangBlink polls nothing and shows no bubble: a test that needs a bubble or a
+  screenshot checks that the session is unlocked and the display on as well.
 - Screenshots only of LangBlink's own windows.
 - If the endpoint security flags anything, stop and find out why before going on.
 
@@ -144,6 +148,7 @@ Exe size of LangBlink by roadmap step:
 | 7, first sitting: WinTest and the empty settings window | 2026-12-04 | 1,222,144 bytes | comctl32 delay-loaded; its first open loads eight more DLLs that stay |
 | 8, installer | 2026-12-04 | 1,223,168 bytes | `Instance` waits for a starting instance; `LangBlink-Setup.exe` 2,573 KB, start 1.6 MB |
 | 7, second sitting: the rows of both tabs | 2026-12-04 | 1,251,840 bytes | uxtheme delay-loaded for the page colour; open 2.0 MB, 1.9 30 s after closing |
+| 9, window look, tray menu, high contrast, log switch | 2026-12-04 | 1,284,096 bytes | start 1.7 MB, open 2.2, 2.2 30 s after closing |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 
@@ -212,6 +217,8 @@ for LangBlink.
 - **A hidden top-level window, not a message-only one,** receives the `TaskbarCreated` broadcast.
 - **Autostart:** Task Manager keeps its own switch beside the `Run` value, under
   `Explorer\StartupApproved\Run`; the first byte is odd while the entry is disabled.
+- **Up-down controls** hide themselves when told their buddy a second time, so a second layout shows them again.
+  A `WM_DPICHANGED` sent from another process does not arrive: a scale change is seen only by hand.
 - **Inno Setup:** `CurPageChanged` runs in silent mode too; `ValueType: none` with `deletevalue` does not delete
   a `Run` value, so the uninstaller deletes it from `[Code]`. The uninstaller removes only a folder it created,
   not one that existed before the first install. `unins000.exe` returns at once and its temp copy works on, so a

@@ -1,12 +1,15 @@
 # Roadmap
 
-State on 2026-12-04: steps 1 to 8 are done (the build skeleton; the app shell with tray icon, menu, command
+State on 2026-12-04: steps 1 to 11 are done (the build skeleton; the app shell with tray icon, menu, command
 line and single instance; layout detection with `--simulate`; the bubble; settings without a window; the flags;
-the settings window with both tabs' rows; the installer), with the defects the review found: 1,223 KB, 1.6 MB
-private working set at start, 1.7 MB after 40 bubbles, 2.0 MB with the settings window open. Steps 10 and 11 are done too (the update library: protocol logic, WinHTTP transport, verified download
-and the exe swap, with the fake update server). The look is accepted (owner checks 1 and 2, below); the owner ran the installer by hand
-and it works (owner check 3, 2026-12-04); the hand check of step 5 waits for the owner. The review the owner asked for (architecture, organisation
-of code and documents, this plan; 2026-12-04) marked its changes to the plan "review" below. Next: step 9.
+the settings window with both tabs, the tray menu, the hidden icon, high contrast and the log switch; the
+installer; the update library with WinHTTP, the verified download, the exe swap and the fake update server), with
+the defects the review found: 1,254 KB, 1.7 MB private working set at start, 1.7 MB after 40 bubbles, 2.2 MB
+with the settings window open. The look is accepted (owner checks 1 and 2, below); the owner ran the installer by
+hand and it works (owner check 3). Waiting for the owner: the first-run welcome (step 9, owner's note), the hand
+check of step 5, owner check 4. The review the owner asked for (2026-12-04) marked its changes to the plan
+"review" below. Next: a second review, a comment and document pass, faster live checks (the owner, 2026-12-04),
+then step 12.
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in
 order; update this file when a step is done or a decision is made, and remove what is finished.
 
@@ -119,9 +122,23 @@ starting. The setup from this step is for the owner's machine only until step 12
 
 ### 9. Settings window: look, Advanced tab, the rest of the tray
 
-- **Build:** a pass over the window's look (spacing, alignment, group titles, tab order, 100 to 200 % scaling),
-  "Hidden" tray icon with the hint text, the complete tray menu, high contrast
-  colours, the diagnostic log switch and "Open log folder", the "updated from" and first-run notices.
+Built and verified on 2026-12-04 (574 tests; exe 1,284,096 bytes, +32 KB; 1.7 MB at start, 2.2 open, 2.2 30 s after
+closing): the look pass (buttons 23 high, the hint under "Tray icon", "Open log folder" at the end of the log row),
+"Hidden" tray icon (a second start opens the settings), the tray menu (version line, Show the indicator, Start with
+Windows, Settings... as the default item, Exit), colours and font read again on a theme, colour or font change
+with the text colour that stands out on the page, the log switch (`--log` wins), "Open log folder" through
+`explorer.exe` started with `CreateProcess` (ShellExecute would load the shell into the process), the "updated
+from version X" notice from `State\LastVersion`, Ctrl+Tab and Ctrl+Page Down between the tabs. It fixed a step 7
+defect: after a second layout (a DPI change) every up-down's arrows hid themselves. Not built: the first-run
+welcome below, waiting for the owner.
+
+- **Memory gate at its limit:** 30 s after closing the window the manager read 2.2 MB twice against a gate of 2.2
+  (1.7 before opening + 0.5), after both tabs' screenshots, changes and a reset; the step's own run read 1.9. Before
+  step 12 adds its dialog: find whether a second open and close grows it further (a leak) or it is the one-time
+  cost of comctl32, uxtheme and the DLLs they load, and then decide between accepting it and the second process
+  ARCHITECTURE.md describes.
+- **Not seen at run time:** 125 to 200 % (one monitor at 100 %, and a posted `WM_DPICHANGED` is not delivered), a
+  real contrast theme, Ctrl+Tab, the notice's toast. All in owner check 4.
 - **Owner's note (2026-12-04): show that LangBlink started, and help get its icon visible.** Windows 11 puts a
   new tray icon among the hidden ones (under ^), so after an install nobody sees that LangBlink runs; not at every
   sign-in; done the way well-made apps do it, no hack. Proposal from the research (2026-12-04), not decided:
@@ -137,27 +154,33 @@ starting. The setup from this step is for the owner's machine only until step 12
     say only the user promotes an icon and a program has no way to do it; a tray balloon is for asynchronous news,
     is transient on Windows 11 and dropped in quiet time. Greenshot's welcome window has a button that writes
     `IsPromoted` 1, and its own PR #1551 (October 2026) reports Explorer ignoring that on Insider build 26300.
-- **Verify:** unit tests for the theme choice. With `TrayStyle` 3 in the test profile the log says no icon was
-  added, and a second start with the same profile opens the settings window (`WinTest wait`).
-  `WinTest shot` saves `bin\settings-advanced.png`.
 
 > **Owner check 4: the settings window.**
 > *What it is about:* the window has two tabs. Basic: where the indicator appears, its content (flag and code,
 > code only, flag only), position, colours, opacity and sizes, start with Windows, update check. Advanced:
 > duration, fade-out, behaviour, tray icon, automatic updates, log. Every change applies at once and shows a
 > preview bubble; there is no OK or Cancel.
-> *Run:* `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --settings` and change a few values. Also: move through
-> the window with Tab and the arrow keys and close it with Escape; open it again with a click on the tray icon and
-> once by selecting the icon with the keyboard (Win+B, arrows, Enter); if you have a second monitor with another
-> scale, drag the window there. Screenshots are in `D:\Open Source\LangBlink\bin\settings-basic.png` and
+> *Run:* first close the installed LangBlink, or the start below only opens its older window:
+> `& "$env:LOCALAPPDATA\Programs\LangBlink\LangBlink.exe" --exit`, then
+> `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --settings` and change a few values. Also: move through
+> the window with Tab and the arrow keys, switch tabs with Ctrl+Tab and Ctrl+Shift+Tab, and close it with Escape;
+> open it again with a click on the tray icon and once by selecting the icon with the keyboard (Win+B, arrows,
+> Enter); right-click the icon for the menu; on the Advanced tab choose "Hidden" for the tray icon, see the icon
+> go, start LangBlink again from the line above and see the settings open, then set it back; press "Open log
+> folder". With the window open, turn a contrast theme on and off (Left Alt + Left Shift + Print Screen), and
+> change the display scale in Windows Settings or drag the window to a monitor with another scale. Afterwards
+> close it with the same line with `--exit` and start the installed one again from the Start menu. Screenshots are in `D:\Open Source\LangBlink\bin\settings-basic.png` and
 > `settings-advanced.png`.
-> *You should see:* a standard light Windows window with two tabs; the bubble previews on your monitor at each
-> change; "Reset all to defaults" at the bottom.
-> Three choices the step made without you: "Reset all to defaults" leaves "Start with Windows" as it is; typing
-> 25 into a number field applies 2, then 25, each with a bubble; a preview bubble shows even for a change that
-> hides the indicator or does not touch the bubble.
+> *You should see:* a standard light Windows window with two tabs (black on a contrast theme, every text readable);
+> the bubble previews on your monitor at each change; "Reset all to defaults" at the bottom; after a scale change
+> nothing cut off and the arrows of the number fields still there; the menu with the version, Show the indicator,
+> Start with Windows, Settings... in bold, Exit.
+> Choices the steps made without you: "Reset all to defaults" leaves "Start with Windows" as it is; typing 25
+> into a number field applies 2, then 25, each with a bubble; a preview bubble shows even for a change that hides
+> the indicator or does not touch the bubble; the hint under "Tray icon" always shows; "Updated from version X"
+> also shows after a downgrade; `--log` on the command line wins over the log switch.
 > *Question:* is each setting on the right tab, are the labels clear, is anything missing or too much? Are the
-> three choices above right?
+> choices above right?
 > *Recommendation:* judge the labels as a colleague who has never seen the app would.
 > *A yes:* freezes the registry value names; after the first release a rename needs a migration step.
 
