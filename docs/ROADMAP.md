@@ -1,0 +1,334 @@
+# Roadmap
+
+State on 2026-12-04: no product code yet. `proto/` holds the measured NativeAOT prototype (the starting
+point for steps 2 to 4, deleted at the end of step 4), `tools/` the measuring scripts (`measure.js` and
+`layout-trigger` stay, `measure-run.js` goes with the prototype). `reference/gnome/` is the look to copy; the owner
+removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file when a step
+is done or a decision is made, and remove what is finished.
+
+## How to work a step
+
+- Each step is one sitting. It is done when its **Verify** lines pass and `build test` is green.
+- Memory gates are private working set from `node tools/measure.js LangBlink`, read 10 s after the state is
+  reached, **without** the security product's DLLs. When `measure.js` reports the DLL loaded, add 2.2 MB (4.3 MB for
+  commit). Record each measured number with its date in [DEVELOPMENT.md](DEVELOPMENT.md) and in the memory budget
+  table of ARCHITECTURE.md.
+- Tests run under `--profile test`, never against the owner's settings.
+- A step marked **Owner check** stops there after its own verification: put the block to the owner as written and
+  go on with steps that do not depend on the answer.
+- A failed gate is reported, not worked around.
+
+## Steps to the first release
+
+The order: the bubble and its settings first (steps 1 to 7), then the installer so the owner can live with it
+(8), the settings window's look (9), the updater (10 to 12), hardening and the release (13 to 15). The updater
+is complete before the first build that reaches anyone but the owner. The tray icon's styles come right after
+the release (step 16): they need the owner's eye and nothing else waits for them.
+
+### 1. Skeleton and build
+
+- **Build:** `LangBlink.slnx`, `global.json` (SDK 11.0.100, roll forward within the feature band),
+  `Directory.Build.props` (version 0.1.0, nullable, warnings as errors, deterministic, no source revision in the
+  product version), `.gitattributes` (LF, `*.cmd` CRLF), `.gitignore`, `build.cmd` and `tools/build.js` (`build`,
+  `build test`, `build setup`), `tools/version.js`. `src/LangBlink` with the prototype's publish settings, manifest
+  (per-monitor v2, common controls 6, Windows 10 and 11) and `app.ico`; `Main` returns 0.
+  `tests/LangBlink.Tests` with one test. Try `<ControlFlowGuard>Guard</ControlFlowGuard>` and keep it when the exe
+  runs and grows by less than 50 KB.
+- **Files:** as listed, plus `src/LangBlink/NativeMethods.txt` and `.json` from `proto/`.
+- **Verify:** `build test` exits 0 with no warnings. `bin\LangBlink.exe` exists and is under 900 KB.
+  `node tools/version.js --check v0.1.0` exits 0, `--check v9.9.9` exits 1.
+
+### 2. App shell
+
+- **Build:** `Platform/` (Registry, Log, Paths, Window, Dpi, CommandLine, Instance), `Program.cs` with DLL
+  hardening, `App.cs` with the hidden window and message loop, `Tray/TrayIcon` (app icon, tooltip, `TaskbarCreated`),
+  `Tray/TrayMenu` with "Exit". Command line: `--settings` (no window yet, logs), `--exit`, `--log [file]`,
+  `--profile <name>`, `--help`. Second start signals the first.
+- **Port from LangCue:** `app/instance.cpp`, `app/command_line.cpp` with its tests, `base/log.cpp`,
+  `base/registry.cpp`, `main.cpp` hardening.
+- **Verify:** unit tests for the command line. Start `bin\LangBlink.exe --profile test --log bin\test.log`; after
+  10 s `node tools/measure.js LangBlink` shows at most 2.0 MB; `bin\LangBlink.exe --profile test --exit` returns 0
+  and the process is gone within 5 s; the log has a start and an exit line.
+
+### 3. Layout detection
+
+- **Build:** `Layouts/InputLayout`, `LayoutReader` (focused thread, conhost), `LayoutWatcher` with pure `Observe`,
+  `Activity` (idle, lock, display off), `LayoutNames` (code, country, names, cache per layout), `ScriptedLayouts`
+  and the `--simulate`, `--every`, `--count` switches, `Tuning.cs`. `App.OnLayoutChanged` logs the change and sets
+  the tooltip.
+- **Port from LangCue:** `detect/watcher.cpp`, `activity.cpp`, `layout_info.cpp`, `tests/watcher_test.cpp`,
+  `tests/layout_info_test.cpp`.
+- **Verify:** unit tests. `bin\LangBlink.exe --profile test --simulate bg-BG,en-US --every 300 --count 20 --log
+  bin\test.log`, then `--exit`: the log has exactly 20 change lines alternating BG and EN with countries BG and US.
+
+### 4. The bubble, code only
+
+- **Build:** `Indicator/BubbleStyle`, `BubbleRenderer` (pure), `Bubble` (window, hold and fade timers),
+  `Placement`, `Anchor`, `CenterAnchor`, `--dump <folder>`. `tools/Sheet` renders code-only bubbles for EN, BG, DEU
+  at 100, 150 and 200 % in the dark and light colours on a light and a dark backdrop into `bin\sheet-bubble.bmp`.
+  Start from `proto/LangBlinkProto/Bubble.cs`.
+- **Verify:** unit tests: placement (centre, 70 %, clamping, a monitor with negative coordinates); renderer (size
+  grows with DPI, corner pixels transparent, centre background pixel equals the colour at the opacity, some text
+  pixels opaque white). Simulate 40 changes 1200 ms apart: the log has 40 bubble lines, memory after is at most
+  the start value + 0.3 MB, and 5 s after the last bubble the window is hidden (`tools/WinTest` is not there yet:
+  log the hide).
+- **Then:** delete `proto/` and `tools/measure-run.js`. Their numbers are in DEVELOPMENT.md.
+
+> **Owner check 1: the bubble's look and the first real switches.**
+> *What it is about:* the bubble now exists with the language code only, no flag yet. It should look like your
+> GNOME bubble (`reference\gnome\bubble.png`) without the flag: bold white code on a dark rounded rectangle,
+> a little below the middle of the screen, 0.8 s, then a short fade.
+> *Run:* `& "D:\Open Source\LangBlink\bin\LangBlink.exe"` and switch the layout a few times in Notepad, in cmd, in
+> Windows Terminal and in a browser, once over remote desktop. Then open
+> `D:\Open Source\LangBlink\bin\sheet-bubble.bmp`.
+> *You should see:* a bubble on every switch, on the monitor with the active window, never taking focus. In the
+> sheet: the same bubble at three scales, in dark and light colours.
+> *Question:* is the look right, or what should change (size, weight of the font, roundness, position)?
+> *Recommendation:* accept when it reads as the GNOME bubble; fine tuning costs little now and more after the
+> settings window exists.
+> *A yes:* fixes the constants in `BubbleStyle` and step 6 builds the flag on top.
+
+### 5. Settings without a window
+
+- **Build:** `Settings/Settings`, `Schema` (all rows of both tabs), `SettingsStore` (non-default storage, clamp,
+  `State` subkey, profiles), `Migrations` (the step list with version 1, `ISettingsBag`, backup, stamping),
+  `Autostart`. `App.ApplySettings`; the bubble, the watcher and the tray read the settings. `FullScreen` and the
+  window-change rule. Tray menu: "Show the indicator", "Start with Windows".
+- **Port from LangCue:** `settings/*`, `app/autostart.cpp`, `tests/settings_test.cpp`.
+- **Verify:** unit tests: load over defaults, clamp, only non-defaults written, a fresh key is stamped without
+  steps, a made-up step (rename, convert, remove) on an in-memory bag, a step is not repeated after a simulated
+  crash, a newer stamp is left alone, a backup is written once. `reg add "HKCU\Software\LangBlink.test" /v Opacity
+  /t REG_DWORD /d 25 /f`, simulate one change with `--dump bin\dump`: the dumped background pixel has alpha 64.
+
+### 6. Flags
+
+- **Build:** `tools/flags.js` (pinned flag-icons version, 4x3 SVG to 96x72 PNG, pack to `flags.bin`),
+  `assets/flags/*.png`, `Indicator/Flags` (index lookup, WIC decode and scale, cache), the renderer's flag part and
+  the `Content` setting, `THIRD-PARTY-NOTICES.txt` with the MIT text. Extend `tools/Sheet`: flag and code, code
+  only, flag only for BG, US, GB, DE, RU, JP, plus a locale without a country.
+- **Verify:** unit tests: country lookup for known and unknown codes, the fallback to the code, the flag region of
+  a rendered BG bubble has white, green and red rows. Simulate 40 changes over four locales.
+  **Gates:** exe grows by at most 450 KB over step 5; private working set after the run at most start + 1.0 MB.
+  If the size gate fails, repack at 64x48. If the memory gate fails, decode through `CreateIconFromResourceEx`
+  (PNG into an icon, no COM) with an area-average scale in our code, and measure again.
+
+> **Owner check 2: the flags.**
+> *What it is about:* flags come from the MIT-licensed flag-icons set, shown left of the code as flat 4:3
+> rectangles with slightly rounded corners. GNOME draws a waving emoji flag; ours is flat.
+> *Open:* `D:\Open Source\LangBlink\bin\sheet-bubble.bmp`, then run
+> `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --profile look --simulate bg-BG,en-US,en-GB,de-DE --every 2000 --count 8`.
+> *You should see:* in the sheet, rows for "flag and code", "code only" and "flag only"; live, eight bubbles two
+> seconds apart with the Bulgarian, US, UK and German flags.
+> *Question:* is the flag's size against the text right, and is the flat style acceptable? The measured cost is
+> in the step's report (exe size and memory).
+> *Recommendation:* accept the flat style; it stays sharp at every scale.
+> *A yes:* closes the bubble's design. A no on the style means another flag set, with the licence check repeated.
+
+### 7. Settings window, Basic tab
+
+- **Build:** `Settings/SettingsWindow` and `SettingsForm` (tab control, rows from the schema, instant apply,
+  preview on every change, "Reset all to defaults", DPI change, keyboard access), opened by `--settings`, a second
+  start and a left click on the tray icon. `tools/WinTest`: `shot <window class> <file.png>` with `PrintWindow`,
+  `click <class> <control id>`, `set <class> <control id> <value>`, `wait <class>`, for windows of LangBlink only.
+- **Port from LangCue:** ideas from `app/settings_form.cpp` and `settings_window.cpp`, `tools/shot.cpp`.
+- **Verify:** after one minute without user input: open with `--profile test --settings`, `WinTest set` the
+  opacity to 25 and the content to "Code only", then `reg query "HKCU\Software\LangBlink.test"` shows `Opacity`
+  0x19 and `Content` 0x1; "Reset all to defaults" leaves only `SettingsVersion`. The log shows a preview bubble
+  per change. `WinTest shot` saves `bin\settings-basic.png`.
+  **Gates:** window open at most start + 2.5 MB; 30 s after closing at most the value before opening + 0.5 MB.
+  If the second gate fails, move the window into its own process as ARCHITECTURE.md describes.
+
+### 8. Installer
+
+The setup from this step is for the owner's machine only: it has no updater yet, and whoever installed it would
+stay on it. Nothing is handed to anyone else before step 12 is done.
+
+- **Build:** `installer/LangBlink.iss` as described in ARCHITECTURE.md; `build setup`.
+- **Port from LangCue:** `installer/LangCue.iss`.
+- **Verify:** `build setup` produces `bin\LangBlink-Setup.exe`. Only when `reg query
+  "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\LangBlink_is1"` finds nothing (no real install to
+  disturb): run the setup with `/VERYSILENT /AUTOSTART=0`, check the exe in `%LOCALAPPDATA%\Programs\LangBlink`,
+  the Start menu shortcut, no `Run` value; run it again with `/AUTOSTART=1` and check the `Run` value; run
+  `unins000.exe /VERYSILENT` and check that the folder, the shortcut and the `Run` value are gone and
+  `HKCU\Software\LangBlink` was left alone.
+
+> **Owner check 3: the installer by hand.**
+> *What it is about:* the silent paths are tested; the wizard's pages need a person.
+> *Run:* `& "D:\Open Source\LangBlink\bin\LangBlink-Setup.exe"`.
+> *You should see:* no admin prompt; a ready page, a short progress, then a finish page with two ticked boxes,
+> "Start LangBlink when I sign in to Windows" and "Launch LangBlink now". Afterwards LangBlink runs, is in the
+> Start menu and under Apps in Windows Settings. Uninstall from there asks "Also delete your LangBlink
+> settings?" with No as the default.
+> *Question:* are the pages and texts right? Windows may show a SmartScreen warning because the setup is not
+> signed; that is the code signing decision below.
+> *A yes:* the installer is ready; you can use LangBlink daily from here on, and it goes to colleagues after the
+> updater (step 12).
+
+### 9. Settings window: look, Advanced tab, the rest of the tray
+
+- **Build:** a pass over the window's look (spacing, alignment, group titles, tab order, 100 to 200 % scaling),
+  the Advanced tab rows, "Hidden" tray icon with the hint text, the complete tray menu, high contrast
+  colours, the diagnostic log switch and "Open log folder", the "updated from" and first-run notices.
+- **Verify:** unit tests for the theme choice. With `TrayStyle` 3 in the test profile the log says no icon was
+  added, and a second start with the same profile opens the settings window (`WinTest wait`).
+  `WinTest shot` saves `bin\settings-advanced.png`.
+
+> **Owner check 4: the settings window.**
+> *What it is about:* the window has two tabs. Basic: where the indicator appears, its content (flag and code,
+> code only, flag only), position, colours, opacity and sizes, start with Windows, update check. Advanced:
+> duration, fade-out, behaviour, tray icon, automatic updates, log. Every change applies at once and shows a
+> preview bubble; there is no OK or Cancel.
+> *Run:* `& "D:\Open Source\LangBlink\bin\LangBlink.exe" --settings` and change a few values. Screenshots are in
+> `D:\Open Source\LangBlink\bin\settings-basic.png` and `settings-advanced.png`.
+> *You should see:* a standard light Windows window with two tabs; the bubble previews on your monitor at each
+> change; "Reset all to defaults" at the bottom.
+> *Question:* is each setting on the right tab, are the labels clear, is anything missing or too much?
+> *Recommendation:* judge the labels as a colleague who has never seen the app would.
+> *A yes:* freezes the registry value names; after the first release a rename needs a migration step.
+
+### 10. Update library: protocol
+
+- **Build:** `src/AppUpdate`: `UpdateManifest`, `AppVersion`, `UpdateSchedule`, `UpdatePolicy`, `IUpdateState`,
+  `UpdateSource`. `tests/AppUpdate.Tests`.
+- **Port from LangCue:** `update/schedule.cpp`, the parsing in `updater.cpp`, `tests/schedule_test.cpp`,
+  `tests/updater_test.cpp`.
+- **Verify:** unit tests for every row of the "What a check decides" list and every schedule rule in
+  [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md): intervals 1, 7, 30 and 45 days, back-off 1, 2, 4 hours capped at the
+  interval, clock set back, first run waits one interval, a version announced once.
+
+### 11. Update library: transport and install
+
+- **Build:** `WinHttpTransport`, `UpdateClient.Check` and `Download` (one file handle, SHA-256 while writing, size
+  cap, deadline, cancel), `ExeSwap`, `Cleanup`, `RegistryUpdateState`. `tools/fake-update-server.js` with all
+  modes of the protocol document. `tools/manifest.js` writes `update.json` for a set of files.
+- **Port from LangCue:** `update/http.cpp`, the swap and leftovers in `updater.cpp`, `tools/fake-release-server.js`.
+- **Verify:** the test project starts the fake server and runs the client against every mode with a small dummy
+  exe in a temp folder: the expected result per mode as in the protocol's table; after `good` the target file has
+  the new content, `.old` exists, `.new` does not; after `badhash` nothing changed.
+
+### 12. Updates in the app
+
+- **Build:** `Updates/UpdateController` (hourly tick, worker thread, result message, swap on the UI thread,
+  restart with `--restarted`, `DisplayVersion`), `UpdateDialog` (question, progress, error), the notification
+  path, the tray menu item, "Check now", `--update-url`.
+- **Port from LangCue:** `app/update_flow.cpp`, `update_dialog.cpp`, `Restart` and `Notify` in `app.cpp`.
+- **Verify:** build a second exe with version 99.0.0 (`build` with the version property overridden) and serve it
+  with the fake server. Copy `bin\LangBlink.exe` to a temp folder and start it with `--profile test --update-url
+  http://127.0.0.1:8765/update.json?mode=good`. Trigger "Check now" by message; `WinTest shot` the dialog to
+  `bin\update-ask.png`; press "Update and restart" with `TDM_CLICK_BUTTON`: within 30 s a LangBlink process runs
+  whose file version is 99.0.0 and no `.old` is left. Repeat with `badhash` (error page, version unchanged) and
+  `slow` (Cancel leaves the old exe). **Gates:** exe grows by at most 400 KB over step 9; 30 s after a check at
+  most the value before + 1.0 MB. If the size gate fails, replace `System.Text.Json` with a port of LangCue's
+  `update/json.cpp`.
+
+> **Owner check 5: the update question.**
+> *What it is about:* when a newer version is found, LangBlink asks once in a small dialog: "LangBlink 0.2.0 is
+> available", buttons "Update and restart" and "Not now", a link "What is new". In full screen it sends a
+> notification instead. After "Not now" it does not ask again about that version; the tray menu keeps the offer.
+> *Open:* `D:\Open Source\LangBlink\bin\update-ask.png`.
+> *You should see:* the dialog as described, with the app icon.
+> *Question:* is the wording right, and is asking once per version the behaviour you want for all your apps?
+> *Recommendation:* yes; it is what LangCue did and it cannot nag.
+> *A yes:* fixes this rule in UPDATE-PROTOCOL.md for the Delphi client too.
+
+### 13. Robustness and the long idle run
+
+- **Build:** fixes only. Check DPI change and a second monitor in code paths with unit tests where pure; session
+  lock and display off stop the timer (log lines); explorer restart handled by `TaskbarCreated`.
+- **Verify:** start with `--profile test`, then `node tools/measure.js LangBlink --every 60 --for 3600 --csv
+  bin\idle.csv`. **Gate:** after one hour at most start + 0.5 MB, commit flat within 0.5 MB.
+  After using everything once (40 bubbles with flags, the settings window opened and closed): at most 5.0 MB.
+
+### 14. CI, release workflow and documents
+
+- **Build:** `.github/workflows/ci.yml` and `release.yml` as described in ARCHITECTURE.md, actions pinned by
+  commit hash as in LangCue. Bring README.md up to what was built; remove "in development" only at the release.
+- **Verify:** `gh workflow run` is not possible before a push, so: validate both files with `gh api` after the
+  owner pushes, and watch the first CI run with `gh run watch`. The release workflow's first real run is the
+  release itself; a tag `v0.1.0-rc1` exercises it as a pre-release first.
+
+### 15. First release, v0.1.0
+
+Needs the owner: the decisions "Licence", "Repository visibility" and "Windows 10" below, owner checks 1 to 5, and
+the push of the tag. Checklist:
+
+- LICENSE in the repository, named in the installer and the README.
+- The repository is public (the update check reads it without a token).
+- A run on Windows 10 22H2: install, switch layouts, settings, uninstall.
+- By hand, once: a layout switch in an elevated window (Task Manager) and with the Start menu open, to record
+  whether the bubble shows there.
+- Tag `v0.1.0-rc1`, check the workflow, the assets and `gh attestation verify LangBlink.exe -R
+  dimitar-grigorov/LangBlink`; then `v0.1.0`.
+- Install 0.1.0 from GitHub, publish 0.1.1 and watch the update arrive from the real host.
+
+## After the first release
+
+16. **Tray styles.** The code as text on a transparent background and the flag, as `TrayStyle` choices.
+    `tools/Sheet` renders both at 16, 20, 24 and 32 px on a light and a dark taskbar colour into
+    `bin\sheet-tray.bmp` for the owner to judge before anything ships.
+17. **Caret placement.** The module in `Indicator/Caret/` behind the two caret choices of the `Indicator`
+    setting, ported from LangCue's `detect/caret*` with its findings. Measure its memory separately.
+18. **Update protocol, next sources.** GitLab public and private (verify the permalink with a token first), a
+    plain web server; then the Delphi client.
+19. **Update trust.** Authenticode same-publisher check once the app is signed; then the attestation check
+    (LangCue's `docs/ROADMAP.md` point 5 has the plan with CryptoAPI and CNG).
+20. **Ask the owner once LangBlink is ahead of LangCue:** should features be ported back to the C++ app, or is
+    LangCue archived?
+
+Later ideas, not planned: "from, to" content (`EN → BG`), a sound on each switch, custom colours, a dark settings
+window, a Bulgarian interface, an ARM64 build, a winget package, a per-language flag override, policies.
+
+## Open decisions for the owner
+
+Each stands on its own. None blocks steps 1 to 14; the first three block the release.
+
+1. **Licence of the repository.** There is none, and a public repository without one gives nobody the right to
+   use the code. *Example:* MIT, the same as flag-icons, one file `LICENSE`. *Recommendation:* MIT. *A yes:* the
+   file is added, named in the README and installer, and SignPath's free signing becomes possible.
+2. **Repository visibility.** The update check downloads
+   `https://github.com/dimitar-grigorov/LangBlink/releases/latest/download/update.json` without a token, which
+   works only for a public repository. *Recommendation:* make it public just before the first tag.
+   *A yes:* nothing to build. A no means the private-source work (step 18) moves before the release.
+3. **Windows 10.** The app must run there, and this machine has Windows 11 only. *Example:* a Windows 10 22H2
+   virtual machine, or a colleague's PC, for the ten-minute run in step 15. *Recommendation:* a colleague's PC;
+   no VM to maintain. *A yes:* names who runs it.
+4. **Code signing.** Unsigned, the setup shows a SmartScreen warning ("Windows protected your PC") until enough
+   people have run it. Options: SignPath Foundation (free for open source with an OSI licence, a public
+   repository and an automated build; apply at signpath.org), Azure Artifact Signing (about 10 USD a month;
+   for individuals only in the USA and Canada, for organisations also in the EU, per Microsoft's page read
+   2026-12-04), or stay unsigned. *Recommendation:* release 0.1.0 unsigned to colleagues and apply to SignPath
+   once the repository is public. *A yes:* adds a signing step to the release workflow and makes update trust
+   level 2 possible.
+5. **Group Policy.** An administrator could fix settings under `HKLM\Software\Policies\LangBlink`. *Example:*
+   IT sets `UpdateCheckDays` to 0 for everyone. It cost LangCue about 100 lines in 11 files, and the same value
+   under `HKCU\Software\LangBlink` already does it per user. *Recommendation:* not now. *A yes:* adds a policy
+   source to `SettingsStore`, locked rows in the settings window and tests, about one step.
+6. **Should the tray icon show the language?** In the first release the tray shows the app icon (or is hidden)
+   and the tooltip names the language. *Example of the alternative:* the letters "BG" in the taskbar's text
+   colour on a transparent background, next to Windows' own indicator. *Recommendation:* decide after seeing the
+   sheet from step 16; nothing is lost by waiting. *A yes:* makes step 16 the first work after the release.
+7. **Default opacity.** GNOME's default is 85 %, your own setting there is 25 %. *Example:* owner check 1 shows
+   85 %; the sheet shows both. *Recommendation:* keep 85 % as the default, it reads better on busy backgrounds.
+   *A yes to 25 %:* one number in `Settings`.
+
+## Ruled out
+
+- **Keyboard or mouse hooks, raw input, simulated input:** endpoint security flags them as keylogging, and in one
+  LangCue test simulated input sent focus to a chat window while the user typed. LangBlink polls.
+- **UI Automation on `Chrome_*` windows:** a UIA client makes Chromium build its whole accessibility tree.
+- **Watching the system's layout shortcut:** only possible with a hook or by taking the shortcut over with
+  `RegisterHotKey`.
+- **Direct2D, DirectWrite, DirectComposition, WARP for the bubble:** about 5 MB after the first popup in LangCue
+  (2.8 to 7.8 MB, 2026-12-04) against 0.1 MB for GDI.
+- **WinForms, WPF, WinUI:** not available under NativeAOT, and far over the memory budget.
+- **`HttpClient`, `Task` and the thread pool in the exe:** megabytes of code and extra threads for one GET a week.
+- **Coloured tiles in the tray (LangCue's look):** the owner finds them ugly; frames and 3D effects fail at 16 px.
+- **Two check boxes for flag and text:** they allow "nothing shown". One list of valid combinations replaces them.
+- **Polling cadence, settle time, caret timeouts and the release-notes link as settings:** internal; they
+  confused LangCue's settings window.
+- **Twemoji and region-flags as the flag source:** CC-BY attribution to maintain; public domain only for most flags.
+- **The exe installing itself into AppData with a Run key:** looks like persistence to endpoint security. NSIS
+  and MSI lost to Inno Setup in LangCue: longer scripts, more false alarms.
+- **The GitHub releases API for the update check:** 60 requests an hour per address without an account, and a
+  reply format only GitHub has. The manifest at the fixed download URL replaces it.
+- **A desktop icon and a second "Settings" shortcut:** a tray app needs neither; a second start opens the settings.
