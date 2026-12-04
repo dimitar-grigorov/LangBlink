@@ -9,9 +9,8 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
-// The settings window: a plain top-level window with a tab control, the rows of SettingsForm on it and "Reset all to
-// defaults" below. A change is applied at once. It exists only while open: Open creates it with its fonts and icons,
-// closing destroys them, and the common controls DLL is loaded by the first Open.
+// The settings window: a plain window, not a dialog, and a change applies at once. It exists only while open, its
+// fonts and icons with it; the first Open loads the common controls DLL.
 internal sealed unsafe class SettingsWindow : Window
 {
     public const string ClassName = "LangBlink.Settings";
@@ -24,7 +23,7 @@ internal sealed unsafe class SettingsWindow : Window
     // lets IsDialogMessage walk the controls with Tab
     const WINDOW_EX_STYLE ExStyle = WINDOW_EX_STYLE.WS_EX_CONTROLPARENT;
 
-    // At 96 DPI: the room around the tab control and the button, the room around the rows inside a tab, the button.
+    // At 96 DPI.
     const int Margin = 8, PagePadding = 12, ButtonWidth = 160, ButtonHeight = 23;
 
     // IDCANCEL, which IsDialogMessage sends for Escape
@@ -34,7 +33,7 @@ internal sealed unsafe class SettingsWindow : Window
 
     HWND tabs, reset, focus;
     HFONT font, titleFont;
-    // The colour of a tab's page in the visual style; none without a style, where the page has the window's colour.
+    // None without a visual style, where the page has the window's colour.
     HBRUSH pageBrush;
     COLORREF pageText;
     SettingsForm? form;
@@ -45,47 +44,41 @@ internal sealed unsafe class SettingsWindow : Window
 
     public bool IsOpen => !Hwnd.IsNull;
 
-    // The tab in front; a window opened again starts on the one it was closed on.
+    // A window opened again starts on the tab it was closed on.
     public int Tab { get; private set; }
 
-    // The inside of a tab that holds rows of this height at 96 DPI.
+    // rowsHeight is at 96 DPI.
     public static Size PageSize(int rowsHeight, uint dpi) =>
         new(Dpi.Scale(SettingsForm.PageWidth + 2 * PagePadding, dpi), Dpi.Scale(rowsHeight + 2 * PagePadding, dpi));
 
-    // The rows' corner in a page.
     public static Point RowsCorner(Point page, uint dpi) =>
         new(page.X + Dpi.Scale(PagePadding, dpi), page.Y + Dpi.Scale(PagePadding, dpi));
 
-    // The reset button, below a tab control of this size.
     public static Rectangle ResetBounds(Size tabs, uint dpi)
     {
         int margin = Dpi.Scale(Margin, dpi);
         return new Rectangle(margin, 2 * margin + tabs.Height, Dpi.Scale(ButtonWidth, dpi), Dpi.Scale(ButtonHeight, dpi));
     }
 
-    // The client area around a tab control of this size and the button.
     public static Size ClientSize(Size tabs, uint dpi) =>
         new(tabs.Width + 2 * Dpi.Scale(Margin, dpi), ResetBounds(tabs, dpi).Bottom + Dpi.Scale(Margin, dpi));
 
-    // The window's corner when centred in a work area; a window larger than the area starts at its corner, so the
-    // title bar stays in reach.
+    // A window larger than the work area starts at its corner, so the title bar stays in reach.
     public static Point Centre(RECT work, Size window) =>
         new(Math.Max(work.left, (work.left + work.right - window.Width) / 2),
             Math.Max(work.top, (work.top + work.bottom - window.Height) / 2));
 
-    // The tab after this one, or before it; the last and the first follow each other.
     public static int NextTab(int tab, int count, bool back) => (tab + (back ? count - 1 : 1)) % count;
 
-    // The colour of text on a tab's page: of the two system text colours the one that stands out more against it,
-    // which under a contrast theme need not be the window text. Colours are COLORREFs, red in the low byte.
+    // Of the two system text colours the one that stands out more on the page: under a contrast theme it need not be
+    // the window text. Colours are COLORREFs, red in the low byte.
     public static uint TextOn(uint page, uint windowText, uint buttonText) =>
         Math.Abs(Luma(page) - Luma(windowText)) >= Math.Abs(Luma(page) - Luma(buttonText)) ? windowText : buttonText;
 
     static int Luma(uint colour) =>
         (int)((colour & 0xFF) * 299 + (colour >> 8 & 0xFF) * 587 + (colour >> 16 & 0xFF) * 114);
 
-    // Opens the window on the monitor with the mouse pointer, or brings the open one to the front. False when it
-    // could not be created. autostart: whether "Start with Windows" has a row; apply takes the settings after each
+    // On the pointer's monitor. autostart: whether "Start with Windows" has a row; apply takes the settings after each
     // change and returns the ones then in force.
     public bool Open(Settings settings, bool autostart, Func<Settings, Settings> apply)
     {
@@ -159,8 +152,7 @@ internal sealed unsafe class SettingsWindow : Window
             DestroyWindow(Hwnd);
     }
 
-    // Ctrl+Tab and Ctrl+Page Down go to the next tab, with Shift or as Ctrl+Page Up to the one before, as in a
-    // property sheet. True when the message was such a key for this window.
+    // Ctrl+Tab and Ctrl+Page Down/Up switch tabs as in a property sheet; a plain window gets none of that for free.
     public bool Shortcut(in MSG msg)
     {
         if (msg.message != WM_KEYDOWN || msg.hwnd != Hwnd && !IsChild(Hwnd, msg.hwnd)
@@ -177,7 +169,6 @@ internal sealed unsafe class SettingsWindow : Window
         return true;
     }
 
-    // The tab control shows another tab: its rows follow.
     void TabChanged()
     {
         Tab = Math.Clamp((int)SendMessage(tabs, TCM_GETCURSEL, 0, 0).Value, 0, TabNames.Length - 1);
@@ -185,7 +176,6 @@ internal sealed unsafe class SettingsWindow : Window
         Log.Line($"settings window: tab {TabNames[Tab]}");
     }
 
-    // The page's brush and text colour for the visual style and the system colours of the moment.
     void ReadColours()
     {
         if (!pageBrush.IsNull)
@@ -197,8 +187,7 @@ internal sealed unsafe class SettingsWindow : Window
             : $"settings window: page colour {page:X6}, text {pageText.Value:X6}");
     }
 
-    // The window again after its colours, style or font changed, or for another DPI; corner is where Windows wants
-    // it then, null to stay.
+    // corner is where Windows wants the window after a DPI change, null to stay.
     void Restyle(RECT* corner)
     {
         ReadColours();
@@ -215,9 +204,7 @@ internal sealed unsafe class SettingsWindow : Window
         Log.Line($"settings window: {dpi} dpi, {size.Width}x{size.Height}");
     }
 
-    // A brush in the colour the visual style fills a tab's page with, and that colour; none without a style, and
-    // then the colour of the window. The page is drawn into a small bitmap and read back: the style's fill colour
-    // property names another colour (244 for 249, Windows 11).
+    // The page is drawn and read back: the style's fill colour property names another colour (244 for 249, Windows 11).
     static HBRUSH PageBrush(HWND tabs, out uint colour)
     {
         const int Side = 16;
@@ -262,7 +249,7 @@ internal sealed unsafe class SettingsWindow : Window
         form?.Load(current);
     }
 
-    // The message font at the window's DPI for every control, in bold for the group titles; the fonts before go.
+    // The message font at the window's DPI, in bold for the group titles.
     void SetFont()
     {
         var metrics = new NONCLIENTMETRICSW { cbSize = (uint)sizeof(NONCLIENTMETRICSW) };
@@ -286,8 +273,7 @@ internal sealed unsafe class SettingsWindow : Window
         titleFont = nextTitle;
     }
 
-    // Places the controls for the window's DPI; returns the window's size with its frame, which follows from the
-    // rows of the taller tab.
+    // Returns the window's size with its frame, which the rows of the taller tab decide.
     Size Layout()
     {
         int margin = Dpi.Scale(Margin, dpi);

@@ -2,8 +2,7 @@ using LangBlink.Layouts;
 
 namespace LangBlink.Tests;
 
-// Ported from the predecessor's tests/watcher_test.cpp. The settle time and the readings needed are constants now, and each
-// change says why it happened.
+// Ported from the predecessor's tests/watcher_test.cpp; the settle time and the readings needed are constants now.
 public class LayoutWatcherTests
 {
     const nint W1 = 1, W2 = 2;

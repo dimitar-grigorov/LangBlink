@@ -12,7 +12,7 @@ namespace LangBlink.Settings;
 internal sealed class FormLine(int tab, int y, int height, string text, SettingRow? row, int index)
 {
     public int Tab => tab;
-    // The top edge in the page and the height with a hint, at 96 DPI.
+    // At 96 DPI; the height takes in a hint.
     public int Y => y;
     public int Height => height;
     // The title, or the setting's label with its mnemonic.
@@ -23,13 +23,11 @@ internal sealed class FormLine(int tab, int y, int height, string text, SettingR
     public int Index => index;
 }
 
-// The rows of the settings window's tabs, built from the schema: a check box for a switch, an edit with an up-down
-// for a number, a combo box for a choice. What the lines are, where they go and what a control's value means are
-// pure functions; the instance holds the controls.
+// The rows of the settings window's tabs, built from the schema. Where the lines go and what a control's value means
+// are pure functions; the instance holds the controls.
 internal sealed unsafe class SettingsForm
 {
-    // A setting's control (check box, edit or combo box) has this id plus the setting's place in Schema.Rows, which
-    // tools/WinTest addresses it by; the button of a row has IdButtonFirst plus the same place.
+    // Plus the setting's place in Schema.Rows, which tools/WinTest addresses the controls by.
     public const int IdFirst = 200, IdButtonFirst = 300;
 
     // The page at 96 DPI: a title, then its rows indented, each a label and a field or one check box.
@@ -41,8 +39,7 @@ internal sealed unsafe class SettingsForm
     const int HintGap = 4, HintHeight = 32, ButtonWidth = 120;
     public const int PageWidth = Indent + LabelWidth + ChoiceWidth;
 
-    // The lines of every tab in creation order, which is the tab order. autostart: whether "Start with Windows" has
-    // a row; others: texts on every tab, whose mnemonics the labels leave alone.
+    // In creation order, which is the tab order. others: texts on every tab, whose mnemonics the labels leave alone.
     public static FormLine[] Plan(bool autostart, string others = "")
     {
         var lines = new List<FormLine>();
@@ -103,8 +100,7 @@ internal sealed unsafe class SettingsForm
         return height;
     }
 
-    // Each label with "&" before its mnemonic: the first letter no earlier label and none of the others took, a
-    // word's first letter before one inside a word. A label left without a free letter stays as it is.
+    // A word's first free letter before one inside a word; a label without a free letter stays as it is.
     public static string[] Mnemonics(IReadOnlyList<string> labels, string others = "")
     {
         string used = "";
@@ -128,8 +124,7 @@ internal sealed unsafe class SettingsForm
         return marked;
     }
 
-    // The number an edit's text means for a setting; null while it is none within the limits, as halfway through
-    // typing one.
+    // Null while the text is no number within the limits, as halfway through typing one.
     public static int? FromText(SettingRow row, string text)
     {
         if (text.Length is 0 or > 9)
@@ -144,8 +139,7 @@ internal sealed unsafe class SettingsForm
         return value >= row.Min && value <= row.Max ? value : null;
     }
 
-    // A choice's list for a value: the choices this build offers, and for a number they do not name its own entry
-    // before the first larger one.
+    // A number the choices do not name gets its own entry before the first larger one.
     public static SettingChoice[] Entries(SettingRow row, int value)
     {
         var entries = new List<SettingChoice>();
@@ -166,7 +160,6 @@ internal sealed unsafe class SettingsForm
         return [.. entries];
     }
 
-    // The entry that holds a value, -1 when none does.
     public static int IndexOf(SettingChoice[] entries, int value)
     {
         for (int i = 0; i < entries.Length; i++)
@@ -175,14 +168,11 @@ internal sealed unsafe class SettingsForm
         return -1;
     }
 
-    // The value of the selected entry; null for no selection.
     public static int? FromIndex(SettingChoice[] entries, int index) =>
         index >= 0 && index < entries.Length ? entries[index].Value : null;
 
-    // Whether a row can be changed: not while its setting has no effect.
     public static bool Enabled(SettingRow row, Settings settings) => row.UsedWhen is null || row.UsedWhen(settings);
 
-    // The setting whose button a message to the window reports as pressed; null when it is no such message.
     public static SettingRow? Pressed(int id, uint code)
     {
         int index = id - IdButtonFirst;
@@ -190,7 +180,7 @@ internal sealed unsafe class SettingsForm
             ? Schema.Rows[index] : null;
     }
 
-    // The windows of one line. A title has only the label, a check box only the input.
+    // A title has only the label, a check box only the input.
     sealed class Controls
     {
         public HWND Label, Input, Spin, Unit, Button, Hint;
@@ -203,7 +193,7 @@ internal sealed unsafe class SettingsForm
     // while the form writes into its controls, their change messages are not the user's
     bool loading;
 
-    // Creates the controls, hidden and without a place, as children of the window.
+    // The controls start hidden and without a place.
     public SettingsForm(HWND parent, bool autostart, string others)
     {
         this.parent = parent;
@@ -254,7 +244,7 @@ internal sealed unsafe class SettingsForm
         CreateWindowEx(exStyle, className, text, WINDOW_STYLE.WS_CHILD | style, 0, 0, 0, 0, parent, (HMENU)(nint)id,
             Window.Module, null);
 
-    // Places the controls for a DPI; origin is the page's corner in the window.
+    // origin is the page's corner in the window.
     public void Layout(uint dpi, Point origin)
     {
         // an up-down may write its buddy's text when it takes it
@@ -304,7 +294,7 @@ internal sealed unsafe class SettingsForm
                 SendMessage(controls[i].Label, WM_SETFONT, (nuint)(nint)font.Value, 1);
     }
 
-    // Shows one tab's lines and hides the others'; hidden controls drop out of the tab order.
+    // Hidden controls drop out of the tab order.
     public void ShowTab(int tab)
     {
         for (int i = 0; i < lines.Length; i++)
@@ -315,8 +305,7 @@ internal sealed unsafe class SettingsForm
         }
     }
 
-    // Writes the settings into the controls, a control that shows the value already left alone, and disables the
-    // rows that have no effect.
+    // A control that shows the value already is left alone; rows that have no effect are disabled.
     public void Load(Settings settings)
     {
         loading = true;
@@ -354,8 +343,7 @@ internal sealed unsafe class SettingsForm
         loading = false;
     }
 
-    // The settings after a control's message to the window: null when it is not the user's change of a setting, or
-    // the control holds no value, as an edit halfway through typing.
+    // Null when the message is not the user's change of a setting, or the control holds no value yet.
     public Settings? Edited(int id, uint code, Settings current)
     {
         if (loading)
@@ -381,7 +369,7 @@ internal sealed unsafe class SettingsForm
         return null;
     }
 
-    // Whether a control is drawn on the page's background: a text or a check box, not a field.
+    // A text or a check box, not a field.
     public bool OnPage(HWND control)
     {
         for (int i = 0; i < lines.Length; i++)

@@ -3,13 +3,11 @@ using LangBlink.Platform;
 
 namespace LangBlink.Settings;
 
-// How a setting is edited: a check box, a number with limits, or one of several named values.
 internal enum SettingKind { Switch, Number, Choice }
 
-// The field of a setting, to read and to write.
 internal delegate ref int SettingField(Settings settings);
 
-// One value of a choice setting. A choice that is not available in this build keeps its number for a later one.
+// A choice that is not available in this build keeps its number for a later one.
 internal sealed class SettingChoice(int value, string label, bool available = true)
 {
     public int Value => value;
@@ -17,11 +15,9 @@ internal sealed class SettingChoice(int value, string label, bool available = tr
     public bool Available => available;
 }
 
-// One setting: storage, limits and presentation.
 internal sealed class SettingRow
 {
-    // The registry value; never reused with another meaning, so an older version can read newer data. Empty for a
-    // setting kept elsewhere, such as the Run key.
+    // Never reused with another meaning, so an older version can read newer data; empty for one kept in the Run key.
     public required string Name { get; init; }
     public required SettingField Field { get; init; }
     public SettingKind Kind { get; init; }
@@ -40,7 +36,7 @@ internal sealed class SettingRow
     public bool AnyInRange { get; init; }
     // Choice with AnyInRange: the label of a number the choices do not name.
     public Func<int, string>? OtherLabel { get; init; }
-    // Whether the setting has an effect with these values; the window disables its row when not. Null: always.
+    // The window disables the row while the setting has no effect. Null: always used.
     public Func<Settings, bool>? UsedWhen { get; init; }
     // A text under the row that says what the setting does not; empty for none.
     public string Hint { get; init; } = "";
@@ -50,7 +46,7 @@ internal sealed class SettingRow
 
     public bool Stored => Name.Length > 0;
 
-    // The value brought within the limits; a choice this build does not offer becomes the default.
+    // A choice this build does not offer becomes the default.
     public int Fix(int value)
     {
         value = Math.Clamp(value, Min, Max);
@@ -134,7 +130,6 @@ internal static class Schema
             Strings.LabelDiagnosticLog, Strings.ButtonOpenLogFolder, static () => Shell.OpenFolder(Log.Folder())),
     ];
 
-    // Brings every value within its limits.
     public static void Clamp(Settings settings)
     {
         foreach (SettingRow row in Rows)
@@ -200,8 +195,7 @@ internal static class Schema
         Default = field(defaults), Tab = tab, Group = group, Label = label, UsedWhen = usedWhen,
     };
 
-    // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand; other
-    // names one the choices do not.
+    // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand.
     static SettingRow Choice(string name, SettingField field, string tab, string group, string label,
         SettingChoice[] choices, int max = -1, Func<int, string>? other = null, string hint = "")
     {

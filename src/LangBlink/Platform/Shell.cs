@@ -10,10 +10,9 @@ namespace LangBlink.Platform;
 // do the work inside this process, on the UI thread, and leave the shell's DLLs loaded in it.
 internal static unsafe class Shell
 {
-    // Explorer's command line for a folder: both paths quoted, as either may hold a space.
+    // Both paths quoted, as either may hold a space.
     public static string ExplorerCommand(string windows, string folder) => $"\"{windows}\\explorer.exe\" \"{folder}\"";
 
-    // Opens a folder in Explorer; false when there is none or Explorer did not start.
     public static bool OpenFolder(string? folder)
     {
         if (folder is null)

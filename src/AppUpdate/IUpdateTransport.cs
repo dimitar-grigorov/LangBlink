@@ -22,7 +22,6 @@ public sealed class CancelFlag
     public void Set() => set = true;
 }
 
-// How a transfer or a download ended.
 public sealed class TransferResult
 {
     public static readonly TransferResult Done = new(UpdateError.None, null, null);

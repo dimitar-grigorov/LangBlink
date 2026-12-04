@@ -19,8 +19,7 @@ public sealed unsafe class UpdateClient
     readonly IUpdateTransport transport;
     readonly long maxDownloadBytes;
 
-    // app is the manifest's id; with version it makes the User-Agent. page is the app's own releases page, which a
-    // check offers when the manifest names none. maxDownloadBytes caps the size a manifest may declare for a file.
+    // app is the manifest's id and, with version, the User-Agent; page is offered when the manifest names none.
     public UpdateClient(string app, AppVersion version, UpdateSource source, string page, IUpdateTransport? transport = null,
         long maxDownloadBytes = DefaultMaxDownloadBytes)
     {
@@ -55,9 +54,8 @@ public sealed unsafe class UpdateClient
             : CheckResult.Failed(result.Error, result.Detail, result.RetryAt);
     }
 
-    // Downloads asset beside exePath into <exe>.new through one handle, computing SHA-256 while writing, and keeps the
-    // file only when its size and SHA-256 match; ExeSwap.Apply then moves it in. progress gets the bytes so far. An
-    // asset over the cap is TooLarge, with no request and no file.
+    // Writes <exe>.new beside exePath through one handle, hashing as it writes, and keeps it only when its size and
+    // SHA-256 match; ExeSwap.Apply then moves it in.
     public TransferResult Download(UpdateAsset asset, string exePath, CancelFlag? cancel = null, Action<long>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(asset);

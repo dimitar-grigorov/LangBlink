@@ -39,8 +39,7 @@ internal static class Tuning
     // Scaled flags kept, one per country and size; a settings preview that tries more sizes starts the list over.
     public const int FlagCacheSize = 16;
 
-    // A tray icon that a busy Explorer did not take, or lock messages asked for before Remote Desktop Services were up
-    // after sign-in, are tried again this often, this many times: a minute in all.
+    // Retries for the tray icon and the lock messages (App.StartRetries): a minute in all.
     public const uint RetryEveryMs = 5000;
     public const int RetryCount = 12;
 }

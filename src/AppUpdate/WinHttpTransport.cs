@@ -255,8 +255,7 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
         return end < 0 ? url : url[..(scheme + 3 + end)];
     }
 
-    // Retry-After in seconds or as an HTTP date, else X-RateLimit-Reset in Unix seconds (GitHub's form); null when
-    // neither can be read.
+    // Retry-After in seconds or as an HTTP date, else X-RateLimit-Reset in Unix seconds (GitHub's form).
     internal static DateTimeOffset? RetryTime(string? retryAfter, string? rateLimitReset, DateTimeOffset now)
     {
         ReadOnlySpan<char> after = retryAfter.AsSpan().Trim(), reset = rateLimitReset.AsSpan().Trim();

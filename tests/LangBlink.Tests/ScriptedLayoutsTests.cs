@@ -25,7 +25,7 @@ public class ScriptedLayoutsTests
         Assert.Equal(BG, script.Read(60_000, out _));
     }
 
-    // Step 3's Verify: --simulate bg-BG,en-US --every 300 --count 20 gives 20 switches, BG first.
+    // --simulate bg-BG,en-US --every 300 --count 20 gives 20 switches, BG first.
     [Fact]
     public void TheWatcherSeesEachStepAsOneSwitch()
     {

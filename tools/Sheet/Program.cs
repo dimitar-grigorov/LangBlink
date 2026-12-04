@@ -1,7 +1,5 @@
-// Renders the bubble for a visual check, without running the app. Across: BG, US, GB, DE, RU and JP, and Latin
-// American Spanish, whose locale has a region in place of a country and so no flag. Down: flag and code, code only and
-// flag only in the dark colours, then flag and code in the light colours at 85 % (the default) and both at 25 %
-// opacity. One such panel per scale, 100, 150 and 200 %, on a light and on a dark backdrop.
+// Renders the bubble for a visual check, without running the app: each layout in each look, per scale, on a light
+// and a dark backdrop. Latin American Spanish is there because its locale has a region, not a country, so no flag.
 // Usage, from the repository root: dotnet run --project tools/Sheet [-- <file.bmp>]; bin\sheet-bubble.bmp by default.
 using LangBlink.Indicator;
 using LangBlink.Platform;

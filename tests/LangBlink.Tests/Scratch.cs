@@ -3,8 +3,7 @@ using Microsoft.Win32;
 
 namespace LangBlink.Tests;
 
-// A key of its own under HKCU for one test, removed before and after. The process id keeps it apart from the same
-// tests running from another folder at the same time.
+// A key under HKCU for one test; the process id keeps it apart from the same tests running from another folder.
 internal sealed class ScratchKey : IDisposable
 {
     public ScratchKey(string name)

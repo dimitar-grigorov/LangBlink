@@ -28,19 +28,15 @@ public enum UpdateError
     InvalidManifest,
     // The manifest of another app; Detail names it.
     WrongApp,
-    // The caller set the cancel flag.
     Cancelled,
     // <exe>.new cannot be created beside the exe (Program Files): install nothing and offer the release's page.
     NoWriteAccess,
     // <exe>.new could not be written: a full disk, a file in use.
     WriteFailed,
-    // The download is longer or shorter than the manifest's size.
     SizeMismatch,
-    // The download's SHA-256 is not the manifest's.
     HashMismatch,
 }
 
-// What a check found, one of the three statuses with the data that belongs to it.
 public sealed class CheckResult
 {
     CheckResult(CheckStatus status, UpdateManifest? manifest, UpdateAsset? asset, UpdateError error, string? detail,
@@ -68,9 +64,8 @@ public sealed class CheckResult
     // RateLimited: when the server takes the next request.
     public DateTimeOffset? RetryAt { get; }
 
-    // "What a check decides" from the manifest's bytes. The asset must match kind and, unless given, the running
-    // process's operating system and architecture. page is the app's own releases page, offered when the manifest
-    // names none; localHttp says the manifest came from this machine (UpdateSource.IsLocal).
+    // "What a check decides" (UPDATE-PROTOCOL.md); os and arch default to the running process's. page is offered when
+    // the manifest names none; localHttp: the manifest came from this machine (UpdateSource.IsLocal).
     public static CheckResult FromManifest(ReadOnlyMemory<byte> utf8, string app, AppVersion running, string kind = "exe",
         string? os = null, string? arch = null, string? page = null, bool localHttp = false)
     {

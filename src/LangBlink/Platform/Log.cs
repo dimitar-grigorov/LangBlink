@@ -16,15 +16,14 @@ internal static unsafe class Log
     // The app whose default log file takes a crash while the log is off.
     public static string? App { get; set; }
 
-    // Starts writing to path, or stops with null. Past Tuning.LogMaxBytes the file moves to <path>.old and starts over.
+    // Null stops it. Past Tuning.LogMaxBytes the file moves to <path>.old and starts over.
     public static void Enable(string? path)
     {
         lock (gate)
             file = path;
     }
 
-    // Where the log goes, null for nowhere: the command line decides when it asks for a log, else the setting, which
-    // writes to the default file.
+    // The command line decides when it asks for a log, else the setting, which writes to the default file.
     public static string? Target(bool commandLine, string? commandLinePath, bool setting, Func<string?> defaultFile) =>
         commandLine ? commandLinePath ?? defaultFile() : setting ? defaultFile() : null;
 

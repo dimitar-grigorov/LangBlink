@@ -54,8 +54,7 @@ internal sealed class Autostart(string runKey, string approvedKey, string name, 
         return ok;
     }
 
-    // When the entry names an exe that no longer exists, as after moving the folder, points it at this one. Another
-    // copy that still exists keeps the entry. True when the entry was changed.
+    // An entry naming an exe that is gone, as after moving the folder, points here; another existing copy keeps it.
     public bool Repair()
     {
         if (!run.TryReadString(name, out string command))

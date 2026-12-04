@@ -18,8 +18,7 @@ internal sealed class SettingsStore(string key)
     // The values as they were before the last migration.
     public string BackupKey => key + @"\Backup";
 
-    // Stored values over the defaults, clamped, after migrating what an older version stored; notes collects what
-    // to tell the user. A value of the wrong type reads as missing and keeps the default.
+    // A value of the wrong type reads as missing and keeps the default.
     public Settings Load(List<string>? notes = null)
     {
         Migrate(notes);
@@ -32,8 +31,7 @@ internal sealed class SettingsStore(string key)
         return settings;
     }
 
-    // Writes what differs from the defaults and removes the rest; values of other versions stay. False when a
-    // value could not be written.
+    // Values of other versions stay.
     public bool Save(Settings settings)
     {
         // an older version's values are upgraded first, or the stamp would cover values no step has seen

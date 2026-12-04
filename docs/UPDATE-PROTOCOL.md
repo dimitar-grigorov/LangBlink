@@ -26,10 +26,8 @@ with the latest stable release**.
 | GitLab | `https://<host>/<group>/<project>/-/releases/permalink/latest/downloads/update.json` (a release asset link with `filepath` `/update.json`) |
 | Any web server | any `https://` URL |
 
-Sources: GitHub's "Linking to releases" and GitLab's "Release fields" documentation, read 2026-12-04. The GitHub
-form is a plain download, not an API call, so the API's limit of 60 requests an hour per address does not apply
-(inferred from the documentation, not measured). Whether GitLab's permalink accepts a token for a private project
-is not verified; the fallback is its releases API.
+Sources: GitHub's "Linking to releases" and GitLab's "Release fields" documentation, read 2026-12-04. Whether
+GitLab's permalink accepts a token for a private project is not verified; the fallback is its releases API.
 
 Rules for the publisher:
 
@@ -88,8 +86,9 @@ UTF-8 JSON, at most 64 KB.
 
 A client ignores fields it does not know. A field that is present must have the form above; a field given twice,
 or a URL the request rules below forbid (not `https`, a user name in it; plain `http` to loopback only in a
-manifest that itself came from loopback), rejects the manifest. Without `assets` the client can only offer `page`. A client that sees a higher `protocol`
-than it supports reads only `app`, `version` and `page`, installs nothing and offers `page`.
+manifest that itself came from loopback), rejects the manifest. Without `assets` the client can only offer
+`page`. A client that sees a higher `protocol` than it supports reads only `app`, `version` and `page`, installs
+nothing and offers `page`.
 
 ## The client
 

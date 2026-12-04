@@ -1,6 +1,6 @@
 namespace LangBlink.Indicator;
 
-// What the bubble shows. A country without a flag shows the code in every case.
+// A country without a flag shows the code in every case.
 internal enum BubbleContent
 {
     FlagAndCode,
@@ -8,8 +8,7 @@ internal enum BubbleContent
     FlagOnly,
 }
 
-// How the bubble looks, where it sits and how long it stays: the GNOME bubble's values. Step 5 makes one from the
-// settings; the fixed parts stay constants.
+// The GNOME bubble's values. Settings.Style makes one from the settings; the fixed parts stay constants.
 internal sealed class BubbleStyle
 {
     // In DIPs, as GNOME's "padding: 6px 14px; border-radius: 14px".

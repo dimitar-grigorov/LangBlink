@@ -115,8 +115,7 @@ internal static unsafe class LayoutNames
     static HKEY Open(HKEY parent, string path) =>
         RegOpenKeyEx(parent, path, 0, REG_SAM_FLAGS.KEY_READ, out HKEY key) == WIN32_ERROR.NO_ERROR ? key : default;
 
-    // A string value of an open key; empty when it is missing or longer than a layout's name. A display name is a
-    // reference into a system DLL, which RegLoadMUIString resolves.
+    // Empty when missing or longer than a layout's name. A display name points into a system DLL: RegLoadMUIString.
     static string Text(HKEY key, string value, bool mui)
     {
         const int Chars = 128;
