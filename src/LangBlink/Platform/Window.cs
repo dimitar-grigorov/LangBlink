@@ -49,6 +49,22 @@ internal abstract unsafe class Window
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     static LRESULT Procedure(HWND hwnd, uint msg, WPARAM wp, LPARAM lp)
     {
+        try
+        {
+            return Dispatch(hwnd, msg, wp, lp);
+        }
+        catch (Exception e)
+        {
+            // the runtime would end the process here without a word: the exe has no stack trace data
+            string text = $"crash in a window procedure, message {msg:X4}: {e.GetType()}: {e.Message}";
+            Log.Crash(text);
+            Environment.FailFast(text, e);
+            return default;
+        }
+    }
+
+    static LRESULT Dispatch(HWND hwnd, uint msg, WPARAM wp, LPARAM lp)
+    {
         if (msg == WM_NCCREATE)
             SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWLP_USERDATA, (nint)((CREATESTRUCTW*)lp.Value)->lpCreateParams);
         nint data = GetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWLP_USERDATA);

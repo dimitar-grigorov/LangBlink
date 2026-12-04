@@ -25,6 +25,7 @@ internal static unsafe class Program
             return cmd.Error is null ? 0 : 1;
         }
         string appName = Paths.AppName(cmd.Profile);
+        Log.App = appName;
         if (cmd.Log)
             Log.Enable(cmd.LogPath ?? Paths.DefaultLogFile(appName));
 
