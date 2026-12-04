@@ -12,9 +12,6 @@ namespace LangBlink.Tray;
 // The icon handle lives as long as the tray icon, which a balloon needs.
 internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
 {
-    // The id the C# compiler gives the ApplicationIcon among the exe's resources.
-    const ushort AppIconId = 32512;
-
     HICON icon;
     string tip = Strings.Title;
 
@@ -74,8 +71,7 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
     void Load()
     {
         int size = GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXSMICON, Dpi.ForSystem());
-        icon = (HICON)LoadImage(Window.Module, (char*)AppIconId, GDI_IMAGE_TYPE.IMAGE_ICON, size, size,
-            IMAGE_FLAGS.LR_DEFAULTCOLOR).Value;
+        icon = Window.AppIcon(size);
         FromExe = !icon.IsNull;
         // a shared icon, never destroyed
         if (!FromExe)

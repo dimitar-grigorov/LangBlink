@@ -26,6 +26,7 @@ internal sealed unsafe class App(string appName) : Window
     ScriptedLayouts? script;
     LayoutWatcher? watcher;
     readonly SettingsStore store = SettingsStore.ForApp(appName);
+    readonly SettingsWindow settingsWindow = new();
     Settings.Settings settings = new();
     // Null under a profile, and then the menu has no "Start with Windows".
     Autostart? autostart;
@@ -70,6 +71,9 @@ internal sealed unsafe class App(string appName) : Window
         MSG msg;
         while (GetMessage(&msg, default, 0, 0) > 0)
         {
+            // Tab, the arrows and Escape in the settings window
+            if (settingsWindow.IsOpen && IsDialogMessage(settingsWindow.Hwnd, &msg))
+                continue;
             TranslateMessage(&msg);
             DispatchMessage(&msg);
         }
@@ -107,6 +111,7 @@ internal sealed unsafe class App(string appName) : Window
                 KillTimer(Hwnd, TimerPoll);
                 KillTimer(Hwnd, TimerRetry);
                 activity.Stop(Hwnd);
+                settingsWindow.Close();
                 tray?.Remove();
                 bubble?.Close();
                 PostQuitMessage(0);
@@ -284,8 +289,14 @@ internal sealed unsafe class App(string appName) : Window
         }
     }
 
-    // The settings window comes with step 7; until then the request is logged.
-    void OpenSettings(string from) => Log.Line($"settings requested by {from}");
+    // Opens the settings window, or brings the open one to the front: the tray reports a key press on its icon twice.
+    void OpenSettings(string from)
+    {
+        Log.Line(settingsWindow.IsOpen ? $"settings requested by {from}: the open window comes to the front"
+            : $"settings requested by {from}");
+        if (!settingsWindow.Open())
+            Log.Line($"settings window not created, error {Marshal.GetLastPInvokeError()}");
+    }
 
     void OnMenu(MenuCommand command)
     {

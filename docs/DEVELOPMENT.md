@@ -64,8 +64,9 @@ bin\LangBlink.exe --profile test --exit                                         
   slightly dark soft edges. Check values there; judge the look on the contact sheet.
 - `dotnet run --project tools/Sheet [-- <file.bmp>]` renders the contact sheet of the bubble, by default
   `bin\sheet-bubble.bmp`.
-- `tools/WinTest` (from step 7) takes `PrintWindow` screenshots of LangBlink's windows and sends them messages
-  (`BM_CLICK`, `TDM_CLICK_BUTTON`).
+- `tools/WinTest\bin\Debug\net11.0-windows\WinTest.exe [--profile <name>] wait|shot|click|set|close <window class>
+  ...` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages, for that profile's instance
+  only; `WinTest` without arguments lists the commands.
 - `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
   http://127.0.0.1:8765/update.json?mode=good`; the modes are in [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on
   a copy outside `bin\`, since the update replaces the exe.
@@ -110,6 +111,7 @@ Windows 11 26100, 2026-12-04, both apps started from the same folder, MB:
 | LangBlink, the fixes from the review | 1.6 / 2.7 | | | 848 KB |
 | LangBlink, step 5 (settings without a window) | 1.6 / 2.7 | | | 872 KB |
 | LangBlink, step 6 (flags) | 1.6 / 2.7 | 1.7 / 2.9 after 40 simulated bubbles with flags | | 1,183 KB |
+| LangBlink, step 7, first sitting (empty settings window) | 1.6 / 2.7 | 2.0 / 3.2 with the window open and 30 s after closing it | | 1,194 KB |
 
 The hour columns come from a 2.5 hour timeline (2026-12-04, 13:12 to 15:42, a reading a minute) during
 normal use, both apps from one scratch folder without the security DLL. Windows trims the working set over
@@ -137,6 +139,7 @@ Exe size of LangBlink by step:
 | Fixes from the review | 2026-12-04 | 868,352 bytes | the crash line, the retries of the tray icon and the lock messages |
 | 5, settings without a window | 2026-12-04 | 892,928 bytes | the settings model 22,016 of it |
 | 6, flags | 2026-12-04 | 1,211,392 bytes | the pack 313,353 of it; PNG through WIC was 54 KB smaller and 0.12 MB more after 40 bubbles |
+| 7, first sitting: WinTest and the empty settings window | 2026-12-04 | 1,222,144 bytes | comctl32 delay-loaded; its first open loads eight more DLLs that stay |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 
