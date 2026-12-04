@@ -1,10 +1,12 @@
+using System.Runtime.InteropServices;
 using Windows.Win32.Foundation;
 using Windows.Win32.System.Registry;
 using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Platform;
 
-// DWORD values of one key under HKEY_CURRENT_USER. Each call opens and closes the key, so no handle stays open.
+// Values of one key under HKEY_CURRENT_USER, DWORD unless a method says otherwise. Each call opens and closes the key,
+// so no handle stays open.
 internal sealed unsafe class Registry(string key)
 {
     // HKCU\Software\LangBlink, or HKCU\Software\LangBlink.<profile> under a profile.
@@ -31,4 +33,61 @@ internal sealed unsafe class Registry(string key)
     // True when the value is gone afterwards, also when it never existed.
     public bool Delete(string name) =>
         RegDeleteKeyValue(HKEY.HKEY_CURRENT_USER, key, name) is WIN32_ERROR.NO_ERROR or WIN32_ERROR.ERROR_FILE_NOT_FOUND;
+    // A REG_SZ value; false when it is missing or of another type, also REG_EXPAND_SZ, which the app never writes.
+    public bool TryReadString(string name, out string value)
+    {
+        value = "";
+        fixed (char* k = key, n = name)
+        {
+            uint size = 0;
+            const REG_ROUTINE_FLAGS Text = REG_ROUTINE_FLAGS.RRF_RT_REG_SZ;
+            if (RegGetValue(HKEY.HKEY_CURRENT_USER, k, n, Text, null, null, &size) != WIN32_ERROR.NO_ERROR)
+                return false;
+            var text = new char[size / sizeof(char) + 1];
+            size = (uint)(text.Length * sizeof(char));
+            fixed (char* t = text)
+                if (RegGetValue(HKEY.HKEY_CURRENT_USER, k, n, Text, null, t, &size) != WIN32_ERROR.NO_ERROR)
+                    return false;
+            value = new string(text, 0, (int)(size / sizeof(char))).TrimEnd((char)0);
+            return true;
+        }
+    }
+
+    public bool WriteString(string name, string value) =>
+        RegSetKeyValue(HKEY.HKEY_CURRENT_USER, key, name, (uint)REG_VALUE_TYPE.REG_SZ,
+            MemoryMarshal.AsBytes((value + (char)0).AsSpan())) == WIN32_ERROR.NO_ERROR;
+
+    // The bytes of a REG_BINARY value that fits into data; false when it is missing, longer or of another type.
+    public bool TryReadBinary(string name, Span<byte> data, out int size)
+    {
+        uint read = (uint)data.Length;
+        WIN32_ERROR result;
+        fixed (char* k = key, n = name)
+        fixed (byte* d = data)
+            result = RegGetValue(HKEY.HKEY_CURRENT_USER, k, n, REG_ROUTINE_FLAGS.RRF_RT_REG_BINARY, null, d, &read);
+        size = result == WIN32_ERROR.NO_ERROR ? (int)read : 0;
+        return result == WIN32_ERROR.NO_ERROR;
+    }
+
+    // The names of the key's values, of any type; none when the key is missing. A name past the buffer is skipped:
+    // no value of the app is that long.
+    public string[] ValueNames()
+    {
+        var names = new List<string>();
+        if (RegOpenKeyEx(HKEY.HKEY_CURRENT_USER, key, 0, REG_SAM_FLAGS.KEY_READ, out HKEY open) != WIN32_ERROR.NO_ERROR)
+            return [];
+        const int Chars = 256;
+        char* name = stackalloc char[Chars];
+        for (uint i = 0; ; i++)
+        {
+            uint length = Chars;
+            WIN32_ERROR result = RegEnumValue(open, i, name, &length, null, null, null, null);
+            if (result == WIN32_ERROR.NO_ERROR)
+                names.Add(new string(name, 0, (int)length));
+            else if (result != WIN32_ERROR.ERROR_MORE_DATA)
+                break;
+        }
+        RegCloseKey(open);
+        return [.. names];
+    }
 }

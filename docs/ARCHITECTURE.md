@@ -238,19 +238,28 @@ See [Seams](#seams-for-later-features).
   value name, field accessor, kind (switch, number, choice), limits and step, unit, tab, group, label, and which
   choices are available in this build. The table drives load, save, clamping, the settings window and the log.
 - Stored under `HKCU\Software\LangBlink` as DWORD values. Only values that differ from the default are stored, so a
-  better default in a new version reaches everyone who never touched that setting.
+  better default in a new version reaches everyone who never touched that setting. A stored choice this build does
+  not offer (a caret choice of `Indicator`, a later `TrayStyle`) loads as the default and goes at the next save.
 - Records that are not settings (last update check, notified version, last run version) live in the `State` subkey.
 - "Start with Windows" is not stored there: it mirrors the `Run` value and Task Manager's `StartupApproved` switch.
+  It is on when the value exists and Task Manager has not disabled it, whichever copy of the exe it names. On points
+  the value at this exe and clears Task Manager's switch; off deletes the value. At start, a value naming an exe
+  that no longer exists is pointed at this one; another copy that still exists keeps it (as in LangCue).
 - `--profile <name>` moves all of it to `HKCU\Software\LangBlink.<name>`, with its own single-instance name, its own
-  log folder `%LOCALAPPDATA%\LangBlink.<name>` and no autostart writes, so tests never touch the user's settings.
-- Parts read the current `Settings` when they act and keep no copies; `App.ApplySettings` clamps, saves, and
-  restarts what depends on a changed value.
+  log folder `%LOCALAPPDATA%\LangBlink.<name>` and no autostart, neither read nor written, so tests never touch the
+  user's settings.
+- A folder uses only those above it, so `Indicator` and `Tray` never see `Settings`: `Settings` turns its values
+  into what they take (`Style` the `BubbleStyle`, `ShowsBubble` the show rule), and `App` reads the current
+  `Settings` when it acts and hands that over. `App.ApplySettings` clamps, saves, and restarts what depends on a
+  changed value.
 
 ### Versions and migration
 
-- `SettingsVersion` (DWORD) stamps the key. The current version is the length of an ordered list of migration
-  steps in `Migrations.cs`; step N moves the stored values from version N to N + 1. They run once at start,
-  before the settings are loaded. A key without values is stamped with the current version and runs nothing.
+- `SettingsVersion` (DWORD) stamps the key. Entry N of the ordered list of steps in `Migrations.cs` brings the
+  stored values from version N - 1 to N; entry 1 is empty (the first layout), so the current version is the length
+  of the list. The steps run before the settings are loaded and before each save, so a save never stamps over
+  values no step has seen. A key without values is stamped with the current version and runs nothing; values
+  without a stamp count as version 1.
 - **A value name is never reused with another meaning.** A change of unit, type or meaning gets a new name, and
   the step converts the old value into it and deletes the old one. So an older exe that meets newer data reads
   only values it understands.
@@ -262,9 +271,10 @@ See [Seams](#seams-for-later-features).
   free function for the rest. A step works on an `ISettingsBag` (read, write, delete by name), so each has a unit
   test with an in-memory bag: values before, values after. A step is safe to run twice.
 - The stamp is written after each step, so a crash half way does not repeat finished steps.
-- Before the first pending step runs, the values are copied to the subkey `Backup` with their old version, one
-  generation, so a bad step can be undone by hand.
-- A step may return one line for the user; the lines are shown once in the "updated from version X" notice.
+- Before the first pending step runs, the DWORD values are copied to the subkey `Backup` with their old version,
+  one generation, so a bad step can be undone by hand. While steps are pending the backup holds `MigrationPending`,
+  so a migration resumed after a crash keeps the backup of the values from before it.
+- A step may carry one fixed line for the user; the lines are shown once in the "updated from version X" notice.
 - A key stamped by a newer version is read as it is: no steps run and the stamp is not lowered.
 
 ### What the user sees

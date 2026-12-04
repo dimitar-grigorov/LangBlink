@@ -6,9 +6,9 @@ review found in the exe (a crash line in the log, retries of the tray icon and t
 display state): 848 KB, 1.6 MB private working set at start. Steps 10 and 11 are done too (the update library:
 protocol logic, WinHTTP transport, verified download and the exe swap, with the fake update server; done early in
 a git worktree with the owner's leave for a second agent), and so are the defects the review found in the library.
-Owner check 1 waits for the owner. The review the owner asked for (architecture, organisation of code and
-documents, this plan; 2026-12-04) marked its changes to the plan "review" below. In progress, in its own worktree
-at the owner's word to run more subagents (2026-12-04): step 5's first sitting (the settings model).
+Step 5's first sitting, the settings model with its tests, is done; nothing calls it yet. Owner check 1 waits for
+the owner. The review the owner asked for (architecture, organisation of code and documents, this plan;
+2026-12-04) marked its changes to the plan "review" below. Next: step 5's second sitting, the wiring.
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in
 order; update this file when a step is done or a decision is made, and remove what is finished.
 
@@ -49,29 +49,27 @@ the release (step 16): they need the owner's eye and nothing else waits for them
 
 ### 5. Settings without a window
 
-Two sittings (review): first the model with its tests (`Settings`, `Schema`, `SettingsStore`, `Migrations`,
-`Autostart`), then the wiring (`App.ApplySettings`, the parts reading the settings, the two rules, the tray menu).
+Two sittings (review). The first is done (2026-12-04): `Settings` with the show rule (`ShowsBubble`) and the
+bubble's look (`Style`), `Schema` (18 rows, both tabs), `SettingsStore`, `Migrations` (version 1, the backup),
+`Autostart`, with 76 tests; ARCHITECTURE.md has what it settled. Nothing calls it yet; with all of it called from
+a probe the exe grew by 22,016 bytes. Left: the wiring.
 
-- **From step 4:** `BubbleStyle` already uses the settings' names (`Opacity`, `TextSize`, `BorderWidth`,
-  `PositionX`, `PositionY`, `DurationMs`, `FadeOutMs`); `Theme` picks `BubbleStyle.Dark` or `.Light`. The
-  window-change and full-screen rules go where the comment in `App.OnLayoutChanged` marks the spot.
-
-- **Build:** `Settings/Settings`, `Schema` (all rows of both tabs), `SettingsStore` (non-default storage, clamp,
-  `State` subkey, profiles), `Migrations` (the step list with version 1, `ISettingsBag`, backup, stamping),
-  `Autostart`. `App.ApplySettings`; the bubble, the watcher and the tray read the settings. `FullScreen` and the
-  window-change rule. Tray menu: "Show the indicator", "Start with Windows".
-- **Port from LangCue:** `settings/*`, `app/autostart.cpp`, `tests/settings_test.cpp`.
-- **Verify:** unit tests: load over defaults, clamp, only non-defaults written, a fresh key is stamped without
-  steps, a made-up step (rename, convert, remove) on an in-memory bag, a step is not repeated after a simulated
-  crash, a newer stamp is left alone, a backup is written once. `reg add "HKCU\Software\LangBlink.test" /v Opacity
-  /t REG_DWORD /d 25 /f`, then `bin\LangBlink.exe --profile test --simulate bg-BG,en-US --count 1 --dump bin\dump`:
-  the dumped background pixel has alpha 64.
-- **Verify, added by the review:** whether a change shows a bubble is one pure function (the `Indicator` setting,
-  the reason of the change with `ShowOnWindowChange`, the full-screen state with `HideInFullScreen`, a preview
-  always) with a unit test per row; `--simulate` cannot test it, since its changes all count as the user's switch.
-  `Autostart` against a scratch key: on, off, switched off in Task Manager (first byte odd), a `Run` value that
-  points at another exe. The theme choice ("Match Windows" from a given app mode) is tested here, where `Theme` is
-  wired, not in step 9.
+- **Build:** load the settings at start and log them (`Schema.Describe`) with the migration notes;
+  `App.ApplySettings` (clamp, save, restart what depends on a changed value). In `App.OnLayoutChanged`, where its
+  comment marks the spot: the show rule, then `Bubble.Show` with `Style(windowsLight)`. `Indicator/FullScreen`
+  (`SHQueryUserNotificationState`), asked only when `HideInFullScreen` is on and the change is not a preview. The
+  Windows app mode for "Match Windows" (`AppsUseLightTheme`; check the name and the change message). Tray menu:
+  "Show the indicator", "Start with Windows" (left out under a profile, where `Autostart.ForApp` is null), and
+  `Autostart.Repair()` at start while it is on, as LangCue does.
+- **From the first sitting:** the class is `LangBlink.Settings.Settings`, so other namespaces name it with its
+  namespace or an alias. `FlagSize`, `Content`, `TrayStyle`, `UpdateCheckDays`, `UpdateAutomatically` and
+  `DiagnosticLog` have rows but no reader before their steps. `RegistryTests.cs` and `PathsTests.cs` use fixed
+  scratch key names: give them the process id as `Scratch.cs` does, so two test runs cannot collide.
+- **Port from LangCue:** `app/app.cpp` (`LoadSettings`, `ApplySettings`, the tray menu items).
+- **Verify:** `reg add "HKCU\Software\LangBlink.test" /v Opacity /t REG_DWORD /d 25 /f`, then
+  `bin\LangBlink.exe --profile test --simulate bg-BG,en-US --count 1 --dump bin\dump`: the dumped background pixel
+  has alpha 64. With `Theme` 1 the dumped background is the light colour; with `Indicator` 3 two simulated changes
+  log no bubble. The log names the stored settings. The start gate (2.0 MB) holds; report the exe size.
 - **Risk (review):** "switched" against "window changed" is new in LangBlink (LangCue's watcher had no reason) and
   has only been seen in unit tests and under `--simulate`. A probe of `LayoutWatcher.Observe` (2026-12-04) showed:
   when some other window holds the foreground for longer than the settle time between the old layout and the new
