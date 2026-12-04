@@ -6,8 +6,11 @@ internal static class Strings
     // The caption of message boxes, and the tray icon's tooltip until it names the language.
     public const string Title = "LangBlink";
 
+    // The first line of the tray menu, greyed.
+    public static string MenuVersion(string version) => $"{Title} {version}";
     public const string MenuShowIndicator = LabelIndicator;
     public const string MenuAutostart = LabelAutostart;
+    public const string MenuSettings = "Settings...";
     public const string MenuExit = "Exit";
 
     // --profile, --simulate, --every, --count and --dump are left out on purpose: they are for tests.
@@ -26,6 +29,16 @@ internal static class Strings
     {
         string text = $"{Title}: {(language.Length > 0 ? language : code)}";
         return layout.Length > 0 && layout != language ? $"{text}\n{layout}" : text;
+    }
+
+    // The notification after a start with another version than the last one; notes are the migration steps' lines.
+    public static string UpdatedTitle(string version) => $"{Title} {version}";
+    public static string UpdatedText(string from, IReadOnlyList<string> notes)
+    {
+        string text = $"Updated from version {from}.";
+        foreach (string note in notes)
+            text += " " + note;
+        return text;
     }
 
     public const string SettingsTitle = "LangBlink settings";
@@ -96,7 +109,10 @@ internal static class Strings
     public const string TrayHidden = "Hidden";
     public const string TrayCode = "Language code";
     public const string TrayFlag = "Flag";
+    public const string HintTrayHidden =
+        "To open the settings while the icon is hidden, start LangBlink again from the Start menu.";
 
     public const string LabelUpdateAutomatically = "Install updates without asking";
     public const string LabelDiagnosticLog = "Write a diagnostic log";
+    public const string ButtonOpenLogFolder = "&Open log folder";
 }

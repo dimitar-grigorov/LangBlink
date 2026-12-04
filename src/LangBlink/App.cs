@@ -17,6 +17,8 @@ internal sealed unsafe class App(string appName) : Window
     // NIN_SELECT | NINF_KEY in shellapi.h, which the metadata lacks
     const uint NIN_KEYSELECT = NIN_SELECT | NINF_KEY;
     const nuint TimerPoll = 1, TimerRetry = 2;
+    // In the State key, as AppUpdate's RegistryUpdateState names it.
+    const string LastVersionName = "LastVersion";
 
     readonly uint taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     readonly Activity activity = new();
@@ -34,11 +36,20 @@ internal sealed unsafe class App(string appName) : Window
     int shownIndicator = IndicatorChoice.Centre;
     // The poll timer's period, 0 while it is stopped; none yet, so that the first Schedule logs even a stop.
     uint pollPeriod = uint.MaxValue;
+    // What the migration steps have to tell the user.
+    readonly List<string> notes = [];
     // Tries left for the tray icon and the lock messages, while one of them is missing.
     int retriesLeft;
+    // The log the command line asked for, which the setting does not switch off.
+    bool logAsked;
+    string? logAskedPath;
 
     public int Run(CommandLine cmd)
     {
+        (logAsked, logAskedPath) = (cmd.Log, cmd.LogPath);
+        // the one setting read ahead of the others, so that the log has the start and a migration too
+        if (new Registry(store.Key).TryRead(nameof(settings.DiagnosticLog), out uint logOn) && logOn != 0)
+            SetLog(true);
         Log.Line($"start version={BuildInfo.Version} profile={cmd.Profile ?? "none"}");
         LoadSettings(cmd.Profile);
         Register(Instance.WindowClass);
@@ -48,7 +59,7 @@ internal sealed unsafe class App(string appName) : Window
             Log.Line($"main window not created, error {Marshal.GetLastPInvokeError()}");
             return 2;
         }
-        tray = new TrayIcon(Hwnd, WM_APP_TRAY);
+        tray = new TrayIcon(Hwnd, WM_APP_TRAY) { Hidden = settings.TrayStyle == TrayChoice.Hidden };
         bubble = new Bubble(cmd.Dump);
         if (!bubble.Create())
             Log.Line($"bubble window not created, error {Marshal.GetLastPInvokeError()}");
@@ -59,20 +70,21 @@ internal sealed unsafe class App(string appName) : Window
         }
         StartWatching();
         AddTray("at start");
-        if (!tray.FromExe)
+        if (!tray.Hidden && !tray.FromExe)
             Log.Line("the exe has no icon resource; the tray shows the system's application icon");
         activity.Start(Hwnd);
         if (!activity.LockMessages)
             StartRetries();
         Schedule();
+        NoticeUpdate();
         if (cmd.Action == CommandAction.OpenSettings)
             OpenSettings("the command line");
 
         MSG msg;
         while (GetMessage(&msg, default, 0, 0) > 0)
         {
-            // Tab, the arrows and Escape in the settings window
-            if (settingsWindow.IsOpen && IsDialogMessage(settingsWindow.Hwnd, &msg))
+            // Ctrl+Tab, then Tab, the arrows and Escape in the settings window
+            if (settingsWindow.IsOpen && (settingsWindow.Shortcut(in msg) || IsDialogMessage(settingsWindow.Hwnd, &msg)))
                 continue;
             TranslateMessage(&msg);
             DispatchMessage(&msg);
@@ -102,7 +114,8 @@ internal sealed unsafe class App(string appName) : Window
                 {
                     RefreshAutostart();
                     OnMenu(TrayMenu.Show(Hwnd, (short)(wp.Value & 0xFFFF), (short)((wp.Value >> 16) & 0xFFFF),
-                        settings.Indicator != IndicatorChoice.Never, autostart is null ? null : settings.Autostart != 0));
+                        TrayMenu.Items(BuildInfo.Version, settings.Indicator != IndicatorChoice.Never,
+                            autostart is null ? null : settings.Autostart != 0)));
                 }
                 else if (ev is NIN_SELECT or NIN_KEYSELECT)
                     OpenSettings("the tray icon");
@@ -134,9 +147,31 @@ internal sealed unsafe class App(string appName) : Window
         return DefWindowProc(Hwnd, msg, wp, lp);
     }
 
+    // Switches the log to where the command line and the setting send it.
+    void SetLog(bool setting)
+    {
+        string? path = Log.Target(logAsked, logAskedPath, setting, () => Paths.DefaultLogFile(appName));
+        if (path is null)
+            Log.Line("log off");
+        Log.Enable(path);
+    }
+
+    // After a start with another version than the last one the tray icon says so once, with the lines of the
+    // migration steps; a first start only records the version.
+    void NoticeUpdate()
+    {
+        Registry state = store.State;
+        state.TryReadString(LastVersionName, out string last);
+        if (last == BuildInfo.Version)
+            return;
+        state.WriteString(LastVersionName, BuildInfo.Version);
+        if (last.Length == 0)
+            return;
+        tray!.Notify(Strings.UpdatedTitle(BuildInfo.Version), Strings.UpdatedText(last, notes));
+    }
+
     void LoadSettings(string? profile)
     {
-        var notes = new List<string>();
         settings = store.Load(notes);
         Log.Line($@"settings in HKCU\{store.Key}: {Schema.Describe(settings)}");
         foreach (string note in notes)
@@ -176,7 +211,19 @@ internal sealed unsafe class App(string appName) : Window
         if (changes.Length == 0)
             return false;
         Log.Line($"settings changed: {changes}");
+        Settings.Settings before = settings;
         settings = next;
+        if (settings.DiagnosticLog != before.DiagnosticLog)
+        {
+            SetLog(settings.DiagnosticLog != 0);
+            if (settings.DiagnosticLog != 0)
+                Log.Line($"log on, version={BuildInfo.Version}, settings: {Schema.Describe(settings)}");
+        }
+        if (settings.TrayStyle != before.TrayStyle)
+        {
+            tray!.Hidden = settings.TrayStyle == TrayChoice.Hidden;
+            AddTray("after the setting changed");
+        }
         if (settings.Indicator != IndicatorChoice.Never)
             shownIndicator = settings.Indicator;
         store.Save(settings);
@@ -265,7 +312,12 @@ internal sealed unsafe class App(string appName) : Window
 
     void AddTray(string when)
     {
-        if (tray!.Add())
+        if (tray!.Hidden)
+        {
+            Log.Line($"no tray icon added {when}: the setting hides it (TrayStyle)");
+            return;
+        }
+        if (tray.Add())
         {
             Log.Line($"tray icon added {when}");
             return;
@@ -285,7 +337,7 @@ internal sealed unsafe class App(string appName) : Window
     void Retry()
     {
         int retry = Tuning.RetryCount - --retriesLeft;
-        if (!tray!.Added && tray.Add())
+        if (tray!.Missing && tray.Add())
             Log.Line($"tray icon added on retry {retry}");
         if (!activity.LockMessages && activity.ListenForLock(Hwnd))
         {
@@ -293,10 +345,10 @@ internal sealed unsafe class App(string appName) : Window
             // the lock state was read again
             Schedule();
         }
-        if ((tray.Added && activity.LockMessages) || retriesLeft == 0)
+        if ((!tray.Missing && activity.LockMessages) || retriesLeft == 0)
         {
             KillTimer(Hwnd, TimerRetry);
-            if (!tray.Added)
+            if (tray.Missing)
                 Log.Line($"tray icon not added after {retry} retries; it follows when the taskbar starts");
             if (!activity.LockMessages)
                 Log.Line($"no session lock messages after {retry} retries");
@@ -327,6 +379,9 @@ internal sealed unsafe class App(string appName) : Window
                 next.Autostart = settings.Autostart == 0 ? 1 : 0;
                 ApplySettings(next);
                 settingsWindow.Show(settings);
+                break;
+            case MenuCommand.OpenSettings:
+                OpenSettings("the tray menu");
                 break;
             case MenuCommand.Exit:
                 Quit("the tray menu");

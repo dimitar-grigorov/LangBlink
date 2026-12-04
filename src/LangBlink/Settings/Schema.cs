@@ -1,4 +1,5 @@
 using System.Text;
+using LangBlink.Platform;
 
 namespace LangBlink.Settings;
 
@@ -41,6 +42,11 @@ internal sealed class SettingRow
     public Func<int, string>? OtherLabel { get; init; }
     // Whether the setting has an effect with these values; the window disables its row when not. Null: always.
     public Func<Settings, bool>? UsedWhen { get; init; }
+    // A text under the row that says what the setting does not; empty for none.
+    public string Hint { get; init; } = "";
+    // A button at the end of the row, with its mnemonic, and what a press does; empty for none.
+    public string Button { get; init; } = "";
+    public Action? Press { get; init; }
 
     public bool Stored => Name.Length > 0;
 
@@ -121,11 +127,11 @@ internal static class Schema
             // with the tray styles
             new(TrayChoice.Code, Strings.TrayCode, available: false),
             new(TrayChoice.Flag, Strings.TrayFlag, available: false),
-        ]),
+        ], hint: Strings.HintTrayHidden),
         Switch("UpdateAutomatically", s => ref s.UpdateAutomatically, Strings.TabAdvanced, Strings.GroupUpdates,
             Strings.LabelUpdateAutomatically),
         Switch("DiagnosticLog", s => ref s.DiagnosticLog, Strings.TabAdvanced, Strings.GroupDiagnostics,
-            Strings.LabelDiagnosticLog),
+            Strings.LabelDiagnosticLog, Strings.ButtonOpenLogFolder, static () => Shell.OpenFolder(Log.Folder())),
     ];
 
     // Brings every value within its limits.
@@ -180,10 +186,11 @@ internal static class Schema
         return next;
     }
 
-    static SettingRow Switch(string name, SettingField field, string tab, string group, string label) => new()
+    static SettingRow Switch(string name, SettingField field, string tab, string group, string label,
+        string button = "", Action? press = null) => new()
     {
         Name = name, Field = field, Kind = SettingKind.Switch, Min = 0, Max = 1, Default = field(defaults), Tab = tab,
-        Group = group, Label = label,
+        Group = group, Label = label, Button = button, Press = press,
     };
 
     static SettingRow Number(string name, SettingField field, int min, int max, int step, string unit, string tab,
@@ -196,7 +203,7 @@ internal static class Schema
     // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand; other
     // names one the choices do not.
     static SettingRow Choice(string name, SettingField field, string tab, string group, string label,
-        SettingChoice[] choices, int max = -1, Func<int, string>? other = null)
+        SettingChoice[] choices, int max = -1, Func<int, string>? other = null, string hint = "")
     {
         int low = int.MaxValue, high = max;
         foreach (SettingChoice choice in choices)
@@ -208,6 +215,7 @@ internal static class Schema
         {
             Name = name, Field = field, Kind = SettingKind.Choice, Min = low, Max = high, Default = field(defaults),
             Tab = tab, Group = group, Label = label, Choices = choices, AnyInRange = max >= 0, OtherLabel = other,
+            Hint = hint,
         };
     }
 }

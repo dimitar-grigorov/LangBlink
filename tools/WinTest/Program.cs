@@ -8,6 +8,11 @@
 //   set <window class> <control id> <value>   an edit's text, a combo box's entry by its text, a check box's 0 or 1,
 //                                             a tab control's tab by its index; the parent is told as after a click
 //   close <window class> [seconds]            WM_CLOSE, then waits until the window is gone (5 s)
+//   list <window class>                       the window's controls from the top of the Z order down, which is the tab
+//                                             order: id, class, place in the window, "hidden" for one not shown
+//   send <window class> <message> [wparam]    posts a message without a pointer, numbers decimal or 0x hex:
+//                                             WM_THEMECHANGED (0x031A) or WM_SYSCOLORCHANGE (0x15) makes the window
+//                                             read its colours again; Windows does not deliver a posted WM_DPICHANGED
 // Exit code 0 when done, 1 when not, 2 for a wrong command line.
 using System.Diagnostics;
 using System.IO.Compression;
@@ -43,6 +48,8 @@ static unsafe class Program
     [DllImport("user32.dll")] static extern bool IsWindow(nint hwnd);
     [DllImport("user32.dll")] static extern int GetDlgCtrlID(nint hwnd);
     [DllImport("user32.dll")] static extern nint GetParent(nint hwnd);
+    // GW_CHILD 5, GW_HWNDNEXT 2
+    [DllImport("user32.dll")] static extern nint GetWindow(nint hwnd, uint which);
     [DllImport("user32.dll")] static extern bool GetWindowRect(nint hwnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool PostMessageW(nint hwnd, uint msg, nuint wp, nint lp);
     [DllImport("user32.dll")] static extern nint SendMessageTimeoutW(nint hwnd, uint msg, nuint wp, nint lp, uint flags, uint ms, out nint result);
@@ -81,6 +88,12 @@ static unsafe class Program
                     return Click(Control(Window(app, rest[1]), int.Parse(rest[2])));
                 case "set" when rest.Count == 4:
                     return Set(Control(Window(app, rest[1]), int.Parse(rest[2])), rest[3]);
+                case "list" when rest.Count == 2:
+                    return List(Window(app, rest[1]));
+                case "send" when rest.Count is 3 or 4:
+                    PostMessageW(Window(app, rest[1]), Number(rest[2]), rest.Count == 4 ? Number(rest[3]) : 0, 0);
+                    Console.WriteLine($"{rest[1]} sent 0x{Number(rest[2]):X4}");
+                    return 0;
                 case "close" when rest.Count is 2 or 3:
                     return Close(app, rest[1], rest.Count == 3 ? Seconds(rest[2]) : 5);
             }
@@ -94,9 +107,24 @@ static unsafe class Program
             return 1;
         }
         Console.Error.WriteLine("WinTest [--profile <name>] wait <class> [seconds] | shot <class> <file.png> | "
-            + "click <class> <id> | set <class> <id> <value> | close <class> [seconds]");
+            + "click <class> <id> | set <class> <id> <value> | close <class> [seconds] | send <class> <message> [wparam] | list <class>");
         return 2;
     }
+
+    static int List(nint window)
+    {
+        GetWindowRect(window, out RECT outer);
+        for (nint child = GetWindow(window, 5); child != 0; child = GetWindow(child, 2))
+        {
+            GetWindowRect(child, out RECT r);
+            Console.WriteLine($"{GetDlgCtrlID(child),4} {ClassOf(child),-18} {r.Left - outer.Left},{r.Top - outer.Top} "
+                + $"{r.Right - r.Left}x{r.Bottom - r.Top}{(IsWindowVisible(child) ? "" : " hidden")}");
+        }
+        return 0;
+    }
+
+    static uint Number(string text) => text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+        ? Convert.ToUInt32(text[2..], 16) : uint.Parse(text);
 
     static double Seconds(string text) => double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 

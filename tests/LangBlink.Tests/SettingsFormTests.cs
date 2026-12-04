@@ -167,4 +167,36 @@ public class SettingsFormTests
         // the settings in force stay as they are until the change is applied
         Assert.Equal(25, settings.Opacity);
     }
+
+    [Fact]
+    public void AHintTakesTwoLinesUnderItsRowAndPushesTheNextGroupDown()
+    {
+        FormLine[] lines = SettingsForm.Plan(autostart: true);
+        int tray = Array.FindIndex(lines, l => l.Row?.Name == "TrayStyle");
+        Assert.Equal(Strings.HintTrayHidden, lines[tray].Row!.Hint);
+        Assert.Equal(23 + 4 + 32, lines[tray].Height);
+        // the next group's title, a group gap below the hint
+        Assert.Null(lines[tray + 1].Row);
+        Assert.Equal(lines[tray].Y + lines[tray].Height + 12, lines[tray + 1].Y);
+        Assert.All(lines.Where(l => l.Row is not null && l.Row.Hint.Length == 0), l => Assert.Equal(23, l.Height));
+    }
+
+    [Fact]
+    public void ARowsButtonKeepsItsMnemonicAndReportsItsPress()
+    {
+        SettingRow log = Row("DiagnosticLog");
+        int index = Array.IndexOf(Schema.Rows, log);
+        Assert.Equal(Strings.ButtonOpenLogFolder, log.Button);
+        Assert.NotNull(log.Press);
+        FormLine[] lines = SettingsForm.Plan(autostart: true, Strings.ButtonReset);
+        char letter = char.ToUpperInvariant(log.Button[log.Button.IndexOf('&') + 1]);
+        Assert.DoesNotContain(lines.Where(l => l.Tab == 1 && l.Row is not null),
+            l => char.ToUpperInvariant(l.Text[l.Text.IndexOf('&') + 1]) == letter);
+        // BN_CLICKED is 0
+        Assert.Same(log, SettingsForm.Pressed(SettingsForm.IdButtonFirst + index, 0));
+        Assert.Null(SettingsForm.Pressed(SettingsForm.IdButtonFirst + index, 1));
+        Assert.Null(SettingsForm.Pressed(SettingsForm.IdButtonFirst + index - 1, 0));
+        Assert.Null(SettingsForm.Pressed(SettingsForm.IdFirst + index, 0));
+        Assert.Null(SettingsForm.Pressed(SettingsForm.IdButtonFirst + Schema.Rows.Length, 0));
+    }
 }

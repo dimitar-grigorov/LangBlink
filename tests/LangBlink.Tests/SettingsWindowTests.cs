@@ -18,9 +18,9 @@ public class SettingsWindowTests
     }
 
     [Theory]
-    [InlineData(96, 8, 160, 25)]
-    [InlineData(144, 12, 240, 38)]
-    [InlineData(192, 16, 320, 50)]
+    [InlineData(96, 8, 160, 23)]
+    [InlineData(144, 12, 240, 35)]
+    [InlineData(192, 16, 320, 46)]
     public void TheButtonSitsBelowTheTabsWithTheSameMarginAround(uint dpi, int margin, int width, int height)
     {
         var tabs = new Size(400, 500);
@@ -43,4 +43,36 @@ public class SettingsWindowTests
 
     static RECT Work(int left, int top, int right, int bottom) =>
         new() { left = left, top = top, right = right, bottom = bottom };
+
+    [Theory]
+    [InlineData(0, false, 1)]
+    [InlineData(1, false, 0)]
+    [InlineData(0, true, 1)]
+    [InlineData(1, true, 0)]
+    public void CtrlTabGoesRoundTheTwoTabs(int tab, bool back, int next) =>
+        Assert.Equal(next, SettingsWindow.NextTab(tab, 2, back));
+
+    [Fact]
+    public void WithMoreTabsBackIsTheOneBefore()
+    {
+        Assert.Equal(2, SettingsWindow.NextTab(0, 3, back: true));
+        Assert.Equal(0, SettingsWindow.NextTab(2, 3, back: false));
+        Assert.Equal(1, SettingsWindow.NextTab(2, 3, back: true));
+    }
+
+    // COLORREFs: red in the low byte
+    const uint Black = 0x000000, White = 0xFFFFFF, Yellow = 0x00FFFF, PageGrey = 0xF9F9F9, DarkBlue = 0x800000;
+
+    [Theory]
+    // the light look of Windows 11: both text colours black on the grey page
+    [InlineData(PageGrey, Black, Black, Black)]
+    // a dark contrast theme: white text on a black page
+    [InlineData(Black, White, White, White)]
+    // a contrast theme whose page has the button face: the button text is the one made to be read on it
+    [InlineData(Black, Black, Yellow, Yellow)]
+    [InlineData(White, DarkBlue, White, DarkBlue)]
+    // equally far: the window text
+    [InlineData(0x808080, Black, Black, Black)]
+    public void TextOnAPageIsTheSystemTextColourThatStandsOutMore(uint page, uint windowText, uint buttonText, uint text) =>
+        Assert.Equal(text, SettingsWindow.TextOn(page, windowText, buttonText));
 }

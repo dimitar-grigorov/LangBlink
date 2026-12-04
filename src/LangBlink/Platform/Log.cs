@@ -23,6 +23,21 @@ internal static unsafe class Log
             file = path;
     }
 
+    // Where the log goes, null for nowhere: the command line decides when it asks for a log, else the setting, which
+    // writes to the default file.
+    public static string? Target(bool commandLine, string? commandLinePath, bool setting, Func<string?> defaultFile) =>
+        commandLine ? commandLinePath ?? defaultFile() : setting ? defaultFile() : null;
+
+    // The folder of the log file, or of the default one while the log is off; null when there is none.
+    public static string? Folder()
+    {
+        string? path;
+        lock (gate)
+            path = file;
+        path ??= App is null ? null : Paths.DefaultLogFile(App);
+        return path is null ? null : Path.GetDirectoryName(Path.GetFullPath(path));
+    }
+
     // The last line before the process ends, written while the log is off too: then to the default log file.
     public static void Crash(string text)
     {
