@@ -1,13 +1,12 @@
 # Roadmap
 
-State on 2026-12-04: steps 1 to 6 and 8 are done (the build skeleton; the app shell with tray icon, menu, command
+State on 2026-12-04: steps 1 to 8 are done (the build skeleton; the app shell with tray icon, menu, command
 line and single instance; layout detection with `--simulate`; the bubble; settings without a window; the flags;
-the installer), with the defects the review found: 1,195 KB, 1.6 MB private working set at start, 1.7 MB after 40
-bubbles. Steps 10 and 11 are done too (the update library: protocol logic, WinHTTP transport, verified download
-and the exe swap, with the fake update server). The look is accepted (owner checks 1 and 2, below); the hand check of step 5 waits
-for the owner until the installer is on their machine. The review the owner asked for (architecture, organisation
-of code and documents, this plan; 2026-12-04) marked its changes to the plan "review" below. In progress in its own
-worktree: step 7's second sitting.
+the settings window with both tabs' rows; the installer), with the defects the review found: 1,223 KB, 1.6 MB
+private working set at start, 1.7 MB after 40 bubbles, 2.0 MB with the settings window open. Steps 10 and 11 are done too (the update library: protocol logic, WinHTTP transport, verified download
+and the exe swap, with the fake update server). The look is accepted (owner checks 1 and 2, below); the owner ran the installer by hand
+and it works (owner check 3, 2026-12-04); the hand check of step 5 waits for the owner. The review the owner asked for (architecture, organisation
+of code and documents, this plan; 2026-12-04) marked its changes to the plan "review" below. Next: step 9.
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in
 order; update this file when a step is done or a decision is made, and remove what is finished.
 
@@ -88,23 +87,19 @@ Flags. Known and accepted for now: 46 flags lose a few emblem shades, a flag enl
 
 ### 7. Settings window, Basic tab
 
-Two sittings (review). The first is done (2026-12-04): `tools/WinTest` and `Settings/SettingsWindow`, the empty
-window with its two tabs that opens by `--settings`, a second start and the tray icon, comes to the front when
-opened again, follows a DPI change and closes with Escape; comctl32 delay-loaded. Exe 1,222,144 bytes; start
-unchanged, 2.0 MB with the window open and 30 s after closing it (step 7, first sitting).
+Built and verified on 2026-12-04 in two sittings (550 tests): `tools/WinTest`, `Settings/SettingsWindow` and
+`SettingsForm` with the rows of both tabs from the schema, instant apply with a preview bubble, "Reset all to
+defaults", the window's size from its rows. Exe 1,251,840 bytes; 1.6 MB at start, 2.0 open after changes, 1.9 30 s
+after closing (gates 4.1 and 2.1). The Advanced rows came early: "Hidden" tray icon, "Install updates without
+asking" and "Write a diagnostic log" are stored but act only from steps 9 and 12; "Check now" and "Open log folder"
+are not built.
 
-- **Build, second sitting:** `SettingsForm` (rows from the schema, instant apply, preview on every change, "Reset
-  all to defaults"); the window's size from its rows instead of the placeholder 440 x 480.
-- **Port from LangCue:** ideas from `app/settings_form.cpp` and `settings_window.cpp`.
-- **Not seen at run time** (one DPI here, no input allowed): a DPI change, Tab, arrows and Escape, the tray icon's
-  click and Enter. They go into owner check 4. Ctrl+Tab does not switch tabs (no property sheet); decide in step 9.
-- **Verify:** after one minute without user input: open with `--profile test --settings`, `WinTest set` the
-  opacity to 25 and the content to "Code only", then `reg query "HKCU\Software\LangBlink.test"` shows `Opacity`
-  0x19 and `Content` 0x1; "Reset all to defaults" leaves only `SettingsVersion`. The log shows a preview bubble
-  per change. `WinTest shot` saves `bin\settings-basic.png`.
-  **Gates:** window open at most start + 2.5 MB; 30 s after closing at most the value before opening + 0.5 MB.
-  If the second gate fails, move the window into its own process as ARCHITECTURE.md describes. Private working set
-  at start unchanged against step 6.
+- **Not seen at run time** (one DPI here, no input allowed): Tab order, mnemonics, typing, the up-down arrows, an
+  open list, a DPI change with rows, Escape, the tray icon's click and Enter. They go into owner check 4. Ctrl+Tab
+  does not switch tabs (no property sheet); decide in step 9.
+- **Known:** the page colour is read once at open (Windows 11 tab pages are grey 249, through uxtheme,
+  delay-loaded); a theme or high contrast change while the window is open is step 9's. The memory 30 s after
+  closing is 0.3 to 0.4 MB over the value before opening against a gate of 0.5: step 9 adds to the same window.
 
 ### 8. Installer
 
@@ -119,32 +114,29 @@ starting. The setup from this step is for the owner's machine only until step 12
   Retry. A real user runs no profile. Adding the Restart Manager to the uninstaller is about 20 lines of `[Code]`.
 - **Known:** a request in the first milliseconds of a start, before the mutex exists, still finds no instance (1 of
   40 `--exit` right after a start).
-- **Not seen:** the wizard's pages, the no-profile paths (the setup closing the owner's LangBlink with `--exit`
-  and starting it again), the uninstall question. All in owner check 3.
-
-> **Owner check 3: the installer by hand.**
-> *What it is about:* the silent paths are tested; the wizard's pages need a person.
-> *Run:* `& "D:\Open Source\LangBlink\bin\LangBlink-Setup.exe"`.
-> *You should see:* no admin prompt; a ready page, a short progress, then a finish page with two ticked boxes,
-> "Start LangBlink when I sign in to Windows" and "Launch LangBlink now". Afterwards LangBlink runs, is in the
-> Start menu and under Apps in Windows Settings. Uninstall from there asks "Also delete your LangBlink
-> settings?" with No as the default (only when a setting was ever changed or the log was on).
-> The two boxes are drawn by our script, not Inno Setup's usual list: they should sit right under the finish text,
-> aligned with it and readable at your scaling. The finish text above them is Inno Setup's own and mentions "the
-> installed shortcuts"; say if it should go.
-> Then, while LangBlink runs: run the setup once more (LangBlink closes and starts again, the first box shows what
-> the tray menu's "Start with Windows" shows), and uninstall from Windows Settings (it closes without asking you to
-> close it). Install it again afterwards to keep it.
-> *Question:* are the pages and texts right? Windows may show a SmartScreen warning because the setup is not
-> signed; that is the code signing decision below.
-> *A yes:* the installer is ready; you can use LangBlink daily from here on, and it goes to colleagues after the
-> updater (step 12).
+- **Seen by the owner** (owner check 3, 2026-12-04): the wizard's pages, the upgrade and the uninstall with their
+  LangBlink running; it works.
 
 ### 9. Settings window: look, Advanced tab, the rest of the tray
 
 - **Build:** a pass over the window's look (spacing, alignment, group titles, tab order, 100 to 200 % scaling),
-  the Advanced tab rows, "Hidden" tray icon with the hint text, the complete tray menu, high contrast
+  "Hidden" tray icon with the hint text, the complete tray menu, high contrast
   colours, the diagnostic log switch and "Open log folder", the "updated from" and first-run notices.
+- **Owner's note (2026-12-04): show that LangBlink started, and help get its icon visible.** Windows 11 puts a
+  new tray icon among the hidden ones (under ^), so after an install nobody sees that LangBlink runs; not at every
+  sign-in; done the way well-made apps do it, no hack. Proposal from the research (2026-12-04), not decided:
+  - The first start the user makes (the setup's "Launch LangBlink now" or the Start menu; the `Run` value gets an
+    `--autostart` argument to tell them apart, the repair at start adds it to an old value) opens the settings
+    window with a welcome bar on top, once, plus a preview bubble. Text: "LangBlink is running. It shows the keyboard
+    language for a moment when you switch it. Its icon is with the hidden icons: click ^ next to the clock. To keep
+    it in view, drag it onto the taskbar, or turn on LangBlink under Other system tray icons in the taskbar
+    settings." Buttons "Open taskbar settings" (`ms-settings:taskbar`) and "OK". A stored flag records that it
+    was shown. EarTrumpet, Twinkle Tray, Greenshot and PowerToys show a first-run window once in the same way.
+  - The tray icon row on the Advanced tab always carries "Can't see the icon? Open taskbar settings".
+  - No reading or writing of `HKCU\Control Panel\NotifyIconSettings`: Microsoft's notification area guidelines
+    say only the user promotes an icon and a program has no way to do it; a tray balloon is for asynchronous news,
+    is transient on Windows 11 and dropped in quiet time. Greenshot's welcome window has a button that writes
+    `IsPromoted` 1, and its own PR #1551 (October 2026) reports Explorer ignoring that on Insider build 26300.
 - **Verify:** unit tests for the theme choice. With `TrayStyle` 3 in the test profile the log says no icon was
   added, and a second start with the same profile opens the settings window (`WinTest wait`).
   `WinTest shot` saves `bin\settings-advanced.png`.
@@ -161,7 +153,11 @@ starting. The setup from this step is for the owner's machine only until step 12
 > `settings-advanced.png`.
 > *You should see:* a standard light Windows window with two tabs; the bubble previews on your monitor at each
 > change; "Reset all to defaults" at the bottom.
-> *Question:* is each setting on the right tab, are the labels clear, is anything missing or too much?
+> Three choices the step made without you: "Reset all to defaults" leaves "Start with Windows" as it is; typing
+> 25 into a number field applies 2, then 25, each with a bubble; a preview bubble shows even for a change that
+> hides the indicator or does not touch the bubble.
+> *Question:* is each setting on the right tab, are the labels clear, is anything missing or too much? Are the
+> three choices above right?
 > *Recommendation:* judge the labels as a colleague who has never seen the app would.
 > *A yes:* freezes the registry value names; after the first release a rename needs a migration step.
 

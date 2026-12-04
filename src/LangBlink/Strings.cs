@@ -29,6 +29,8 @@ internal static class Strings
     }
 
     public const string SettingsTitle = "LangBlink settings";
+    // On every tab; "&" marks its mnemonic, which the labels' automatic ones leave alone.
+    public const string ButtonReset = "&Reset all to defaults";
 
     // The settings: tabs, groups, then each setting with its choices. Schema.cs puts them in order.
     public const string TabBasic = "Basic";

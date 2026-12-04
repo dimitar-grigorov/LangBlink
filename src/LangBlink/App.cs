@@ -167,19 +167,31 @@ internal sealed unsafe class App(string appName) : Window
 
     // Clamps and saves the new values and applies what depends on a changed one; the bubble takes its look from
     // the settings at each show.
-    void ApplySettings(Settings.Settings next)
+    bool ApplySettings(Settings.Settings next)
     {
         Schema.Clamp(next);
         if (next.Autostart != settings.Autostart && autostart?.Set(next.Autostart != 0) != true)
             next.Autostart = settings.Autostart;
         string changes = Schema.Changes(settings, next);
         if (changes.Length == 0)
-            return;
+            return false;
         Log.Line($"settings changed: {changes}");
         settings = next;
         if (settings.Indicator != IndicatorChoice.Never)
             shownIndicator = settings.Indicator;
         store.Save(settings);
+        return true;
+    }
+
+    // A change made in the settings window: applied, then shown as a bubble. Returns the settings now in force.
+    Settings.Settings EditSettings(Settings.Settings next)
+    {
+        if (ApplySettings(next))
+        {
+            InputLayout layout = LayoutNames.For(watcher!.Current);
+            OnLayoutChanged(new LayoutChange(layout, layout, ChangeReason.Preview));
+        }
+        return settings;
     }
 
     // The scripted reading under --simulate, else the focused window's layout.
@@ -243,7 +255,9 @@ internal sealed unsafe class App(string appName) : Window
             return;
         }
         BubbleStyle style = settings.Style(settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight());
-        anchors.Request(change, anchor => bubble!.Show(change.Current.Code, change.Current.Country, style, anchor));
+        // a preview goes to the settings window's monitor, where the user looks
+        anchors.Request(change, anchor => bubble!.Show(change.Current.Code, change.Current.Country, style, anchor),
+            change.Reason == ChangeReason.Preview ? settingsWindow.Hwnd : default);
     }
 
     // EN US 04090409; the handle's low 32 bits, since Windows sign-extends a variant layout's on x64.
@@ -294,7 +308,8 @@ internal sealed unsafe class App(string appName) : Window
     {
         Log.Line(settingsWindow.IsOpen ? $"settings requested by {from}: the open window comes to the front"
             : $"settings requested by {from}");
-        if (!settingsWindow.Open())
+        RefreshAutostart();
+        if (!settingsWindow.Open(settings, autostart is not null, EditSettings))
             Log.Line($"settings window not created, error {Marshal.GetLastPInvokeError()}");
     }
 
@@ -306,10 +321,12 @@ internal sealed unsafe class App(string appName) : Window
             case MenuCommand.ToggleIndicator:
                 next.Indicator = settings.Indicator == IndicatorChoice.Never ? shownIndicator : IndicatorChoice.Never;
                 ApplySettings(next);
+                settingsWindow.Show(settings);
                 break;
             case MenuCommand.ToggleAutostart:
                 next.Autostart = settings.Autostart == 0 ? 1 : 0;
                 ApplySettings(next);
+                settingsWindow.Show(settings);
                 break;
             case MenuCommand.Exit:
                 Quit("the tray menu");

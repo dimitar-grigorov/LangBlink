@@ -66,7 +66,8 @@ bin\LangBlink.exe --profile test --exit                                         
   `bin\sheet-bubble.bmp`.
 - `tools/WinTest\bin\Debug\net11.0-windows\WinTest.exe [--profile <name>] wait|shot|click|set|close <window class>
   ...` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages, for that profile's instance
-  only; `WinTest` without arguments lists the commands.
+  only; `WinTest` without arguments lists the commands. The settings window's control ids: tabs 100 (`set` 0 or
+  1), "Reset all to defaults" 101, a setting's row 200 plus its index in `Schema.Rows` (Content 201, Opacity 205).
 - `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
   http://127.0.0.1:8765/update.json?mode=good`; the modes are in [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on
   a copy outside `bin\`, since the update replaces the exe.
@@ -142,6 +143,7 @@ Exe size of LangBlink by roadmap step:
 | 6, flags | 2026-12-04 | 1,211,392 bytes | the pack 313,353 of it; PNG through WIC was 54 KB smaller and 0.12 MB more after 40 bubbles |
 | 7, first sitting: WinTest and the empty settings window | 2026-12-04 | 1,222,144 bytes | comctl32 delay-loaded; its first open loads eight more DLLs that stay |
 | 8, installer | 2026-12-04 | 1,223,168 bytes | `Instance` waits for a starting instance; `LangBlink-Setup.exe` 2,573 KB, start 1.6 MB |
+| 7, second sitting: the rows of both tabs | 2026-12-04 | 1,251,840 bytes | uxtheme delay-loaded for the page colour; open 2.0 MB, 1.9 30 s after closing |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 
