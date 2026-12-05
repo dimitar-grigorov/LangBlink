@@ -32,8 +32,8 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
   Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, CommandLine, Instance, Bmp,
                               WindowsTheme, Shell, Clipboard; Worker (step 12)
   Layouts/                    InputLayout, LayoutReader, LayoutWatcher, Activity, LayoutNames, ScriptedLayouts
-  Indicator/                  Bubble, BubbleRenderer, BubbleImage, BubbleStyle, Placement, Anchor, CenterAnchor,
-                              FullScreen, Flags
+  Indicator/                  Bubble, BubbleWindow, BubbleRenderer, BubbleImage, BubbleStyle, Placement, Anchor,
+                              CenterAnchor, FullScreen, Flags
   Tray/                       TrayIcon, TrayMenu; TrayArt (step 16)
   Settings/                   Settings, Schema, SettingsStore, Migrations, Autostart; SettingsWindow,
                               SettingsForm, WelcomeBar, ProblemReport
@@ -77,12 +77,14 @@ poll timer (50 ms)                         settings window (preview)
    Activity: idle, locked, display off?         |
    LayoutReader.ReadFocused()                   |
    LayoutWatcher.Observe()  -> LayoutChange ----+--> App.OnLayoutChanged(change)
-                                                       Settings.HiddenBecause(reason, FullScreen)? log, no bubble
-                                                       anchors.Request(change, anchor => Bubble.Show(...), window)
+                                                       Settings.HiddenBecause(reason)? log, no bubble
+                                                       anchors.Request(change, monitor choice, targets => ..., window)
+                                                         FullScreen.Uncovered(targets, ...) -> the monitors left
+                                                         Bubble.Show(..., anchors)
                                                        TrayIcon.Update(layout), after the bubble
-Bubble.Show: BubbleRenderer.Render(code, country, style, dpi) -> BubbleImage
-             Placement.Place(anchor, width, height, positionX, positionY) -> point
-             UpdateLayeredWindow, hold timer, fade timer
+Bubble.Show: BubbleRenderer.Render(code, country, style, dpi) -> BubbleImage, once per DPI
+             Placement.Place(anchor, width, height, positionX, positionY) -> point, per monitor
+             UpdateLayeredWindow per window, one hold timer, one fade timer
 ```
 
 `LayoutChange` carries the previous and the new `InputLayout` and why it happened (`Switched` by the user in the
@@ -154,7 +156,7 @@ schema and `prefs.js`):
   5, border 1), a size row disabled while its part is hidden, "Reset all to defaults", a live preview on every
   change.
 - Not taken: the colour emoji flag (LangBlink draws flat flags) and GNOME's current monitor (LangBlink uses the
-  monitor of the window in front).
+  monitor of the window in front unless "Show on" says otherwise).
 
 ### Rendering
 
@@ -165,31 +167,40 @@ GDI is out of resources. It draws with plain GDI into a DIB section:
 white text on black gives the coverage of each pixel, then one pass composes text, flag, border and the rounded
 background. No Direct2D, DirectWrite or WARP.
 
-`Bubble` owns one layered window (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST |
-WS_EX_NOACTIVATE`), created at start and hidden. `Show` renders, calls `UpdateLayeredWindow` and frees the bitmap:
-the window keeps its own copy. The fade is a 15 ms timer that lowers `SourceConstantAlpha` with an ease-out curve,
-not a DWM animation, because animations are off in remote sessions. A change while the bubble is visible redraws it
-and restarts the hold.
+`Bubble` owns a layered window per monitor it shows on (`BubbleWindow`: `WS_EX_LAYERED | WS_EX_TRANSPARENT |
+WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`); the first is created at start and hidden, the others when a
+show needs them, and they go with the next show on fewer monitors or on `WM_DISPLAYCHANGE`, which also hides the
+bubble. `Show` renders once per DPI, calls `UpdateLayeredWindow` for each window and frees the bitmaps: each window
+keeps its own copy. The hold and fade timers live on the first window and drive every window, so all of them fade
+together. The fade is a 15 ms timer that lowers `SourceConstantAlpha` with an ease-out curve, not a DWM animation,
+because animations are off in remote sessions. A change while the bubble is visible redraws it and restarts the hold.
 
 ### Placement
 
 `Placement.Place(anchor, width, height, positionX, positionY)` is pure and tested. An `Anchor` is either a monitor
 (centre mode) or a caret rectangle (caret module). For a monitor: the bubble's centre sits at the horizontal
 position setting (50 % of the width by default) and the vertical one (70 % of the height by default) of the full
-monitor rectangle, clamped to the monitor. The monitor is the one that holds the foreground window, the primary one
-when there is no such window. A preview appears on the settings window's monitor. While "Keep the preview shown" is
-on, `Placement.Beside(window, monitor, width, height, gap)` puts it next to the settings window instead: right of
-it, else left, below, above, else at the monitor's right edge, so it never covers the window.
+monitor rectangle, clamped to the monitor. Which monitors, "Show on" decides: the one that holds the foreground
+window (the default), the one with the mouse pointer, the primary one, or every monitor, each bubble at the same
+percentages of its own monitor and drawn at its DPI. `Placement.Targets(monitors, choice, active, pointer)` picks
+them from the monitors `EnumDisplayMonitors` lists at the show; a named monitor that is not in that list (no window
+in front, the pointer unreadable, a monitor removed since) gives the primary one. A preview, single or kept,
+appears on the settings window's monitor whatever the choice. While "Keep the preview shown" is on,
+`Placement.Beside(window, monitor, width, height, gap)` puts it next to the settings window instead: right of it,
+else left, below, above, else at the monitor's right edge, so it never covers the window.
 
-`anchors.Request(change, reply, window)` is the seam for the caret module; a preview passes the settings window.
-`CenterAnchor` answers at once on the UI thread. See [Seams](#seams-for-later-features).
+`anchors.Request(change, choice, reply, window)` is the seam for the caret module; a preview passes the settings
+window. `CenterAnchor` answers at once on the UI thread. See [Seams](#seams-for-later-features).
 
 ### When the bubble does not show
 
 - "Show the indicator" is off (`Indicator` 3, "Never"). This is the only way to turn the indicator off.
 - `SHQueryUserNotificationState` reports an exclusive full-screen Direct3D app or presentation mode, and "Hide in
-  games and presentations" is on. A window that merely covers the monitor (a browser in F11, a full-screen editor,
-  a remote desktop) still gets the bubble: it appears only after the user switched the layout themselves.
+  games and presentations" is on. `FullScreen.Uncovered` decides per monitor: a game keeps the bubble off its own
+  monitor only, the one of the window in front (all of them when that cannot be read); presentation mode, a switch
+  for the whole session, keeps it off every monitor. A window that merely covers the monitor (a browser in F11, a
+  full-screen editor, a remote desktop) still gets the bubble: it appears only after the user switched the layout
+  themselves.
 - The change came from another window coming to the front and "Also show when switching to a window with another
   language" is off.
 
@@ -337,7 +348,8 @@ orientation ([what was taken](#taken-from-the-gnome-extension)).
 |---|---|---|---|---|
 | Show | Show the indicator (a check box) | `Indicator` 0 checked, 3 unchecked | 0 | the list "In the center of the screen", "At the text caret, in the center when no caret is found", "At the text caret only", "Never" (0, 1, 2, 3) comes back with the caret module |
 | Show | Content: "Flag and code", "Code only", "Flag only" | `Content` 0, 1, 2 | 0 | |
-| Position | Horizontal position (% of width) | `PositionX` | 50 | 0 to 100, step 5; a later "Show on" (which monitor) row goes into this group |
+| Position | Show on: "The monitor of the active window", "The monitor with the mouse pointer", "The primary monitor", "All monitors" | `ShowOn` 0, 1, 2, 3 | 0 | a preview stays on the settings window's monitor |
+| Position | Horizontal position (% of width) | `PositionX` | 50 | 0 to 100, step 5 |
 | Position | Vertical position (% of height) | `PositionY` | 70 | 0 to 100, step 5 |
 | Timing | Duration (ms) | `DurationMs` | 800 | 200 to 5000, step 100 |
 | Timing | Fade-out (ms) | `FadeOutMs` | 150 | 0 to 2000, step 50 |
@@ -384,10 +396,10 @@ manifest, the message font, per-monitor DPI with a new layout on `WM_DPICHANGED`
 (`IsDialogMessage`, tab order equals creation order, which follows the visual order top to bottom, mnemonics
 without clashes per tab, Ctrl+Tab and Ctrl+Page Down between the tabs as in a property sheet, handled for the
 window's own key messages). OK is the default button (`IDOK`), and Escape's `IDCANCEL` and `WM_CLOSE` count as OK.
-An up-down button is no tab stop; its edit carries the label as its name for Narrator. The tallest tab (General)
-sets the window's height: 558 DIPs with "Start with Windows" and the welcome, so 976 px at 175 %, inside the 996
-px of a 1080p work area (computed). A window taller than its monitor's work area switches to compact spacing,
-44 DIPs less (`SettingsWindow.Fit`). It follows the Windows light look; a dark window is a later idea.
+An up-down button is no tab stop; its edit carries the label as its name for Narrator. The tallest tab (Indicator)
+sets the window's height: 563 DIPs with the welcome, so 985 px at 175 %, inside the 996 px of a 1080p work area
+(computed). A window taller than its monitor's work area switches to compact spacing, 42 DIPs less
+(`SettingsWindow.Fit`). It follows the Windows light look; a dark window is a later idea.
 
 The window is created when opened and destroyed when closed, with its fonts. It talks to the app through one call,
 `App.EditSettings`: apply, preview when something changed, and return the settings in force. The page takes the
@@ -571,12 +583,12 @@ at most 450 KB, the updater at most 400 KB, the whole exe stays under 2.0 MB.
 ## Seams for later features
 
 - **Caret placement.** A folder `Indicator/Caret/` with a `CaretAnchor` that implements the same `Request(change,
-  reply, window)` as `CenterAnchor`: it starts a worker thread, tries the Win32 caret, MSAA and UI Automation in
-  turn with a deadline, and replies on the UI thread with a caret rectangle, or with the monitor when the mode allows
-  the fallback. `App` picks the anchor source from the `Indicator` setting; the two caret choices become available in
-  the schema. Nothing else changes. COM calls use source-generated or struct-based interop, which NativeAOT needs.
-  The rules that came from the predecessor stay: every call into another process off the UI thread with a timeout, never
-  UI Automation on `Chrome_*` or `Mozilla*` windows.
+  choice, reply, window)` as `CenterAnchor`: it starts a worker thread, tries the Win32 caret, MSAA and UI
+  Automation in turn with a deadline, and replies on the UI thread with a caret rectangle, or with the monitor when
+  the mode allows the fallback. `App` picks the anchor source from the `Indicator` setting; the two caret choices
+  become available in the schema. Nothing else changes. COM calls use source-generated or struct-based interop,
+  which NativeAOT needs. The rules that came from the predecessor stay: every call into another process off the UI thread
+  with a timeout, never UI Automation on `Chrome_*` or `Mozilla*` windows.
 - **Input-method features.** `InputLayout` can grow fields (an IME's conversion mode) filled by `LayoutReader`;
   `LayoutChange` already carries both layouts and the reason. A feature subscribes by a call in
   `App.OnLayoutChanged`.

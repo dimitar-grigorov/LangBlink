@@ -1,10 +1,35 @@
 using System.Drawing;
 using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
 
 namespace LangBlink.Indicator;
 
 internal static class Placement
 {
+    // From the monitors there are now: every one, or the one the choice names; the primary one when that is not in the
+    // list, as with no window in front or a monitor removed since it was asked for. active and pointer are the
+    // monitors of the window in front and of the pointer, default when there is none.
+    public static Anchor[] Targets(Anchor[] monitors, BubbleMonitor choice, HMONITOR active, HMONITOR pointer)
+    {
+        if (choice == BubbleMonitor.All)
+            return monitors;
+        HMONITOR wanted = choice switch
+        {
+            BubbleMonitor.ActiveWindow => active,
+            BubbleMonitor.Pointer => pointer,
+            _ => default,
+        };
+        Anchor? primary = null;
+        foreach (Anchor monitor in monitors)
+        {
+            if (!wanted.IsNull && monitor.Handle == wanted)
+                return [monitor];
+            if (monitor.Primary)
+                primary ??= monitor;
+        }
+        return primary is not null ? [primary] : monitors.Length > 0 ? [monitors[0]] : [];
+    }
+
     // The centre at the position in percent, then moved as little as needed to keep all of it on the monitor.
     public static Point Place(Anchor anchor, int width, int height, int positionX, int positionY)
     {

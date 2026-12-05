@@ -20,6 +20,11 @@ internal static class ThemeChoice
     public const int Dark = 0, Light = 1, MatchWindows = 2;
 }
 
+internal static class ShowOnChoice
+{
+    public const int ActiveWindow = 0, Pointer = 1, Primary = 2, All = 3;
+}
+
 internal static class TrayChoice
 {
     public const int AppIcon = 0, Code = 1, Flag = 2, Hidden = 3;
@@ -30,6 +35,7 @@ internal sealed class Settings
 {
     public int Indicator = IndicatorChoice.Centre;
     public int Content = ContentChoice.FlagAndCode;
+    public int ShowOn = ShowOnChoice.ActiveWindow;
     // Where the bubble's centre sits, in percent of the monitor's width and height.
     public int PositionX = 50;
     public int PositionY = 70;
@@ -58,10 +64,8 @@ internal sealed class Settings
     // A changed copy goes through App.ApplySettings. Shallow, which is a full copy while every field is an int.
     public Settings Copy() => (Settings)MemberwiseClone();
 
-    // A preview shows whatever the settings say, or the settings window could not show the look.
-    public bool ShowsBubble(ChangeReason reason, bool fullScreen) => HiddenBecause(reason, fullScreen) is null;
-
-    // For the log; null when the bubble shows.
+    // For the log; null when the bubble shows. A preview shows whatever the settings say, or the settings window could
+    // not show the look. fullScreen: a full-screen app holds every monitor the bubble would go to.
     public string? HiddenBecause(ChangeReason reason, bool fullScreen) =>
         reason == ChangeReason.Preview ? null
         : Indicator == IndicatorChoice.Never ? "the indicator is off (Indicator)"
@@ -69,6 +73,14 @@ internal sealed class Settings
             ? "another window came to the front (ShowOnWindowChange is off)"
         : fullScreen && HideInFullScreen != 0 ? "a full-screen app or a presentation (HideInFullScreen)"
         : null;
+
+    public BubbleMonitor Monitor => ShowOn switch
+    {
+        ShowOnChoice.Pointer => BubbleMonitor.Pointer,
+        ShowOnChoice.Primary => BubbleMonitor.Primary,
+        ShowOnChoice.All => BubbleMonitor.All,
+        _ => BubbleMonitor.ActiveWindow,
+    };
 
     // windowsLight is the Windows app mode ("Light" under Colors).
     public bool LightColours(bool windowsLight) =>

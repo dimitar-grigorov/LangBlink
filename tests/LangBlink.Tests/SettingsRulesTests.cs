@@ -40,7 +40,6 @@ public class SettingsRulesTests
         {
             Indicator = indicator, ShowOnWindowChange = showOnWindowChange, HideInFullScreen = hideInFullScreen,
         };
-        Assert.Equal(shows, s.ShowsBubble((ChangeReason)reason, fullScreen));
         Assert.Equal(shows, s.HiddenBecause((ChangeReason)reason, fullScreen) is null);
     }
 

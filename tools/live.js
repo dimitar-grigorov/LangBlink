@@ -24,6 +24,7 @@
 //               and no dialog of its own; --silent turns on "Install updates without asking" and waits for the
 //               restart; --notray hides the tray icon, then after 10 s without input waits for the question that opens
 //               unasked, its screenshot, and "Not now".
+// --show-on <0-3> starts with that "Show on" choice (ShowOn: active window, pointer, primary, all monitors).
 // --series reads at several times after each state instead of once, to see when the numbers settle. --times <n> is
 // the number of checks of repeat and offline (3).
 // --newer <exe> is the version the fake server offers (bin\99.0.0\LangBlink.exe, "build --version 99.0.0"), --port
@@ -38,7 +39,7 @@ const Settings = "LangBlink.Settings";
 // WelcomeBar.IdOk in the exe, "Got it"
 const WELCOME_OK = "103";
 // SettingsWindow's tabs, Reset and Cancel; SettingsForm's ids: 200 plus a row's place in Schema.Rows, 400 the kept preview.
-const TABS = "100", RESET = "101", CANCEL = "104", CONTENT = "201", OPACITY = "209", KEEP_PREVIEW = "400";
+const TABS = "100", RESET = "101", CANCEL = "104", CONTENT = "201", OPACITY = "210", KEEP_PREVIEW = "400";
 // The modes whose download succeeds, and those whose download fails after the question.
 const installs = ["good", "long", "trickle"], failsDownload = ["badhash", "stall", "resetfile", "short"];
 // A task dialog's class, its TDM_CLICK_BUTTON, UpdateDialog's button ids and InstanceCommand.CheckForUpdates.
@@ -64,6 +65,7 @@ function parseArgs(args) {
     else if (a === "--silent") o.silent = true;
     else if (a === "--notray") o.notray = true;
     else if (a === "--times" && /^\d+$/.test(args[i + 1] || "")) o.times = Number(args[++i]);
+    else if (a === "--show-on" && /^[0-3]$/.test(args[i + 1] || "")) o.showOn = args[++i];
     else if (a === "cycle" && /^\d+$/.test(args[i + 1] || "")) o.checks.push({ name: a, count: Number(args[++i]) });
     else if ((a === "update" || a === "auto") && /^[a-z0-9]+$/.test(args[i + 1] || "")) o.checks.push({ name: a, mode: args[++i] });
     else if (["start", "settings", "cycle", "bubbles", "welcome"].includes(a)) o.checks.push({ name: a, count: 10 });
@@ -174,6 +176,7 @@ async function main() {
         if (o.notray) run("reg", ["add", key, "/v", "TrayStyle", "/t", "REG_DWORD", "/d", "3", "/f"]);
       }
     }
+    if (o.showOn) run("reg", ["add", key, "/v", "ShowOn", "/t", "REG_DWORD", "/d", o.showOn, "/f"]);
     const started = o.checks[0].name === "welcome" ? 0 : launch("--autostart", ...extra);
 
     for (const c of o.checks) {
@@ -226,10 +229,12 @@ async function main() {
         }
       } else if (c.name === "bubbles") {
         if (!bubbles) { console.log("bubbles skipped: the session is locked or the display off"); continue; }
-        await waitFor(() => (fs.readFileSync(log, "utf8").match(/ change /g) || []).length >= 3, 15000, "three changes in the log");
+        // the log appears only once the app has started
+        await waitFor(() => (logText().match(/ change /g) || []).length >= 3, 15000, "three changes in the log");
         await readings("after 3 bubbles", "closed");
         const lines = fs.readFileSync(log, "utf8").split(/\r?\n/);
         console.log(`log: ${lines.filter(l => l.includes(" change ")).length} changes, ${lines.filter(l => l.includes("no bubble")).length} without a bubble`);
+        for (const line of lines.filter(l => /settings in |bubble \S+ at /.test(l))) console.log(`log: ${line}`);
       } else if (c.name === "welcome") {
         // the window opens with the start, so the wait for no input comes before it
         console.log(`bubbles can show: ${bubblesCanShow()}`);

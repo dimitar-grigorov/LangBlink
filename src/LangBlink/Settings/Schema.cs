@@ -95,7 +95,13 @@ internal static class Schema
             new(ContentChoice.CodeOnly, Strings.ContentCodeOnly),
             new(ContentChoice.FlagOnly, Strings.ContentFlagOnly),
         ]),
-        // "Show on" (which monitor) comes into this group
+        Choice("ShowOn", s => ref s.ShowOn, Strings.TabIndicator, Strings.GroupPosition, Strings.LabelShowOn,
+        [
+            new(ShowOnChoice.ActiveWindow, Strings.ShowOnActiveWindow),
+            new(ShowOnChoice.Pointer, Strings.ShowOnPointer),
+            new(ShowOnChoice.Primary, Strings.ShowOnPrimary),
+            new(ShowOnChoice.All, Strings.ShowOnAll),
+        ]),
         Number("PositionX", s => ref s.PositionX, 0, 100, 5, Strings.UnitPercentOfWidth, Strings.TabIndicator,
             Strings.GroupPosition, Strings.LabelPositionX),
         Number("PositionY", s => ref s.PositionY, 0, 100, 5, Strings.UnitPercentOfHeight, Strings.TabIndicator,

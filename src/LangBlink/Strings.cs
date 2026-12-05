@@ -153,6 +153,12 @@ internal static class Strings
     public const string ContentCodeOnly = "Code only";
     public const string ContentFlagOnly = "Flag only";
 
+    public const string LabelShowOn = "Show on";
+    public const string ShowOnActiveWindow = "The monitor of the active window";
+    public const string ShowOnPointer = "The monitor with the mouse pointer";
+    public const string ShowOnPrimary = "The primary monitor";
+    public const string ShowOnAll = "All monitors";
+
     public const string LabelPositionX = "Horizontal position";
     public const string LabelPositionY = "Vertical position";
 

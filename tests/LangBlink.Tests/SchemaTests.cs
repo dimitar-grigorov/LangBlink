@@ -28,8 +28,8 @@ public class SchemaTests
     public void TheRegistryNamesAreTheDocumentedOnes() =>
         Assert.Equal(
         [
-            "Indicator", "Content", "PositionX", "PositionY", "DurationMs", "FadeOutMs", "ShowOnWindowChange",
-            "HideInFullScreen", "Theme", "Opacity", "BorderWidth", "FlagSize", "TextSize", "", "TrayStyle",
+            "Indicator", "Content", "ShowOn", "PositionX", "PositionY", "DurationMs", "FadeOutMs",
+            "ShowOnWindowChange", "HideInFullScreen", "Theme", "Opacity", "BorderWidth", "FlagSize", "TextSize", "", "TrayStyle",
             "UpdateCheckDays", "UpdateAutomatically", "DiagnosticLog",
         ], Schema.Rows.Select(r => r.Name));
 

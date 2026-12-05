@@ -2,6 +2,7 @@ using System.Drawing;
 using LangBlink.Indicator;
 using LangBlink.Settings;
 using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
 
 namespace LangBlink.Tests;
 
@@ -65,6 +66,69 @@ public class PlacementTests
         Assert.Equal(new Point(0, 0), Placement.Place(Monitor(0, 0, 80, 30), 100, 40, 50, 50));
 
     static RECT Box(int left, int top, int right, int bottom) => new() { left = left, top = top, right = right, bottom = bottom };
+
+    // Handle 1 the primary at 100 %, 2 a 150 % monitor right of it and higher up, 3 a 125 % one on the left.
+    static readonly Anchor[] Three =
+    [
+        new(Box(0, 0, 1920, 1080), 96, (HMONITOR)(nint)1, primary: true),
+        new(Box(1920, -200, 4480, 1240), 144, (HMONITOR)(nint)2),
+        new(Box(-1280, 0, 0, 1024), 120, (HMONITOR)(nint)3),
+    ];
+
+    // choice: the setting ShowOn
+    static int[] TargetHandles(Anchor[] monitors, int choice, int active, int pointer) =>
+        Array.ConvertAll(Placement.Targets(monitors, new Settings.Settings { ShowOn = choice }.Monitor,
+            (HMONITOR)(nint)active, (HMONITOR)(nint)pointer), m => (int)(nint)m.Handle);
+
+    // the monitors of the window in front and of the pointer, 0 for none; 9 a monitor that is gone
+    [Theory]
+    [InlineData(ShowOnChoice.ActiveWindow, 2, 3, new[] { 2 })]
+    // no window in front, as on the lock screen
+    [InlineData(ShowOnChoice.ActiveWindow, 0, 3, new[] { 1 })]
+    // the window's monitor was removed between the change and the show
+    [InlineData(ShowOnChoice.ActiveWindow, 9, 3, new[] { 1 })]
+    // the pointer on a secondary monitor, the window in front on the other one
+    [InlineData(ShowOnChoice.Pointer, 2, 3, new[] { 3 })]
+    [InlineData(ShowOnChoice.Pointer, 2, 0, new[] { 1 })]
+    [InlineData(ShowOnChoice.Pointer, 2, 9, new[] { 1 })]
+    [InlineData(ShowOnChoice.Primary, 2, 3, new[] { 1 })]
+    [InlineData(ShowOnChoice.Primary, 0, 0, new[] { 1 })]
+    [InlineData(ShowOnChoice.All, 2, 3, new[] { 1, 2, 3 })]
+    [InlineData(ShowOnChoice.All, 0, 0, new[] { 1, 2, 3 })]
+    public void EachChoiceNamesItsMonitors(int choice, int active, int pointer, int[] handles) =>
+        Assert.Equal(handles, TargetHandles(Three, choice, active, pointer));
+
+    [Theory]
+    [InlineData(ShowOnChoice.ActiveWindow)]
+    [InlineData(ShowOnChoice.Pointer)]
+    [InlineData(ShowOnChoice.Primary)]
+    [InlineData(ShowOnChoice.All)]
+    public void ARemovedMonitorIsNeverATarget(int choice)
+    {
+        // monitor 2 went away after it was asked for: the list read at the show no longer has it
+        Anchor[] left = [Three[0], Three[2]];
+        Assert.DoesNotContain(2, TargetHandles(left, choice, 2, 2));
+        Assert.Empty(TargetHandles([], choice, 2, 2));
+    }
+
+    [Fact]
+    public void WithoutAPrimaryInTheListTheFirstMonitorStandsIn() =>
+        Assert.Equal([3], TargetHandles([Three[2], Three[1]], ShowOnChoice.Primary, 0, 0));
+
+    [Fact]
+    public void AllMonitorsGetTheSamePlaceAtTheirOwnDpi()
+    {
+        BubbleStyle style = new Settings.Settings().Style(windowsLight: false);
+        foreach (Anchor monitor in Placement.Targets(Three, BubbleMonitor.All, default, default))
+        {
+            using BubbleImage image = BubbleRenderer.Render("BG", "BG", style, monitor.Dpi)!;
+            Point at = Placement.Place(monitor, image.Width, image.Height, style.PositionX, style.PositionY);
+            RECT m = monitor.Monitor;
+            Assert.Equal(m.left + (m.right - m.left) / 2, at.X + image.Width / 2, tolerance: 1);
+            Assert.Equal(m.top + (m.bottom - m.top) * 7 / 10, at.Y + image.Height / 2, tolerance: 1);
+        }
+        Assert.Equal([96u, 144u, 120u], Array.ConvertAll(Placement.Targets(Three, BubbleMonitor.All, default, default), m => m.Dpi));
+    }
 
     // The kept preview: the settings window's rectangle; where the 100x40 bubble goes with a gap of 12.
     [Theory]

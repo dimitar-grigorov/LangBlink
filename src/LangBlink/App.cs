@@ -7,6 +7,8 @@ using LangBlink.Settings;
 using LangBlink.Tray;
 using LangBlink.Updates;
 using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.UI.Shell;
 using Windows.Win32.UI.WindowsAndMessaging;
 using static Windows.Win32.PInvoke;
 
@@ -134,6 +136,11 @@ internal sealed unsafe class App(string appName) : Window
                 if (activity.OnMessage(msg, wp.Value, lp.Value))
                     Schedule();
                 return DefWindowProc(Hwnd, msg, wp, lp);
+            case WM_DISPLAYCHANGE:
+                bubble?.Release();
+                if (settingsWindow.KeepPreview)
+                    Preview();
+                return default;
             case WM_APP_TRAY:
                 // NOTIFYICON_VERSION_4: the event in the low word of lParam, the anchor point in wParam
                 uint ev = (uint)(lp.Value & 0xFFFF);
@@ -357,26 +364,38 @@ internal sealed unsafe class App(string appName) : Window
     void OnLayoutChanged(LayoutChange change)
     {
         Log.Line($"change {Describe(change.Previous)} -> {Describe(change.Current)}, {change.ReasonText}");
-        // Windows is asked only when its answer can hide this bubble
-        bool fullScreen = settings.HideInFullScreen != 0 && change.Reason != ChangeReason.Preview
-            && settings.ShowsBubble(change.Reason, fullScreen: false) && FullScreen.Now();
-        if (settings.HiddenBecause(change.Reason, fullScreen) is string why)
+        if (settings.HiddenBecause(change.Reason, fullScreen: false) is string why)
             Log.Line($"no bubble for {change.Current.Code}: {why}");
         else
-        {
-            BubbleStyle style = settings.Style(settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight(),
-                WindowsTheme.Contrast());
             // a preview goes to the settings window's monitor, where the user looks; a kept one, and any bubble while
             // it is kept, stays beside the window
-            RECT? beside = null;
-            if (settingsWindow.KeepPreview && GetWindowRect(settingsWindow.Hwnd, out RECT window))
-                beside = window;
-            anchors.Request(change, anchor => bubble!.Show(change.Current.Code, change.Current.Country, style, anchor, beside),
-                change.Reason == ChangeReason.Preview || beside is not null ? settingsWindow.Hwnd : default);
-        }
+            anchors.Request(change, settings.Monitor, targets => ShowBubble(change, targets),
+                change.Reason == ChangeReason.Preview || settingsWindow.KeepPreview ? settingsWindow.Hwnd : default);
         // after the bubble: Shell_NotifyIcon waits for Explorer, which can take seconds when it hangs
         if (!tray!.Update(change.Current) && tray.Add())
             Log.Line("tray icon added again: it was missing when the tooltip was updated");
+    }
+
+    void ShowBubble(LayoutChange change, Anchor[] targets)
+    {
+        // Windows is asked only when its answer can hide this bubble
+        HMONITOR game = default;
+        QUERY_USER_NOTIFICATION_STATE state = settings.HideInFullScreen != 0 && change.Reason != ChangeReason.Preview
+            ? FullScreen.Now(out game) : default;
+        Anchor[] shown = FullScreen.Uncovered(targets, state, game);
+        if (settings.HiddenBecause(change.Reason, fullScreen: shown.Length == 0) is string why)
+        {
+            Log.Line($"no bubble for {change.Current.Code}: {why}");
+            return;
+        }
+        if (shown.Length < targets.Length)
+            Log.Line($"no bubble for {change.Current.Code} on the monitor of a full-screen app (HideInFullScreen)");
+        BubbleStyle style = settings.Style(settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight(),
+            WindowsTheme.Contrast());
+        RECT? beside = null;
+        if (settingsWindow.KeepPreview && GetWindowRect(settingsWindow.Hwnd, out RECT window))
+            beside = window;
+        bubble!.Show(change.Current.Code, change.Current.Country, style, shown, beside);
     }
 
     // EN US 04090409; the handle's low 32 bits, since Windows sign-extends a variant layout's on x64.

@@ -33,8 +33,8 @@ public class SettingsFormTests
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         string[] Names(int tab) => [.. lines.Where(l => l.Tab == tab && l.Row is not null).Select(l => l.Row!.Name)];
         Assert.Equal([Strings.TabIndicator, Strings.TabAppearance, Strings.TabGeneral], Schema.Tabs);
-        Assert.Equal(["Indicator", "Content", "PositionX", "PositionY", "DurationMs", "FadeOutMs", "ShowOnWindowChange",
-            "HideInFullScreen"], Names(0));
+        Assert.Equal(["Indicator", "Content", "ShowOn", "PositionX", "PositionY", "DurationMs", "FadeOutMs",
+            "ShowOnWindowChange", "HideInFullScreen"], Names(0));
         Assert.Equal(["Theme", "Opacity", "BorderWidth", "FlagSize", "TextSize"], Names(1));
         Assert.Equal(["", "TrayStyle", "UpdateCheckDays", "UpdateAutomatically", "DiagnosticLog"], Names(2));
     }
@@ -97,7 +97,7 @@ public class SettingsFormTests
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         Assert.Equal(lines.Max(l => l.Y + l.Height), SettingsForm.PageHeight(lines));
-        Assert.Equal(2, lines.MaxBy(l => l.Y + l.Height)!.Tab);
+        Assert.Equal(0, lines.MaxBy(l => l.Y + l.Height)!.Tab);
     }
 
     [Fact]
@@ -105,8 +105,8 @@ public class SettingsFormTests
     {
         FormLine[] normal = SettingsForm.Plan(autostart: true, Others), compact = SettingsForm.Plan(autostart: true, Others, compact: true);
         Assert.Equal(normal.Select(l => (l.Tab, l.Text, l.Index)), compact.Select(l => (l.Tab, l.Text, l.Index)));
-        Assert.Equal(351, SettingsForm.PageHeight(normal));
-        Assert.Equal(307, SettingsForm.PageHeight(compact));
+        Assert.Equal(356, SettingsForm.PageHeight(normal));
+        Assert.Equal(314, SettingsForm.PageHeight(compact));
     }
 
     [Fact]
