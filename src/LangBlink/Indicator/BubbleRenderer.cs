@@ -80,7 +80,7 @@ internal static unsafe class BubbleRenderer
         int w = image.Width, h = image.Height;
         // as CSS does with a radius larger than half the box
         float outerRadius = MathF.Min(radius, MathF.Min(w, h) / 2f), innerRadius = MathF.Max(outerRadius - border, 0);
-        float opacity = style.Opacity / 100f, ringOpacity = BubbleStyle.BorderOpacity / 100f;
+        float opacity = style.Opacity / 100f, ringOpacity = style.BorderOpacity / 100f;
         float backR = Channel(style.Background, 16), backG = Channel(style.Background, 8), backB = Channel(style.Background, 0);
         float textR = Channel(style.Text, 16), textG = Channel(style.Text, 8), textB = Channel(style.Text, 0);
         uint* px = image.Pixels;

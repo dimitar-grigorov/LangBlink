@@ -98,6 +98,15 @@ begin
     (Length(Approved) > 0) and ((Ord(Approved[1]) and 1) <> 0));
 end;
 
+// the value starts this copy, as SetAutostart writes it
+function AutostartHere: Boolean;
+var
+  Command: String;
+begin
+  Result := RegQueryStringValue(HKCU, RunKey, 'LangBlink', Command) and
+    (Lowercase(Command) = Lowercase('"' + ExpandConstant('{app}\LangBlink.exe') + '"'));
+end;
+
 // as the settings switch does it: on points the value at this copy and clears Task Manager's switch
 procedure SetAutostart(TurnOn: Boolean);
 begin
@@ -172,8 +181,11 @@ var
   Code: Integer;
 begin
   if CurStep = ssDone then begin
-    if AutostartBox.Checked <> AutostartOn then
-      SetAutostart(AutostartBox.Checked);
+    // ticked, a value of another copy (a portable one) is taken over, as the settings switch does
+    if AutostartBox.Checked and not (AutostartOn and AutostartHere) then
+      SetAutostart(True)
+    else if not AutostartBox.Checked and AutostartOn then
+      SetAutostart(False);
     // a silent setup starts LangBlink again only when it closed one
     if (WizardSilent and WasRunning) or (not WizardSilent and LaunchBox.Checked) then
       Exec(ExpandConstant('{app}\LangBlink.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);

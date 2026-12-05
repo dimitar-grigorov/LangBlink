@@ -60,11 +60,16 @@ internal sealed class Autostart(string runKey, string approvedKey, string name, 
         if (!run.TryReadString(name, out string command))
             return false;
         string target = Target(command);
-        if (IsThisExe(target) || GetFileAttributes(target) != INVALID_FILE_ATTRIBUTES)
+        if (IsThisExe(target) || OnNetwork(target, static root => GetDriveType(root) == DRIVE_REMOTE)
+            || GetFileAttributes(target) != INVALID_FILE_ATTRIBUTES)
             return false;
         Log.Line($"autostart moved from {target} to {exePath}");
         return run.WriteString(name, Command);
     }
+
+    // A network path counts as existing without a look, since an unreachable server could hold the start for seconds.
+    internal static bool OnNetwork(string path, Func<string, bool> remoteDrive) =>
+        path.StartsWith(@"\\") || path.StartsWith("//") || path is [_, ':', ..] && remoteDrive(path[..2] + @"\");
 
     bool IsThisExe(string path) => string.Equals(path, exePath, StringComparison.OrdinalIgnoreCase);
 

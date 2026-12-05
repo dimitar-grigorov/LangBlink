@@ -31,7 +31,8 @@ internal static unsafe class LayoutReader
             if (GetGUIThreadInfo(thread, ref info) && !info.hwndFocus.IsNull)
                 thread = GetWindowThreadProcessId(info.hwndFocus);
         }
-        return (nint)GetKeyboardLayout(thread).Value;
+        // the window died between the calls; thread 0 would read our own layout
+        return thread == 0 ? 0 : (nint)GetKeyboardLayout(thread).Value;
     }
 
     // This thread's layout, which stands in while no window is in front.

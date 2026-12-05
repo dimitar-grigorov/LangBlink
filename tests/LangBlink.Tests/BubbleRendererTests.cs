@@ -1,5 +1,6 @@
 using LangBlink.Indicator;
 using LangBlink.Platform;
+using LangBlink.Settings;
 
 namespace LangBlink.Tests;
 
@@ -7,7 +8,9 @@ namespace LangBlink.Tests;
 public class BubbleRendererTests
 {
     static BubbleImage Render(BubbleStyle? style = null, uint dpi = 96) =>
-        BubbleRenderer.Render("EN", "", style ?? BubbleStyle.Dark, dpi) ?? throw new InvalidOperationException("not drawn");
+        BubbleRenderer.Render("EN", "", style ?? Style(new()), dpi) ?? throw new InvalidOperationException("not drawn");
+
+    static BubbleStyle Style(Settings.Settings settings) => settings.Style(windowsLight: false);
 
     // A colour at an alpha, premultiplied, rounded as the renderer rounds.
     static uint Premultiplied(uint grey, double alpha)
@@ -45,7 +48,7 @@ public class BubbleRendererTests
     [InlineData(25)]
     public void TheBackgroundIsItsColourAtTheOpacity(int opacity)
     {
-        using BubbleImage image = Render(new BubbleStyle { Opacity = opacity });
+        using BubbleImage image = Render(Style(new() { Opacity = opacity }));
         Assert.Equal(Premultiplied(0x1E, opacity / 100.0), Background(image));
     }
 
@@ -63,7 +66,7 @@ public class BubbleRendererTests
     [Fact]
     public void TheLightColoursDrawDarkTextOnLightGrey()
     {
-        using BubbleImage image = Render(BubbleStyle.Light);
+        using BubbleImage image = Render(Style(new() { Theme = ThemeChoice.Light }));
         Assert.Equal(Premultiplied(0xF3, 0.85), Background(image));
         Assert.Contains(0xFF1E1E1Eu, image.Span.ToArray());
     }
@@ -71,7 +74,7 @@ public class BubbleRendererTests
     [Fact]
     public void ABorderAddsToTheSizeInTheTextColourAt40Percent()
     {
-        using BubbleImage plain = Render(dpi: 144), bordered = Render(new BubbleStyle { BorderWidth = 2 }, 144);
+        using BubbleImage plain = Render(dpi: 144), bordered = Render(Style(new() { BorderWidth = 2 }), 144);
         // 2 DIPs are 3 pixels at 150 %
         Assert.Equal(plain.Width + 6, bordered.Width);
         Assert.Equal(plain.Height + 6, bordered.Height);
@@ -82,5 +85,16 @@ public class BubbleRendererTests
         Assert.InRange(edge & 0xFF, grey - 1, grey + 1);
         // inside the border the background is as without one
         Assert.Equal(Background(plain, 144), bordered[bordered.Width / 2, 3 + Dpi.Scale(BubbleStyle.PaddingY, 144) / 2]);
+    }
+
+    [Fact]
+    public void AContrastThemeDrawsAnOpaqueBubbleWithASolidBorder()
+    {
+        using BubbleImage plain = Render(dpi: 144),
+            contrast = Render(new Settings.Settings().Style(false, new ContrastColours(0x000000, 0xFFFF00)), 144);
+        // 1 DIP is 2 pixels at 150 %
+        Assert.Equal(plain.Width + 4, contrast.Width);
+        Assert.Equal(0xFFFFFF00u, contrast[0, contrast.Height / 2]);
+        Assert.Equal(0xFF000000u, contrast[contrast.Width / 2, 2 + Dpi.Scale(BubbleStyle.PaddingY, 144) / 2]);
     }
 }

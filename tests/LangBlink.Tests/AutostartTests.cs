@@ -139,6 +139,20 @@ public sealed class AutostartTests : IDisposable
     public void TheTargetIsTheQuotedPart(string command, string target) =>
         Assert.Equal(target, Autostart.Target(command));
 
+    // path, the drive is remote, on the network; the drive root asked, "" for none
+    [Theory]
+    [InlineData(@"\\server\share\LangBlink.exe", true, true, "")]
+    [InlineData(@"//server/share/LangBlink.exe", true, true, "")]
+    [InlineData(@"Z:\Apps\LangBlink.exe", true, true, @"Z:\")]
+    [InlineData(@"C:\Apps\LangBlink.exe", false, false, @"C:\")]
+    [InlineData(@"LangBlink.exe", true, false, "")]
+    public void ANetworkPathIsNotLookedAt(string path, bool remote, bool network, string root)
+    {
+        string asked = "";
+        Assert.Equal(network, Autostart.OnNetwork(path, r => { asked = r; return remote; }));
+        Assert.Equal(root, asked);
+    }
+
     [Fact]
     public void AProfileHasNoAutostart()
     {

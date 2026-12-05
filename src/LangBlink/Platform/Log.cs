@@ -9,7 +9,6 @@ namespace LangBlink.Platform;
 // buffers in the process, and a closed file can be read, moved or deleted while LangBlink runs.
 internal static unsafe class Log
 {
-    const int MaxChars = 500;
     static readonly Lock gate = new();
     static string? file;
 
@@ -53,8 +52,8 @@ internal static unsafe class Log
         GetLocalTime(out SYSTEMTIME t);
         string line =
             $"{t.wYear:D4}-{t.wMonth:D2}-{t.wDay:D2} {t.wHour:D2}:{t.wMinute:D2}:{t.wSecond:D2}.{t.wMilliseconds:D3} {text}";
-        Span<byte> bytes = stackalloc byte[MaxChars * 3 + 2];
-        int n = Encoding.UTF8.GetBytes(line.AsSpan(0, Math.Min(line.Length, MaxChars)), bytes);
+        Span<byte> bytes = stackalloc byte[Tuning.LogMaxChars * 3 + 2];
+        int n = Encoding.UTF8.GetBytes(line.AsSpan(0, Math.Min(line.Length, Tuning.LogMaxChars)), bytes);
         bytes[n++] = (byte)'\r';
         bytes[n++] = (byte)'\n';
 

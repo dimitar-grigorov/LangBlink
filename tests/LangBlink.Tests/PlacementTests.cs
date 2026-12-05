@@ -1,5 +1,6 @@
 using System.Drawing;
 using LangBlink.Indicator;
+using LangBlink.Settings;
 using Windows.Win32.Foundation;
 
 namespace LangBlink.Tests;
@@ -17,7 +18,7 @@ public class PlacementTests
     [Fact]
     public void TheDefaultIsCentredAt70PercentOfTheHeight() =>
         Assert.Equal(new Point(910, 736),
-            Placement.Place(Monitor(0, 0), 100, 40, BubbleStyle.Dark.PositionX, BubbleStyle.Dark.PositionY));
+            Placement.Place(Monitor(0, 0), 100, 40, new Settings.Settings().PositionX, new Settings.Settings().PositionY));
 
     [Theory]
     [InlineData(0, 0, 0, 0)]

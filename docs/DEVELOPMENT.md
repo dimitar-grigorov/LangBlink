@@ -64,15 +64,15 @@ bin\LangBlink.exe --profile test --exit                                         
   slightly dark soft edges. Check values there; judge the look on the contact sheet.
 - `dotnet run --project tools/Sheet [-- <file.bmp>]` renders the contact sheet of the bubble, by default
   `bin\sheet-bubble.bmp`.
-- `tools/WinTest\bin\Debug\net11.0-windows\WinTest.exe [--profile <name>] wait|shot|click|set|close <window class>
-  ...` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages, for that profile's instance
-  only; `WinTest` without arguments lists the commands. The settings window's control ids: tabs 100 (`set` 0 or
-  1), "Reset all to defaults" 101, a setting's row 200 plus its index in `Schema.Rows` (Content 201, Opacity 205),
-  a row's button 300 plus that index ("Open log folder" 317). `list <class>` prints the controls in Z order with
+- `tools/WinTest\bin\Debug\net11.0-windows\WinTest.exe [--profile <name>] wait|shot|click|set|list|send|close
+  <window class> ...` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages, for that
+  profile's instance only; `WinTest` without arguments lists the commands. The settings window's control ids: tabs
+  100 (`set` 0 or 1), "Reset all to defaults" 101, a setting's row 200 plus its index in `Schema.Rows` (Content 201,
+  Opacity 205), a row's button 300 plus that index ("Open log folder" 317). `list <class>` prints the controls in Z order with
   place and "hidden"; `send <class> <message> [wparam]` sends a message without a pointer.
 - `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
-  http://127.0.0.1:8765/update.json?mode=good`; the modes are in [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on
-  a copy outside `bin\`, since the update replaces the exe.
+  http://127.0.0.1:8765/update.json?mode=good` (not built yet, step 12); the modes are in
+  [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on a copy outside `bin\`, since the update replaces the exe.
 - `tools/layout-trigger` switches the layout of its own window with `ActivateKeyboardLayout` (no simulated
   input). It only works when started by a person from a terminal: the foreground lock keeps a background process
   from bringing a window to the front.
@@ -114,6 +114,10 @@ Windows 11 26100, 2026-12-04, both apps started from the same folder, MB:
 | LangBlink, step 5 (settings without a window) | 1.6 / 2.7 | | | 872 KB |
 | LangBlink, step 6 (flags) | 1.6 / 2.7 | 1.7 / 2.9 after 40 simulated bubbles with flags | | 1,183 KB |
 | LangBlink, step 7, first sitting (empty settings window) | 1.6 / 2.7 | 2.0 / 3.2 with the window open and 30 s after closing it | | 1,194 KB |
+| LangBlink, step 8 (installer) | 1.6 | | | 1,195 KB |
+| LangBlink, step 7, second sitting (the rows of both tabs) | | 2.0 with the window open, 1.9 30 s after closing it | | 1,223 KB |
+| LangBlink, step 9 (window look, tray menu, high contrast, log switch) | 1.7 | 2.2 with the window open, 2.2 30 s after closing it (read twice; 1.9 in the step's own run) | | 1,254 KB |
+| LangBlink, the fixes from the second review (2026-12-05) | 1.6 / 2.7 | | | 1,257 KB |
 
 The hour columns come from a 2.5 hour timeline (2026-12-04, 13:12 to 15:42, a reading a minute) during
 normal use, both apps from one scratch folder without the security DLL. Windows trims the working set over
@@ -142,9 +146,10 @@ Exe size of LangBlink by step:
 | 5, settings without a window | 2026-12-04 | 892,928 bytes | the settings model 22,016 of it |
 | 6, flags | 2026-12-04 | 1,211,392 bytes | the pack 313,353 of it; PNG through WIC was 54 KB smaller and 0.12 MB more after 40 bubbles |
 | 7, first sitting: WinTest and the empty settings window | 2026-12-04 | 1,222,144 bytes | comctl32 delay-loaded; its first open loads eight more DLLs that stay |
-| 8, installer | 2026-12-04 | 1,223,168 bytes | `Instance` waits for a starting instance; `LangBlink-Setup.exe` 2,573 KB, start 1.6 MB |
-| 7, second sitting: the rows of both tabs | 2026-12-04 | 1,251,840 bytes | uxtheme delay-loaded for the page colour; open 2.0 MB, 1.9 30 s after closing |
-| 9, window look, tray menu, high contrast, log switch | 2026-12-04 | 1,284,096 bytes | start 1.7 MB, open 2.2, 2.2 30 s after closing (read twice; 1.9 in the step's own run) |
+| 8, installer | 2026-12-04 | 1,223,168 bytes | `Instance` waits for a starting instance; `LangBlink-Setup.exe` 2,573 KB |
+| 7, second sitting: the rows of both tabs | 2026-12-04 | 1,251,840 bytes | uxtheme delay-loaded for the page colour |
+| 9, window look, tray menu, high contrast, log switch | 2026-12-04 | 1,284,096 bytes | |
+| Fixes from the second review | 2026-12-05 | 1,286,656 bytes | the high contrast bubble, `SettingsEffects`; `LangBlink-Setup.exe` 2,594 KB |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).
 

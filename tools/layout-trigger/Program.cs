@@ -1,5 +1,6 @@
 // Makes layout-watching tray apps show N bubbles: own foreground window + ActivateKeyboardLayout on its thread.
-// No SendInput, no hooks. Usage: dotnet run -c Release -- [--count N] [--interval-ms MS] [--min-idle S] [--dry-run]
+// No SendInput, no hooks. Usage: dotnet run -c Release -- [--count N] [--interval-ms MS] [--min-idle S]
+// [--wait-idle-min M] [--dry-run]; --wait-idle-min waits up to M minutes for the --min-idle seconds without input.
 using System.Runtime.InteropServices;
 
 static class Native

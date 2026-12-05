@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using LangBlink.Platform;
 
@@ -38,7 +39,7 @@ internal sealed class SettingRow
     public Func<int, string>? OtherLabel { get; init; }
     // The window disables the row while the setting has no effect. Null: always used.
     public Func<Settings, bool>? UsedWhen { get; init; }
-    // A text under the row that says what the setting does not; empty for none.
+    // A note under the row for what the label cannot say, as how to reach a hidden tray icon; empty for none.
     public string Hint { get; init; } = "";
     // A button at the end of the row, with its mnemonic, and what a press does; empty for none.
     public string Button { get; init; } = "";
@@ -69,7 +70,7 @@ internal static class Schema
         Choice("Indicator", s => ref s.Indicator, Strings.TabBasic, Strings.GroupIndicator, Strings.LabelIndicator,
         [
             new(IndicatorChoice.Centre, Strings.IndicatorCentre),
-            // with the caret module
+            // offered once the caret module is built
             new(IndicatorChoice.CaretOrCentre, Strings.IndicatorCaretOrCentre, available: false),
             new(IndicatorChoice.CaretOnly, Strings.IndicatorCaretOnly, available: false),
             new(IndicatorChoice.Never, Strings.IndicatorNever),
@@ -120,7 +121,7 @@ internal static class Schema
         [
             new(TrayChoice.AppIcon, Strings.TrayAppIcon),
             new(TrayChoice.Hidden, Strings.TrayHidden),
-            // with the tray styles
+            // offered once the tray styles are built
             new(TrayChoice.Code, Strings.TrayCode, available: false),
             new(TrayChoice.Flag, Strings.TrayFlag, available: false),
         ], hint: Strings.HintTrayHidden),
@@ -129,6 +130,15 @@ internal static class Schema
         Switch("DiagnosticLog", s => ref s.DiagnosticLog, Strings.TabAdvanced, Strings.GroupDiagnostics,
             Strings.LabelDiagnosticLog, Strings.ButtonOpenLogFolder, static () => Shell.OpenFolder(Log.Folder())),
     ];
+
+    // The row of a field, as Of(s => ref s.DiagnosticLog), so that a renamed field keeps its registry name.
+    public static SettingRow Of(SettingField field)
+    {
+        foreach (SettingRow row in Rows)
+            if (Unsafe.AreSame(ref row.Field(defaults), ref field(defaults)))
+                return row;
+        throw new ArgumentException("a field without a row");
+    }
 
     public static void Clamp(Settings settings)
     {
