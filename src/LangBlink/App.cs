@@ -48,7 +48,7 @@ internal sealed unsafe class App(string appName) : Window
     {
         (logAsked, logAskedPath) = (cmd.Log, cmd.LogPath);
         // the one setting read ahead of the others, so that the log has the start and a migration too
-        if (new Registry(store.Key).TryRead(nameof(settings.DiagnosticLog), out uint logOn) && logOn != 0)
+        if (new Registry(store.Key).TryRead(Schema.Of(s => ref s.DiagnosticLog).Name, out uint logOn) && logOn != 0)
             SetLog(true);
         Log.Line($"start version={BuildInfo.Version} profile={cmd.Profile ?? "none"}");
         LoadSettings(cmd.Profile);
@@ -196,27 +196,29 @@ internal sealed unsafe class App(string appName) : Window
             return;
         Log.Line(on != 0 ? "autostart switched on outside LangBlink" : "autostart switched off outside LangBlink");
         settings.Autostart = on;
+        // an open window would show the old state, and Open only brings it to the front
+        settingsWindow.Show(settings);
     }
 
     // The bubble takes its look from the settings at each show, so it needs nothing here.
     bool ApplySettings(Settings.Settings next)
     {
         Schema.Clamp(next);
-        if (next.Autostart != settings.Autostart && autostart?.Set(next.Autostart != 0) != true)
+        SettingsEffects effects = SettingsEffects.Of(settings, next, autostart is not null);
+        if (effects.PutBackAutostart || effects.SetAutostart && !autostart!.Set(next.Autostart != 0))
             next.Autostart = settings.Autostart;
         string changes = Schema.Changes(settings, next);
         if (changes.Length == 0)
             return false;
         Log.Line($"settings changed: {changes}");
-        Settings.Settings before = settings;
         settings = next;
-        if (settings.DiagnosticLog != before.DiagnosticLog)
+        if (effects.SwitchLog)
         {
             SetLog(settings.DiagnosticLog != 0);
             if (settings.DiagnosticLog != 0)
                 Log.Line($"log on, version={BuildInfo.Version}, settings: {Schema.Describe(settings)}");
         }
-        if (settings.TrayStyle != before.TrayStyle)
+        if (effects.RestyleTray)
         {
             tray!.Hidden = settings.TrayStyle == TrayChoice.Hidden;
             AddTray("after the setting changed");
@@ -287,20 +289,22 @@ internal sealed unsafe class App(string appName) : Window
     void OnLayoutChanged(LayoutChange change)
     {
         Log.Line($"change {Describe(change.Previous)} -> {Describe(change.Current)}, {change.ReasonText}");
-        if (!tray!.Update(change.Current) && tray.Add())
-            Log.Line("tray icon added again: it was missing when the tooltip was updated");
         // Windows is asked only when its answer can hide this bubble
         bool fullScreen = settings.HideInFullScreen != 0 && change.Reason != ChangeReason.Preview
             && settings.ShowsBubble(change.Reason, fullScreen: false) && FullScreen.Now();
         if (settings.HiddenBecause(change.Reason, fullScreen) is string why)
-        {
             Log.Line($"no bubble for {change.Current.Code}: {why}");
-            return;
+        else
+        {
+            BubbleStyle style = settings.Style(settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight(),
+                WindowsTheme.Contrast());
+            // a preview goes to the settings window's monitor, where the user looks
+            anchors.Request(change, anchor => bubble!.Show(change.Current.Code, change.Current.Country, style, anchor),
+                change.Reason == ChangeReason.Preview ? settingsWindow.Hwnd : default);
         }
-        BubbleStyle style = settings.Style(settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight());
-        // a preview goes to the settings window's monitor, where the user looks
-        anchors.Request(change, anchor => bubble!.Show(change.Current.Code, change.Current.Country, style, anchor),
-            change.Reason == ChangeReason.Preview ? settingsWindow.Hwnd : default);
+        // after the bubble: Shell_NotifyIcon waits for Explorer, which can take seconds when it hangs
+        if (!tray!.Update(change.Current) && tray.Add())
+            Log.Line("tray icon added again: it was missing when the tooltip was updated");
     }
 
     // EN US 04090409; the handle's low 32 bits, since Windows sign-extends a variant layout's on x64.

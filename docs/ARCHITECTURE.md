@@ -27,7 +27,7 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
   Tuning.cs                   internal constants: poll cadence, settle time, fade step, retries
   Strings.cs                  every text the user sees
   Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, CommandLine, Instance, Bmp,
-                              WindowsTheme; Worker (step 12)
+                              WindowsTheme, Shell; Worker (step 12)
   Layouts/                    InputLayout, LayoutReader, LayoutWatcher, Activity, LayoutNames, ScriptedLayouts
   Indicator/                  Bubble, BubbleRenderer, BubbleImage, BubbleStyle, Placement, Anchor, CenterAnchor,
                               FullScreen, Flags
@@ -74,11 +74,11 @@ poll timer (50 ms)                         settings window (preview)
    Activity: idle, locked, display off?         |
    LayoutReader.ReadFocused()                   |
    LayoutWatcher.Observe()  -> LayoutChange ----+--> App.OnLayoutChanged(change)
-                                                       TrayIcon.Update(layout)
-                                                       Settings.HiddenBecause(reason, FullScreen)? log, stop
-                                                       anchors.Request(change, anchor => Bubble.Show(...))
-Bubble.Show: BubbleRenderer.Render(content, style, dpi) -> BubbleImage
-             Placement.Place(anchor, size) -> point
+                                                       Settings.HiddenBecause(reason, FullScreen)? log, no bubble
+                                                       anchors.Request(change, anchor => Bubble.Show(...), window)
+                                                       TrayIcon.Update(layout), after the bubble
+Bubble.Show: BubbleRenderer.Render(code, country, style, dpi) -> BubbleImage
+             Placement.Place(anchor, width, height, positionX, positionY) -> point
              UpdateLayeredWindow, hold timer, fade timer
 ```
 
@@ -130,7 +130,7 @@ only.
 | Flag | Height 0.9 of the flag size setting (points, converted to pixels at the DPI), 4:3, corners rounded by 2; gap to the text 0.3 of the text size; centred on the text line, so about 1 to 2 px above the capitals' centre |
 | Timing | Shown at once, held for the duration setting, then a fade-out (150 ms by default) |
 
-In high contrast mode the bubble uses the system window and text colours, fully opaque, with a 1 px border.
+In high contrast mode the bubble uses the system window and text colours, fully opaque, with a border of 1 DIP.
 
 ### Taken from the GNOME extension
 
@@ -170,14 +170,14 @@ and restarts the hold.
 
 ### Placement
 
-`Placement.Place(anchor, size)` is pure and tested. An `Anchor` is either a monitor (centre mode) or a caret
-rectangle (caret module). For a monitor: the bubble's centre sits at the horizontal position setting (50 % of the
-width by default) and the vertical one (70 % of the height by default) of the full monitor rectangle, clamped to
-the monitor. The monitor is the one that holds the foreground window, the primary one when there is no such
-window. A preview appears on the settings window's monitor.
+`Placement.Place(anchor, width, height, positionX, positionY)` is pure and tested. An `Anchor` is either a monitor
+(centre mode) or a caret rectangle (caret module). For a monitor: the bubble's centre sits at the horizontal
+position setting (50 % of the width by default) and the vertical one (70 % of the height by default) of the full
+monitor rectangle, clamped to the monitor. The monitor is the one that holds the foreground window, the primary one
+when there is no such window. A preview appears on the settings window's monitor.
 
-`anchors.Request(change, reply)` is the seam for the caret module. `CenterAnchor` answers at once on the UI thread.
-See [Seams](#seams-for-later-features).
+`anchors.Request(change, reply, window)` is the seam for the caret module; a preview passes the settings window.
+`CenterAnchor` answers at once on the UI thread. See [Seams](#seams-for-later-features).
 
 ### When the bubble does not show
 
@@ -196,7 +196,7 @@ See [Seams](#seams-for-later-features).
 - **Format:** `tools/flags.js` (pinned in `tools/package.json`; `cd tools && npm ci --ignore-scripts && node
   flags.js`, deterministic) rasterises the 4x3 SVGs of flag-icons with resvg to 96x72 PNG files in `assets/flags/`
   (committed, for people to see what a version bump changed) and packs them into `src/LangBlink/Assets/flags.bin`
-  (256 flags, 313 KB): a sorted index of two-letter codes, then per flag a palette of at most 256 colours and run
+  (256 flags, 306 KB): a sorted index of two-letter codes, then per flag a palette of at most 256 colours and run
   lengths. 46 flags with detailed emblems have more shades; the extra ones merge into the nearest kept colour (at
   most 20 of 255 in a channel). The build turns the file into a byte literal (`FlagsPack.g.cs`), so its pages are
   mapped from the exe and no resource API or stream is needed. Only Nepal keeps transparent pixels; flag-icons'
@@ -259,9 +259,9 @@ See [Seams](#seams-for-later-features).
   user's settings.
 - A folder uses only those above it, so `Indicator` and `Tray` never see `Settings`: `Settings` turns its values
   into what they take (`Style` the `BubbleStyle`, `ShowsBubble` the show rule), and `App` reads the current
-  `Settings` when it acts and hands that over. `App.ApplySettings` clamps, applies what depends on a changed value
-  (today autostart, put back when `Autostart.Set` fails), then saves. `FullScreen.Now()` is asked only when its
-  answer can change whether the bubble shows.
+  `Settings` when it acts and hands that over. `App.ApplySettings` clamps, does what `SettingsEffects.Of` says the
+  change requires (autostart, put back when `Autostart.Set` fails or under a profile; the log switch; the tray
+  icon), then saves. `FullScreen.Now()` is asked only when its answer can change whether the bubble shows.
 
 ### Versions and migration
 
@@ -305,9 +305,9 @@ orientation ([what was taken](#taken-from-the-gnome-extension)).
 | Look | Background opacity (%) | `Opacity` | 85 | 0 to 100, step 5 |
 | Look | Flag size (pt) | `FlagSize` | 16 | 8 to 48; disabled for "Code only" |
 | Look | Text size (pt) | `TextSize` | 18 | 8 to 48; disabled for "Flag only" |
-| Look | Border (px) | `BorderWidth` | 0 | 0 to 4 |
+| Look | Border (px) | `BorderWidth` | 0 | 0 to 4, in DIPs: the label's px are pixels at 100 % |
 | General | Start with Windows | (Run key) | set by the installer | |
-| General | Check for updates: "Never", "Daily", "Weekly", "Monthly", with a "Check now" button | `UpdateCheckDays` 0, 1, 7, 30 | 7 | the registry may hold any 1 to 60; the list then shows "Every N days" |
+| General | Check for updates: "Never", "Daily", "Weekly", "Monthly", with a "Check now" button (not built yet, step 12) | `UpdateCheckDays` 0, 1, 7, 30 | 7 | the registry may hold any 1 to 60; the list then shows "Every N days" |
 
 **Advanced tab**: timing and behaviour.
 
@@ -389,9 +389,10 @@ app starts itself with `--restarted`; the new process waits for the old one, rem
 `DefaultDllImportSearchPaths(System32)` on the assembly), then parses the command line. Every system DLL
 is bound at load time (`DirectPInvoke`: less code than NativeAOT's lazy binding) or delay-loaded. The linker's
 `/DEPENDENTLOADFLAG:0x800` makes Windows take the exe's static imports from System32 only (Windows 10 1607 and
-later), which covers `bcrypt.dll`, the runtime's one import outside the KnownDLLs and API sets. wtsapi32 and
-comctl32 (only the settings window needs it) are delay-loaded; the delay helper ignores that flag, so their first
-call must come after `Main` restricted the search. comctl32 still finds version 6 through the manifest.
+later), which covers `bcrypt.dll`, the runtime's one import outside the KnownDLLs and API sets. wtsapi32,
+comctl32 and uxtheme (only the settings window needs these two) are delay-loaded; the delay helper ignores that
+flag, so their first call must come after `Main` restricted the search. comctl32 still finds version 6 through the
+manifest.
 
 An exception that reaches a window procedure is written to the log, to the default log file even when the log is
 off, and the process ends with `Environment.FailFast`. Without that line it would end without a word: the exe
@@ -405,9 +406,10 @@ A second start asks the running instance to open its settings through a register
 `--exit` asks it to close and waits up to 5 s: exit code 0 once it is gone, 1 when none runs or it did not close.
 Both wait up to 5 s (`Tuning.StartWaitMs`) for the window of an instance that holds the mutex but is still
 starting; a request before the first instance even created its mutex finds none.
-Not in the user documentation: `--restarted` (wait for the old process),
-`--profile <name>`, `--update-url <url>` (https or loopback, with a profile only), `--simulate <locales>
-[--every <ms>] [--count <n>]`, `--dump <folder>`.
+`--help`, `-h` or `/?` shows the usage in a message box, an unknown argument too.
+Not in the user documentation: `--restarted` (wait for the old process; not built yet, step 12),
+`--profile <name>`, `--update-url <url>` (https or loopback, with a profile only; not built yet, step 12),
+`--simulate <locales> [--every <ms>] [--count <n>]`, `--dump <folder>`.
 
 ## Installer
 
@@ -428,7 +430,7 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
   `.old` and `.new` leftovers and the folder when empty, and asks "Also delete your LangBlink settings?" (default
   No; only when the settings key or the log folder exists), which removes `HKCU\Software\LangBlink` and the log
   folder.
-- `THIRD-PARTY-NOTICES.txt` and the licence are installed beside the exe.
+- `THIRD-PARTY-NOTICES.txt` is installed beside the exe; the licence not yet, until it is chosen.
 
 ## Build, CI and release
 
@@ -459,7 +461,8 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
 - **The app's own windows** are driven by messages from `tools/WinTest`, which finds the instance of a profile as
   a second start does and touches only that process's windows: `wait`, `shot` (`PrintWindow`), `click`
   (`BM_CLICK`), `set` (a check box through `BM_SETCHECK` and `BN_CLICKED`, since `BM_CLICK` can fail on an inactive
-  window), `close`; `TDM_CLICK_BUTTON` comes with step 12's dialog.
+  window), `list` (the controls in Z order), `send` (a message without a pointer), `close`; `TDM_CLICK_BUTTON`
+  comes with step 12's dialog.
 - **Updates:** `tools/fake-update-server.cs` serves a manifest and an exe on loopback with modes for each failure.
 - **Contact sheets:** `tools/Sheet` renders the bubble for a matrix of settings, languages and scales on light and
   dark backdrops into one image for the owner to look at.
@@ -473,28 +476,29 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
 Private working set in MB, without the security product's DLLs (they add about 2.2). The owner's limits
 (2026-12-04): about 15 MB while LangBlink sits in the tray, about 30 MB with the settings window or a dialog open.
 The gates below are our own targets, far inside those limits: a missed one is reported and noted with its cause,
-and it is not a reason for a redesign. Growth with every repetition (a leak) is a defect at any size.
+and it is not a reason for a redesign. Growth with every repetition (a leak) is a defect at any size. The readings
+behind "Known" are in [DEVELOPMENT.md](DEVELOPMENT.md#measurements).
 
 | State | Known | Gate |
 |---|---|---|
-| Started, before the first bubble | 1.6 (step 4, 2026-12-04) | 2.0 |
+| Started, before the first bubble | 1.7 (step 9, 2026-12-04) | 2.0 |
 | After 40 bubbles, text only | 1.7 (step 4, 2026-12-04) | start + 0.3 |
 | After 40 bubbles with flags (cache filled) | 1.7 (step 6, 2026-12-04) | start + 1.0 |
 | Settings window open | 2.2 after changes (step 9, 2026-12-04) | start + 2.5 |
-| 30 s after the settings window closed | 2.2 (step 9, 2026-12-04) | before opening + 0.5 |
+| 30 s after the settings window closed | 2.2 (step 9, 2026-12-04, read twice; 1.9 in the step's own run) | before opening + 0.5 |
 | 30 s after an update check | to measure, step 12 | before + 1.0 |
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
 
-Exe size: 1,254 KB after step 9, 311 KB of it the flags (2026-12-04; the prototype had 829 KB). Gates: flags add
+Exe size: 1,254 KB after step 9, 306 KB of it the flags (2026-12-04; the prototype had 829 KB). Gates: flags add
 at most 450 KB, the updater at most 400 KB, the whole exe stays under 2.0 MB.
 
 ## Seams for later features
 
 - **Caret placement.** A folder `Indicator/Caret/` with a `CaretAnchor` that implements the same `Request(change,
-  reply)` as `CenterAnchor`: it starts a worker thread, tries the Win32 caret, MSAA and UI Automation in turn with
-  a deadline, and replies on the UI thread with a caret rectangle, or with the monitor when the mode allows the
-  fallback. `App` picks the anchor source from the `Indicator` setting; the two caret choices become available in
+  reply, window)` as `CenterAnchor`: it starts a worker thread, tries the Win32 caret, MSAA and UI Automation in
+  turn with a deadline, and replies on the UI thread with a caret rectangle, or with the monitor when the mode allows
+  the fallback. `App` picks the anchor source from the `Indicator` setting; the two caret choices become available in
   the schema. Nothing else changes. COM calls use source-generated or struct-based interop, which NativeAOT needs.
   The rules that came from LangCue stay: every call into another process off the UI thread with a timeout, never
   UI Automation on `Chrome_*` or `Mozilla*` windows.

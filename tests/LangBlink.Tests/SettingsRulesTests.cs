@@ -1,5 +1,6 @@
 using LangBlink.Indicator;
 using LangBlink.Layouts;
+using LangBlink.Platform;
 using LangBlink.Settings;
 
 namespace LangBlink.Tests;
@@ -85,9 +86,10 @@ public class SettingsRulesTests
     {
         var s = new Settings.Settings { Theme = theme };
         Assert.Equal(light, s.LightColours(windowsLight));
-        BubbleStyle style = s.Style(windowsLight), expected = light ? BubbleStyle.Light : BubbleStyle.Dark;
-        Assert.Equal(expected.Background, style.Background);
-        Assert.Equal(expected.Text, style.Text);
+        BubbleStyle style = s.Style(windowsLight);
+        Assert.Equal(light ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground, style.Background);
+        Assert.Equal(light ? BubbleStyle.LightText : BubbleStyle.DarkText, style.Text);
+        Assert.Equal(BubbleStyle.GnomeBorderOpacity, style.BorderOpacity);
     }
 
     [Fact]
@@ -115,5 +117,49 @@ public class SettingsRulesTests
         Assert.Equal(BubbleContent.FlagAndCode, Shown(ContentChoice.FlagAndCode));
         Assert.Equal(BubbleContent.CodeOnly, Shown(ContentChoice.CodeOnly));
         Assert.Equal(BubbleContent.FlagOnly, Shown(ContentChoice.FlagOnly));
+    }
+
+    // theme, opacity, border width: a contrast theme overrides all three
+    [Theory]
+    [InlineData(ThemeChoice.Dark, 85, 0)]
+    [InlineData(ThemeChoice.Light, 25, 4)]
+    [InlineData(ThemeChoice.MatchWindows, 0, 2)]
+    public void AContrastThemeGivesTheSystemColoursOpaqueWithABorder(int theme, int opacity, int borderWidth)
+    {
+        var s = new Settings.Settings { Theme = theme, Opacity = opacity, BorderWidth = borderWidth, TextSize = 30 };
+        BubbleStyle style = s.Style(windowsLight: true, new ContrastColours(0x000000, 0xFFFF00));
+        Assert.Equal(0x000000u, style.Background);
+        Assert.Equal(0xFFFF00u, style.Text);
+        Assert.Equal(100, style.Opacity);
+        Assert.Equal(1, style.BorderWidth);
+        Assert.Equal(100, style.BorderOpacity);
+        // the rest still follows the settings
+        Assert.Equal(30, style.TextSize);
+    }
+
+    // what changed: Autostart, DiagnosticLog, TrayStyle, Opacity; whether this run has autostart; then what to do
+    [Theory]
+    [InlineData(0, 0, 0, 0, true, false, false, false, false)]
+    [InlineData(0, 0, 0, 1, true, false, false, false, false)]
+    [InlineData(1, 0, 0, 0, true, true, false, false, false)]
+    [InlineData(1, 0, 0, 0, false, false, true, false, false)]
+    [InlineData(0, 1, 0, 0, true, false, false, true, false)]
+    [InlineData(0, 0, 1, 0, false, false, false, false, true)]
+    [InlineData(1, 1, 1, 1, true, true, false, true, true)]
+    [InlineData(1, 1, 1, 1, false, false, true, true, true)]
+    public void ASettingsChangeSaysWhatToDo(int autostartChanged, int logChanged, int trayChanged, int opacityChanged,
+        bool autostart, bool setAutostart, bool putBackAutostart, bool switchLog, bool restyleTray)
+    {
+        var before = new Settings.Settings();
+        Settings.Settings next = before.Copy();
+        next.Autostart ^= autostartChanged;
+        next.DiagnosticLog ^= logChanged;
+        next.TrayStyle = trayChanged != 0 ? TrayChoice.Hidden : before.TrayStyle;
+        next.Opacity -= 5 * opacityChanged;
+        SettingsEffects effects = SettingsEffects.Of(before, next, autostart);
+        Assert.Equal(setAutostart, effects.SetAutostart);
+        Assert.Equal(putBackAutostart, effects.PutBackAutostart);
+        Assert.Equal(switchLog, effects.SwitchLog);
+        Assert.Equal(restyleTray, effects.RestyleTray);
     }
 }

@@ -8,7 +8,8 @@ internal enum BubbleContent
     FlagOnly,
 }
 
-// The GNOME bubble's values. Settings.Style makes one from the settings; the fixed parts stay constants.
+// What one bubble looks like. Settings.Style makes it, so the values have no defaults here; the fixed parts of the
+// GNOME look stay constants.
 internal sealed class BubbleStyle
 {
     // In DIPs, as GNOME's "padding: 6px 14px; border-radius: 14px".
@@ -20,35 +21,35 @@ internal sealed class BubbleStyle
     // code is a share of the text size.
     public const int FlagHeightPercent = 90, FlagGapPercent = 30, FlagRadius = 2;
 
-    // The border is the text colour at this opacity, as GNOME's rgba(255, 255, 255, 0.4).
-    public const int BorderOpacity = 40;
+    // GNOME's look, and the dark look's grey as the text on a light grey. 0xRRGGBB.
+    public const uint DarkBackground = 0x1E1E1E, DarkText = 0xFFFFFF, LightBackground = 0xF3F3F3, LightText = 0x1E1E1E;
+
+    // GNOME's border is the text colour at this opacity, its rgba(255, 255, 255, 0.4).
+    public const int GnomeBorderOpacity = 40;
 
     // 0xRRGGBB.
-    public uint Background { get; init; } = 0x1E1E1E;
-    public uint Text { get; init; } = 0xFFFFFF;
+    public required uint Background { get; init; }
+    public required uint Text { get; init; }
 
     // Of the background, in percent; the text is always opaque.
-    public int Opacity { get; init; } = 85;
+    public required int Opacity { get; init; }
 
-    public BubbleContent Content { get; init; }
+    public required BubbleContent Content { get; init; }
 
     // In points, as Pango sizes GNOME's text and its emoji flag.
-    public int FlagSize { get; init; } = 16;
-    public int TextSize { get; init; } = 18;
+    public required int FlagSize { get; init; }
+    public required int TextSize { get; init; }
 
     // In DIPs, 0 for none. It adds to the size, as a CSS border does.
-    public int BorderWidth { get; init; }
+    public required int BorderWidth { get; init; }
+
+    // The border is the text colour at this opacity, in percent.
+    public required int BorderOpacity { get; init; }
 
     // Where the bubble's centre sits, in percent of the monitor's width and height.
-    public int PositionX { get; init; } = 50;
-    public int PositionY { get; init; } = 70;
+    public required int PositionX { get; init; }
+    public required int PositionY { get; init; }
 
-    public uint DurationMs { get; init; } = 800;
-    public uint FadeOutMs { get; init; } = 150;
-
-    // GNOME's look, the default.
-    public static readonly BubbleStyle Dark = new();
-
-    // The dark look's grey as the text, on a light grey.
-    public static readonly BubbleStyle Light = new() { Background = 0xF3F3F3, Text = 0x1E1E1E };
+    public required uint DurationMs { get; init; }
+    public required uint FadeOutMs { get; init; }
 }

@@ -1,5 +1,4 @@
 using System.Reflection;
-using LangBlink.Indicator;
 using LangBlink.Settings;
 
 namespace LangBlink.Tests;
@@ -33,6 +32,14 @@ public class SchemaTests
             "", "UpdateCheckDays", "DurationMs", "FadeOutMs", "ShowOnWindowChange", "HideInFullScreen", "TrayStyle",
             "UpdateAutomatically", "DiagnosticLog",
         ], Schema.Rows.Select(r => r.Name));
+
+    [Fact]
+    public void AFieldFindsItsRow()
+    {
+        Assert.Equal("DiagnosticLog", Schema.Of(s => ref s.DiagnosticLog).Name);
+        foreach (SettingRow row in Schema.Rows)
+            Assert.Same(row, Schema.Of(row.Field));
+    }
 
     [Fact]
     public void RowsAreConsistent()
@@ -121,20 +128,5 @@ public class SchemaTests
         Assert.Equal("defaults", Schema.Describe(new()));
         Assert.Equal("Theme=1 Opacity=25 Start with Windows=1",
             Schema.Describe(new() { Opacity = 25, Theme = ThemeChoice.Light, Autostart = 1 }));
-    }
-
-    [Fact]
-    public void TheDefaultsAreTheBubblesOwn()
-    {
-        BubbleStyle style = new Settings.Settings().Style(windowsLight: true), dark = BubbleStyle.Dark;
-        Assert.Equal(dark.Background, style.Background);
-        Assert.Equal(dark.Text, style.Text);
-        Assert.Equal(dark.Opacity, style.Opacity);
-        Assert.Equal(dark.TextSize, style.TextSize);
-        Assert.Equal(dark.BorderWidth, style.BorderWidth);
-        Assert.Equal(dark.PositionX, style.PositionX);
-        Assert.Equal(dark.PositionY, style.PositionY);
-        Assert.Equal(dark.DurationMs, style.DurationMs);
-        Assert.Equal(dark.FadeOutMs, style.FadeOutMs);
     }
 }

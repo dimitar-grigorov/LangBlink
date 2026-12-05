@@ -1,13 +1,14 @@
 using LangBlink.Indicator;
 using LangBlink.Platform;
+using LangBlink.Settings;
 
 namespace LangBlink.Tests;
 
 // The flag pack, its decoder and scaler, and the flag's part of the bubble. Pixels are premultiplied 0xAARRGGBB.
 public class FlagsTests
 {
-    static BubbleImage Render(string code, string country, BubbleContent content = BubbleContent.FlagAndCode, uint dpi = 96) =>
-        BubbleRenderer.Render(code, country, new BubbleStyle { Content = content }, dpi)
+    static BubbleImage Render(string code, string country, int content = ContentChoice.FlagAndCode, uint dpi = 96) =>
+        BubbleRenderer.Render(code, country, new Settings.Settings { Content = content }.Style(windowsLight: false), dpi)
         ?? throw new InvalidOperationException("not drawn");
 
     // The default flag at 100 %: 16 pt are 21 pixels, 0.9 of them 19, by 25 for 4:3.
@@ -105,7 +106,7 @@ public class FlagsTests
     [Fact]
     public void TheFlagHasRoundedCornersAndStandsLeftOfTheCode()
     {
-        using BubbleImage flagged = Render("BG", "BG"), plain = Render("BG", "BG", BubbleContent.CodeOnly);
+        using BubbleImage flagged = Render("BG", "BG"), plain = Render("BG", "BG", ContentChoice.CodeOnly);
         // the flag and the gap of 0.3 of the 24 pixel text
         Assert.Equal(plain.Width + FlagWidth + 7, flagged.Width);
         Assert.Equal(plain.Height, flagged.Height);
@@ -121,7 +122,7 @@ public class FlagsTests
     [Fact]
     public void CodeOnlyDrawsNoFlag()
     {
-        using BubbleImage plain = Render("BG", "BG", BubbleContent.CodeOnly), noCountry = Render("BG", "");
+        using BubbleImage plain = Render("BG", "BG", ContentChoice.CodeOnly), noCountry = Render("BG", "");
         Assert.Equal(noCountry.Span.ToArray(), plain.Span.ToArray());
         Assert.DoesNotContain(0xFF00966Eu, plain.Span.ToArray());
     }
@@ -129,18 +130,18 @@ public class FlagsTests
     [Fact]
     public void FlagOnlyIsTheFlagInItsPadding()
     {
-        using BubbleImage image = Render("BG", "BG", BubbleContent.FlagOnly);
+        using BubbleImage image = Render("BG", "BG", ContentChoice.FlagOnly);
         Assert.Equal(FlagWidth + 2 * BubbleStyle.PaddingX, image.Width);
         Assert.Equal(FlagHeight + 2 * BubbleStyle.PaddingY, image.Height);
         Assert.Equal(0xFF00966Eu, image[image.Width / 2, image.Height / 2]);
     }
 
     [Theory]
-    [InlineData((int)BubbleContent.FlagAndCode)]
-    [InlineData((int)BubbleContent.FlagOnly)]
+    [InlineData(ContentChoice.FlagAndCode)]
+    [InlineData(ContentChoice.FlagOnly)]
     public void ACountryWithoutAFlagShowsTheCode(int content)
     {
-        using BubbleImage fallback = Render("ES", "419", (BubbleContent)content), plain = Render("ES", "419", BubbleContent.CodeOnly);
+        using BubbleImage fallback = Render("ES", "419", content), plain = Render("ES", "419", ContentChoice.CodeOnly);
         Assert.Equal(plain.Span.ToArray(), fallback.Span.ToArray());
         Assert.Contains(0xFFFFFFFFu, fallback.Span.ToArray());
     }
@@ -148,9 +149,9 @@ public class FlagsTests
     [Fact]
     public void TheFlagGrowsWithItsSizeAndTheDpi()
     {
-        using BubbleImage small = Render("BG", "BG", BubbleContent.FlagOnly);
-        using BubbleImage large = BubbleRenderer.Render("BG", "BG", new BubbleStyle { Content = BubbleContent.FlagOnly, FlagSize = 32 }, 96)!;
-        using BubbleImage scaled = Render("BG", "BG", BubbleContent.FlagOnly, dpi: 192);
+        using BubbleImage small = Render("BG", "BG", ContentChoice.FlagOnly);
+        using BubbleImage large = BubbleRenderer.Render("BG", "BG", new Settings.Settings { Content = ContentChoice.FlagOnly, FlagSize = 32 }.Style(windowsLight: false), 96)!;
+        using BubbleImage scaled = Render("BG", "BG", ContentChoice.FlagOnly, dpi: 192);
         // 32 pt are 43 pixels, 0.9 of them 39, by 52
         Assert.Equal(52 + 2 * BubbleStyle.PaddingX, large.Width);
         Assert.Equal(39 + 2 * BubbleStyle.PaddingY, large.Height);

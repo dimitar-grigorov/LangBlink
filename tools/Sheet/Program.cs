@@ -3,22 +3,27 @@
 // Usage, from the repository root: dotnet run --project tools/Sheet [-- <file.bmp>]; bin\sheet-bubble.bmp by default.
 using LangBlink.Indicator;
 using LangBlink.Platform;
+using LangBlink.Settings;
 
 const int Gap = 16, Margin = 24;
 (string Code, string Country)[] layouts =
     [("BG", "BG"), ("EN", "US"), ("EN", "GB"), ("DE", "DE"), ("RU", "RU"), ("JA", "JP"), ("ES", "419")];
 (uint Dpi, string Name)[] scales = [(96, "100 %"), (144, "150 %"), (192, "200 %")];
-uint lightBack = BubbleStyle.Light.Background, lightText = BubbleStyle.Light.Text;
+BubbleStyle Style(Settings settings, ContrastColours? contrast = null) => settings.Style(windowsLight: false, contrast);
 (string Name, BubbleStyle Style)[] looks =
 [
-    ("Flag and code", BubbleStyle.Dark),
-    ("Code only", new BubbleStyle { Content = BubbleContent.CodeOnly }),
-    ("Flag only", new BubbleStyle { Content = BubbleContent.FlagOnly }),
-    ("Light, 85 %", BubbleStyle.Light),
-    ("Dark, 25 %", new BubbleStyle { Opacity = 25 }),
-    ("Light, 25 %", new BubbleStyle { Background = lightBack, Text = lightText, Opacity = 25 }),
+    ("Flag and code", Style(new())),
+    ("Code only", Style(new() { Content = ContentChoice.CodeOnly })),
+    ("Flag only", Style(new() { Content = ContentChoice.FlagOnly })),
+    ("Light, 85 %", Style(new() { Theme = ThemeChoice.Light })),
+    ("Dark, 25 %", Style(new() { Opacity = 25 })),
+    ("Light, 25 %", Style(new() { Theme = ThemeChoice.Light, Opacity = 25 })),
+    // white on black, as a dark contrast theme gives them
+    ("High contrast", Style(new(), new ContrastColours(0x000000, 0xFFFFFF))),
 ];
-(string Name, uint Colour, uint Ink)[] backdrops = [("On white", 0xFFFFFF, 0x1E1E1E), ("On #202020", 0x202020, 0xF3F3F3)];
+// the labels' ink is the text colour of the theme that shows on that backdrop
+(string Name, uint Colour, int Ink)[] backdrops =
+    [("On white", 0xFFFFFF, ThemeChoice.Light), ("On #202020", 0x202020, ThemeChoice.Dark)];
 string output = args.Length > 0 ? args[0] : Path.Combine("bin", "sheet-bubble.bmp");
 
 var made = new List<BubbleImage>();
@@ -38,8 +43,8 @@ for (int s = 0; s < scales.Length; s++)
             bubbles[s, l, c] = Render(layouts[c].Code, layouts[c].Country, looks[l].Style, scales[s].Dpi);
 
 // Labels are bubbles too: no background, small text in the backdrop's ink.
-BubbleImage Label(string text, uint ink) =>
-    Render(text, "", new BubbleStyle { Opacity = 0, Text = ink, TextSize = 10, Content = BubbleContent.CodeOnly }, 96);
+BubbleImage Label(string text, int ink) =>
+    Render(text, "", Style(new() { Theme = ink, Opacity = 0, TextSize = 10, Content = ContentChoice.CodeOnly }), 96);
 
 // The widest bubble of each column and the tallest of each row, per scale.
 var columnWidth = new int[scales.Length, layouts.Length];

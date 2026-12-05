@@ -67,7 +67,7 @@ applies at once and shows a preview. "Reset all to defaults" is at the bottom of
 | Colours | Dark | Dark, light, or match Windows |
 | Background opacity | 85 % | |
 | Flag size, text size | 16 pt, 18 pt | |
-| Border | 0 px | A thin outline, up to 4 px |
+| Border | 0 px | A thin outline, up to 4 px (pixels at 100 % scale, more on a scaled display) |
 | Start with Windows | as chosen in setup | Respects the Startup apps page of Windows Settings |
 | Check for updates | Weekly | Never, daily, weekly, monthly |
 
@@ -92,7 +92,8 @@ version's better defaults reach you. Deleting the key while LangBlink is closed 
 LangBlink.exe [--settings | --exit] [--log [file]]
 ```
 
-`--settings` opens the settings, starting LangBlink if needed; `--exit` closes the running one.
+`--settings` opens the settings, starting LangBlink if needed; `--exit` closes the running one; `--help` (or `-h`,
+`/?`) shows this.
 
 ## Building
 

@@ -58,7 +58,7 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
         }
 
         // this machine needs no proxy, and looking for one would ask the network
-        WINHTTP_ACCESS_TYPE access = IsLoopback(host)
+        WINHTTP_ACCESS_TYPE access = UpdateSource.IsLocalUrl(url)
             ? WINHTTP_ACCESS_TYPE.WINHTTP_ACCESS_TYPE_NO_PROXY
             : WINHTTP_ACCESS_TYPE.WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
         void* session = null, connection = null, request = null;
@@ -186,9 +186,6 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
             return new string(value, 0, (int)(size / sizeof(char)));
         }
     }
-
-    static bool IsLoopback(string host) =>
-        host is "127.0.0.1" or "[::1]" or "::1" || host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
 
     // The path and query that WinHttpOpenRequest takes; the fragment never leaves the client.
     internal static string Target(string url)

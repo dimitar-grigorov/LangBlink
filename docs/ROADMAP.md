@@ -8,10 +8,11 @@ the defects the review found: 1,254 KB, 1.7 MB private working set at start, 1.7
 with the settings window open. The look is accepted (owner checks 1 and 2, below); the owner ran the installer by
 hand and it works (owner check 3). Waiting for the owner: the hand check of step 5, owner check 4. The review
 the owner asked for (2026-12-04) marked its changes to the plan "review" below. The comment and document pass is
-done (2026-12-04). Next, one agent at a time (the owner): a second review (read-only, stopped once by the owner
-and restarted on the trimmed code), faster live checks, the first-run welcome (step 9, owner's note, the owner
+done (2026-12-04). Next, one agent at a time (the owner): the second review and its fix sitting are done
+(2026-12-05); faster live checks (they need an unlocked session), the first-run welcome (step 9, owner's note, the owner
 said yes), then steps 12 to 14. One local commit per verified step, never a push (the owner, 2026-12-04, for
-this session).
+this session). The owner's goal for the morning of 2026-12-05: a working app with most features done, short and
+well-kept documents, a well-ordered project.
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in
 [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file when a step is done or a decision
 is made, and remove what is finished.
@@ -158,18 +159,37 @@ Done 2026-12-04. Not built: the first-run welcome below.
 
 ### Fixes after the second review
 
-The second review's real findings land here. Already known, from the comment pass (2026-12-04): ARCHITECTURE.md's
-`Platform/` list lacks `Shell`; its data flow gives `Render(content, style, dpi)` (the code takes code, country,
-style, dpi); it lists `--restarted` and `--update-url` as if built (step 12) and leaves out `--help`, `-h`, `/?`, as
-does README.md; `Settings.cs` calls the border width DIPs while the schema, ARCHITECTURE.md and README.md say px
-(check which is true); `tools/layout-trigger`'s usage line leaves out `--wait-idle-min`. Unclear comments to
-reword: `Schema.cs` "says what the setting does not", "with the caret module", "with the tray styles".
+Done 2026-12-05 (592 tests; exe 1,286,656 bytes; 1.6 MB at start, read while the session was locked): the bubble
+before the tray update, a dead window's thread read as no layout, the setup taking over a `Run` value of another
+copy, no network probe at start, the high contrast bubble (system colours, opaque, a 1 DIP border), the settings
+change as `SettingsEffects` with a table test, `BubbleStyle` with no defaults of its own, one loopback rule, and
+the documents brought in line with the code.
+
+- **Not seen at run time:** no bubble since this sitting (the session was locked), the high contrast bubble only
+  on the contact sheet. The next live check covers both.
+- **For the first-run welcome:** the setup's `AutostartHere` matches the exact quoted exe; when the `Run` value
+  gets `--autostart`, the setup writes and compares that form too.
+- **README.md** still describes "Check for updates" as built; step 14's README rewrite settles it.
+- **Tests:** the review's list of tests to remove or merge (about 137 of 574 cases, 24 methods, 300 lines) waits
+  for the owner: `D:\Open Source\LangBlink\REVIEW-tests.md`. Missing and worth more: `TrayIcon` state, `App`'s
+  settings change, `SettingsForm.Edited`.
 
 ### 12. Updates in the app
 
 - **Build:** `Updates/UpdateController` (hourly tick, worker thread, result message, swap on the UI thread,
   restart with `--restarted`, `DisplayVersion`), `UpdateDialog` (question, progress, error), the notification
   path, the tray menu item, "Check now", `--update-url`.
+- **From the second review (2026-12-05):** the controller's decisions as one pure function (state and event give
+  the action) with a table test. Under a `--profile` no automatic check unless `--update-url` is given, so tests
+  stay offline and step 13's idle hour is not disturbed; a build of version 0.0.0 does not update itself. The task
+  dialog runs its own message loop: decide its owner (the settings window when open) and verify Tab and Escape in
+  the open window and `--exit` while the dialog shows. The restarted copy claims the instance with
+  `Instance.Claim(waitMs)`, never the plain second-start path, which finds nothing while the old one exits.
+  `LastVersion` has two readers (`App.cs` and `RegistryUpdateState`): keep the library's. One `WinHttpOpen` per
+  request, not per redirect hop. The wait for the old process (10 s in UPDATE-PROTOCOL.md) as a constant in
+  `Tuning.cs`. Find out which message the Restart Manager sends a window app before handling
+  `WM_QUERYENDSESSION`, so the installer's close keeps working. `JsonDocument` pools its buffers: measure twice
+  before calling the memory after a check a leak.
 - **From steps 10 and 11:** `Check` and `Download` block, so they run on the worker thread, which also gets the
   progress. A new install's first start calls `UpdateSchedule.StampFirstStart`. `UpdateClient` takes the app's own
   releases page, and `CheckResult.Page` is the page to offer (no write access, a newer protocol, no asset).

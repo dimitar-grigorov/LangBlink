@@ -1,5 +1,6 @@
 using LangBlink.Indicator;
 using LangBlink.Layouts;
+using LangBlink.Platform;
 
 namespace LangBlink.Settings;
 
@@ -72,15 +73,16 @@ internal sealed class Settings
     public bool LightColours(bool windowsLight) =>
         Theme == ThemeChoice.Light || Theme == ThemeChoice.MatchWindows && windowsLight;
 
-    // Made at each show.
-    public BubbleStyle Style(bool windowsLight)
+    // Made at each show. contrast: the system's colours while a contrast theme is on, which the bubble then takes,
+    // fully opaque and with a 1 DIP border.
+    public BubbleStyle Style(bool windowsLight, ContrastColours? contrast = null)
     {
-        BubbleStyle colours = LightColours(windowsLight) ? BubbleStyle.Light : BubbleStyle.Dark;
+        bool light = LightColours(windowsLight);
         return new()
         {
-            Background = colours.Background,
-            Text = colours.Text,
-            Opacity = Opacity,
+            Background = contrast?.Window ?? (light ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground),
+            Text = contrast?.Text ?? (light ? BubbleStyle.LightText : BubbleStyle.DarkText),
+            Opacity = contrast is null ? Opacity : 100,
             Content = Content switch
             {
                 ContentChoice.CodeOnly => BubbleContent.CodeOnly,
@@ -89,11 +91,37 @@ internal sealed class Settings
             },
             FlagSize = FlagSize,
             TextSize = TextSize,
-            BorderWidth = BorderWidth,
+            BorderWidth = contrast is null ? BorderWidth : 1,
+            BorderOpacity = contrast is null ? BubbleStyle.GnomeBorderOpacity : 100,
             PositionX = PositionX,
             PositionY = PositionY,
             DurationMs = (uint)DurationMs,
             FadeOutMs = (uint)FadeOutMs,
+        };
+    }
+}
+
+// What a change of the settings asks of the app beyond saving them; App.ApplySettings acts on it.
+internal readonly struct SettingsEffects
+{
+    // Write or delete the Run value; when that fails the switch goes back.
+    public bool SetAutostart { get; init; }
+    // Without autostart (under a profile) there is no Run value to change, so the switch goes back at once.
+    public bool PutBackAutostart { get; init; }
+    public bool SwitchLog { get; init; }
+    // Show or hide the tray icon.
+    public bool RestyleTray { get; init; }
+
+    // autostart: whether this run may change the Run value.
+    public static SettingsEffects Of(Settings before, Settings next, bool autostart)
+    {
+        bool autostartChanged = next.Autostart != before.Autostart;
+        return new()
+        {
+            SetAutostart = autostartChanged && autostart,
+            PutBackAutostart = autostartChanged && !autostart,
+            SwitchLog = next.DiagnosticLog != before.DiagnosticLog,
+            RestyleTray = next.TrayStyle != before.TrayStyle,
         };
     }
 }

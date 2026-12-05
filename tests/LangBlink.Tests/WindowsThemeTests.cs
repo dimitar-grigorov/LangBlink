@@ -36,4 +36,7 @@ public sealed class WindowsThemeTests : IDisposable
         Set("0", RegistryValueKind.String);
         Assert.True(Light());
     }
+
+    [Fact]
+    public void ASystemColourTurnsIntoRgb() => Assert.Equal(0x123456u, WindowsTheme.Rgb(0x563412));
 }

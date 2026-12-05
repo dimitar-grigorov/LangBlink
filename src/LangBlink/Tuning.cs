@@ -13,6 +13,9 @@ internal static class Tuning
     // Past this size the log moves to <file>.old and starts over.
     public const long LogMaxBytes = 1 << 20;
 
+    // A longer log line is cut to this many characters.
+    public const int LogMaxChars = 500;
+
     // The layout is read this often while the user gives input.
     public const uint ActivePollMs = 50;
 
