@@ -65,8 +65,8 @@ internal abstract unsafe class Window
         }
         catch (Exception e)
         {
-            // the runtime would end the process here without a word: the exe has no stack trace data
-            string text = $"crash in a window procedure, message {msg:X4}: {e.GetType()}: {e.Message}";
+            // the runtime would end the process here without a word
+            string text = Log.CrashText($"a window procedure, message {msg:X4}", e);
             Log.Crash(text);
             Environment.FailFast(text, e);
             return default;

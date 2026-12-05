@@ -356,30 +356,47 @@ internal sealed unsafe class SettingsForm
         loading = false;
     }
 
+    // The line whose input sent the change of its value: a check box's click, an edit's text, a list's selection; -1
+    // for any other message.
+    public static int Changed(FormLine[] lines, int id, uint code)
+    {
+        for (int i = 0; i < lines.Length; i++)
+            if (lines[i].Row is SettingRow row && lines[i].Index == id - IdFirst)
+                return row.Kind switch
+                {
+                    SettingKind.Switch when code == BN_CLICKED => i,
+                    SettingKind.Number when code == EN_CHANGE => i,
+                    SettingKind.Choice when code == CBN_SELCHANGE => i,
+                    _ => -1,
+                };
+        return -1;
+    }
+
+    // A copy with the row's new value; null while the control holds no value, as an edit halfway through a number.
+    public static Settings? With(Settings current, SettingRow row, int? value)
+    {
+        if (value is not int changed)
+            return null;
+        Settings next = current.Copy();
+        row.Field(next) = changed;
+        return next;
+    }
+
     // Null when the message is not the user's change of a setting, or the control holds no value yet.
     public Settings? Edited(int id, uint code, Settings current)
     {
-        if (loading)
+        int i = loading ? -1 : Changed(lines, id, code);
+        if (i < 0)
             return null;
-        for (int i = 0; i < lines.Length; i++)
+        SettingRow row = lines[i].Row!;
+        HWND input = controls[i].Input;
+        int? value = row.Kind switch
         {
-            if (lines[i].Row is not SettingRow row || lines[i].Index != id - IdFirst)
-                continue;
-            HWND input = controls[i].Input;
-            int? value = null;
-            if (row.Kind == SettingKind.Switch && code == BN_CLICKED)
-                value = SendMessage(input, BM_GETCHECK, 0, 0) != 0 ? 1 : 0;
-            else if (row.Kind == SettingKind.Number && code == EN_CHANGE)
-                value = FromText(row, Text(input));
-            else if (row.Kind == SettingKind.Choice && code == CBN_SELCHANGE)
-                value = FromIndex(controls[i].Entries, (int)SendMessage(input, CB_GETCURSEL, 0, 0).Value);
-            if (value is not int changed)
-                return null;
-            Settings next = current.Copy();
-            row.Field(next) = changed;
-            return next;
-        }
-        return null;
+            SettingKind.Switch => SendMessage(input, BM_GETCHECK, 0, 0) != 0 ? 1 : 0,
+            SettingKind.Number => FromText(row, Text(input)),
+            _ => FromIndex(controls[i].Entries, (int)SendMessage(input, CB_GETCURSEL, 0, 0).Value),
+        };
+        return With(current, row, value);
     }
 
     // A text or a check box, not a field.

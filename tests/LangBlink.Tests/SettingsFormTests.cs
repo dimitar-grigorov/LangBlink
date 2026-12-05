@@ -1,4 +1,5 @@
 using LangBlink.Settings;
+using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Tests;
 
@@ -212,6 +213,41 @@ public class SettingsFormTests
         Assert.DoesNotContain(lines.Where(l => l.Tab == 0 && l.Row is not null && l.Text.Contains('&')),
             l => char.ToUpperInvariant(l.Text[l.Text.IndexOf('&') + 1]) == letter);
         Assert.Same(check, SettingsForm.Pressed(SettingsForm.IdButtonFirst + index, 0));
+    }
+
+    [Fact]
+    public void OnlyAControlsOwnChangeMessageIsAnEdit()
+    {
+        FormLine[] lines = SettingsForm.Plan(autostart: true);
+        int Id(string name) => SettingsForm.IdFirst + Array.IndexOf(Schema.Rows, Row(name));
+        int Line(string name) => Array.FindIndex(lines, l => l.Row?.Name == name);
+        Assert.Equal(Line("Opacity"), SettingsForm.Changed(lines, Id("Opacity"), EN_CHANGE));
+        Assert.Equal(Line("Content"), SettingsForm.Changed(lines, Id("Content"), CBN_SELCHANGE));
+        Assert.Equal(Line("DiagnosticLog"), SettingsForm.Changed(lines, Id("DiagnosticLog"), BN_CLICKED));
+        // another kind's message, or the edit losing the focus
+        Assert.Equal(-1, SettingsForm.Changed(lines, Id("Opacity"), BN_CLICKED));
+        Assert.Equal(-1, SettingsForm.Changed(lines, Id("Opacity"), EN_KILLFOCUS));
+        Assert.Equal(-1, SettingsForm.Changed(lines, Id("Content"), EN_CHANGE));
+        Assert.Equal(-1, SettingsForm.Changed(lines, Id("DiagnosticLog"), CBN_SELCHANGE));
+        // a row's button, the Reset button, and a row a profile does not have
+        Assert.Equal(-1, SettingsForm.Changed(lines, Id("DiagnosticLog") - SettingsForm.IdFirst + SettingsForm.IdButtonFirst,
+            BN_CLICKED));
+        Assert.Equal(-1, SettingsForm.Changed(lines, SettingsWindow.IdReset, BN_CLICKED));
+        int autostart = SettingsForm.IdFirst + Array.FindIndex(Schema.Rows, r => !r.Stored);
+        Assert.Equal(-1, SettingsForm.Changed(SettingsForm.Plan(autostart: false), autostart, BN_CLICKED));
+        Assert.NotEqual(-1, SettingsForm.Changed(lines, autostart, BN_CLICKED));
+    }
+
+    [Fact]
+    public void AnEditGivesACopyWithTheOneValueChanged()
+    {
+        var current = new Settings.Settings { Opacity = 85 };
+        Settings.Settings next = SettingsForm.With(current, Row("Opacity"), 40)!;
+        Assert.NotSame(current, next);
+        Assert.Equal(85, current.Opacity);
+        Assert.Equal("Opacity 85 -> 40", Schema.Changes(current, next));
+        // an edit halfway through a number
+        Assert.Null(SettingsForm.With(current, Row("Opacity"), null));
     }
 
     [Fact]

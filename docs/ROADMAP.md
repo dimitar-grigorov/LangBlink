@@ -1,11 +1,11 @@
 # Roadmap
 
-State on 2026-12-05: steps 1 to 12 are done: the tray app, layout detection, the bubble with flags, settings and
+State on 2026-12-05: steps 1 to 13 are done: the tray app, layout detection, the bubble with flags, settings and
 the settings window with the first-run welcome, the installer, and updates from inside the app. Exe 1,605 KB, 1.65
 MB private working set at start. Two reviews (2026-12-04 and 2026-12-05, their changes marked "review") and a
 comment and document pass are done; live checks run through `tools/live.js`. The look is accepted (owner checks 1
 and 2); the owner ran the installer and it works (owner check 3). Waiting for the owner: the hand check of step 5,
-owner checks 4 and 5, the test list in `REVIEW-tests.md`. Next: steps 13 and 14, one agent at a time; one local
+owner checks 4 and 5, the test list in `REVIEW-tests.md`. Next: the architecture review's plan and step 14, one agent at a time; one local
 commit per verified step, never a push (the owner, for the session of 2026-12-04 and 05).
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in
 [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file when a step is done or a decision
@@ -14,17 +14,16 @@ is made, and remove what is finished.
 ## How to work a step
 
 - Each step is one sitting. It is done when its **Verify** lines pass and `build test` is green.
-- Memory gates are private working set of the test instance, read 3 s after the state is reached (they settle
-  within 1 s, DEVELOPMENT.md), **without** the security product's DLLs. Live checks run through `tools/live.js`,
-  not a scratch script per step. When `measure.js` reports the DLL loaded, add 2.2 MB (4.3 MB for
-  commit). Record each measured number with its date in [DEVELOPMENT.md](DEVELOPMENT.md) and in the memory budget
-  table of ARCHITECTURE.md.
+- What matters (the owner, 2026-12-05): the interface, the settings, the code and its organisation done
+  professionally. No long measurements and no memory work beyond the one limit below.
+- Memory has one limit, the owner's (2026-12-05): about 15 MB private working set while LangBlink sits idle in
+  the tray. Growth with every repetition (a leak) is a defect at any size. No other memory or size gates: they
+  were ours and only complicated the work. Readings are of the test instance 3 s after the state is reached,
+  without the security product's DLLs (with them add 2.2 MB); live checks run through `tools/live.js`.
 - Tests run under `--profile test`, never against the owner's settings.
 - A step marked **Owner check** stops there after its own verification: put the block to the owner as written and
   go on with steps that do not depend on the answer.
-- A failed gate is reported, not worked around.
-- Each step reports the exe size. The gate is 2 MB; the updater may add up to 400 KB (review, 2026-12-04). Sizes
-  by step are in [DEVELOPMENT.md](DEVELOPMENT.md#measurements).
+- A failed check is reported, not worked around.
 
 ## Steps to the first release
 
@@ -198,35 +197,17 @@ second "Check now", `--exit` with the dialog over the settings window); the mana
 > *Recommendation:* yes; it is what LangCue did and it cannot nag.
 > *A yes:* fixes this rule in UPDATE-PROTOCOL.md for the Delphi client too.
 
-### 13. Robustness and the long idle run
+### 13. Robustness
 
-- **Build:** fixes only. Check DPI change and a second monitor in code paths with unit tests where pure; session
-  lock and display off stop the timer (log lines); explorer restart handled by `TaskbarCreated`.
-- **Publish settings:** the owner asked whether they are too aggressive (2026-12-04). Weigh each against what it
-  costs in diagnosis: the 32 MB heap limit (an out-of-memory crash instead of growth), no stack trace data (crash
-  logs without method names), system resource keys (exception messages as keys). Keep one only when its measured
-  saving is worth that.
-- **Garbage between collections (2026-12-05):** the first gen0 collection comes only after about 2.6 MB of
-  allocation, and garbage until then is fresh pages counted as private working set. Each bubble leaves about
-  2.5 KB, so a day of switches can sit up to 2.6 MB over the start value before the GC runs. Try a smaller gen0
-  budget (`GCgen0MaxBudget`) for the whole app against the idle hour and the 40 bubbles; if it holds, the
-  `GC.Collect()` at the settings window's close can go.
-- **Threads:** lock and display-off detection leave two Windows threads, about 0.15 MB private working set and
-  0.3 MB commit (step 3). Look for a cheaper way if the start gate (2.0 MB) gets tight. One way (review, a
-  suggestion): drop both notifications and let the idle poll slow down instead, 250 ms after a minute without
-  input and 1 s after five. The process then wakes once a second while locked instead of never, and loses the two
-  threads, the wtsapi32 delay load and the question which display state counts over remote desktop.
-- **Crashes (review):** the crash line in the log names the exception's type and message but no method. Keep
-  each release's `LangBlink.pdb` (step 14) and log the exception's stack addresses, so a crash can be read against
-  it; test once with a thrown exception under `--profile test`.
-- **Start-up DLLs (review):** list what a fresh start has loaded (`tasklist /m /fi "imagename eq LangBlink.exe"`)
-  and delay-load what the first bubble does not need (`ole32` serves only the default log path today). Record the
-  list and the gain in DEVELOPMENT.md. The app icon's PNG frames bring WIC in at start; BMP frames for the tray
-  sizes (16 to 32 px, about 9 KB) saved 0.09 MB at start in a step 6 probe.
-- **Log (review):** `Platform/Log` (rotation, truncation) has no test; add one against a temp file.
-- **Verify:** start with `--profile test`, then `node tools/measure.js LangBlink --every 60 --for 3600 --csv
-  bin\idle.csv`. **Gate:** after one hour at most start + 0.5 MB, commit flat within 0.5 MB.
-  After using everything once (40 bubbles with flags, the settings window opened and closed): at most 5.0 MB.
+Done 2026-12-05 (681 tests): a crash line with the version and stack offsets that the release's `LangBlink.pdb`
+resolves; tests for the log, the tray icon's states, the settings form's edits and a bubble on a second monitor;
+the lock and display-off stop and `TaskbarCreated` checked by reading and with a posted message. The owner dropped
+the idle hour and the memory items (2026-12-05).
+
+- **Not seen:** a real DPI change, a second monitor, display off on its own, a real Explorer restart.
+- **Open:** a crash in `App.Run` before the message loop ends the process without a log line.
+- **Open:** with `UseSystemResourceKeys`, a JSON parse error reaches the update dialog's details as a resource
+  key instead of a sentence (`UpdateManifest.cs` to `UpdateController.cs`).
 
 ### 14. CI, release workflow and documents
 
@@ -262,7 +243,7 @@ second "Check now", `--exit` with the dialog over the settings window); the mana
 
 ### 15. First release, v0.1.0
 
-Needs the owner: the decisions "Licence", "Repository visibility" and "Windows 10" below, owner checks 1 to 5, the
+Needs the owner: the decisions "Repository visibility" and "Windows 10" below, owner checks 1 to 5, the
 hand check of step 5, and the push of the tag. Checklist:
 
 - LICENSE in the repository, named in the installer and the README.
@@ -308,21 +289,17 @@ small mark or the layout's name could tell them apart.
 
 ## Open decisions for the owner
 
-Each stands on its own. The first three block the release, the eighth is wanted before step 14, the rest block
-nothing.
+Each stands on its own. The second and third block the release, the rest block nothing.
 
-1. **Licence of the repository.** There is none, and a public repository without one gives nobody the right to
-   use the code. The owner leans to GPL-3.0 (2026-12-04). *Example:* GPL-3.0 in one file `LICENSE`; flag-icons'
-   MIT allows that. *Recommendation:* GPL-3.0 for the app, MIT for the update library (`src/AppUpdate`), which is
-   meant for all the owner's apps, so a closed one can use it too. *A yes:* the files are added, named in the
-   README and installer, and SignPath's free signing stays possible (GPL-3.0 is an OSI licence).
+1. **Licence:** settled, GPL-3.0 for the whole repository, the update library included: it is part of this
+   project (the owner, 2026-12-05). flag-icons' MIT allows that.
 2. **Repository visibility.** The update check downloads
    `https://github.com/dimitar-grigorov/LangBlink/releases/latest/download/update.json` without a token, which
    works only for a public repository. *Recommendation:* make it public just before the first tag.
    *A yes:* nothing to build. A no means the private-source work (step 18) moves before the release.
-3. **Windows 10.** The app must run there, and this machine has Windows 11 only. *Example:* a Windows 10 22H2
-   virtual machine, or a colleague's PC, for the ten-minute run in step 15. *Recommendation:* a colleague's PC;
-   no VM to maintain. *A yes:* names who runs it.
+3. **Windows 10.** The release checklist had a ten-minute run on Windows 10 22H2, since the README would claim it
+   and this machine has Windows 11 only. The owner finds it needless (2026-12-05). *Recommendation:* drop the run and
+   let the README say Windows 11. *A yes:* one line less in step 15 and in the README.
 4. **Code signing.** Unsigned, the setup shows a SmartScreen warning ("Windows protected your PC") until enough
    people have run it. Options: SignPath Foundation (free for open source with an OSI licence, a public
    repository and an automated build; apply at signpath.org), Azure Artifact Signing (about 10 USD a month;
@@ -341,14 +318,9 @@ nothing.
 7. **Default opacity.** GNOME's default is 85 %, your own setting there is 25 %. *Example:* owner check 1 shows
    85 %; the sheet shows both. *Recommendation:* keep 85 % as the default, it reads better on busy backgrounds.
    *A yes to 25 %:* one number in `Settings`.
-8. **JavaScript in the build, the release and CI.** The owner would rather not depend on it there, but whether
-   all-C# tools are an over-complication is still to be seen (2026-12-04). `build.js`, `version.js` and
-   `measure.js` are Node, following the owner's rule for the agents' helper scripts during development; since
-   .NET 10 a single C# file runs with `dotnet run tools/x.cs` (checked with SDK 11). Step 11 tried it: the fake server and
-   the manifest writer are single C# files run with `dotnet run`, and the tests compile the same code; both built
-   and ran without warnings (2026-12-04). *Recommendation:* decide before step 14 from how step 11 went.
-   *A yes to C#:* `build.js` and `version.js` become C# files before CI; `flags.js` and `measure.js` stay Node as
-   development helpers.
+8. **JavaScript:** settled (the owner, 2026-12-05): the build, the tests, the setup, the release and CI run
+   without Node, not necessarily by moving the scripts to C#: `dotnet` and MSBuild do it where they can. The agents'
+   development helpers (`live.js`, `measure.js`, `flags.js`) stay Node, as CLAUDE.md says.
 
 ## Ruled out
 

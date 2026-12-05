@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Windows.Win32.Foundation;
 using Windows.Win32.Storage.FileSystem;
@@ -42,6 +43,29 @@ internal static unsafe class Log
         lock (gate)
             file ??= App is null ? null : Paths.DefaultLogFile(App);
         Line(text);
+    }
+
+    // The exe has no stack trace data, so the line names the code addresses the exception passed, as offsets into
+    // the exe that the release's LangBlink.pdb turns into methods; the version names the release.
+    public static string CrashText(string where, Exception e)
+    {
+        var frames = new List<(nint, nint)>();
+        foreach (StackFrame frame in new StackTrace(e).GetFrames())
+            frames.Add((frame.GetNativeIP(), frame.GetNativeImageBase()));
+        return CrashText(where, BuildInfo.Version, $"{e.GetType()}: {e.Message}", frames);
+    }
+
+    // A frame outside any image keeps its absolute address.
+    public static string CrashText(string where, string version, string exception, IEnumerable<(nint Ip, nint ImageBase)> frames)
+    {
+        var text = new StringBuilder($"crash in {where}, version {version}: {exception}; at");
+        int count = 0;
+        foreach ((nint ip, nint imageBase) in frames)
+        {
+            text.Append(imageBase == 0 ? $" 0x{ip:X}" : $" +0x{ip - imageBase:X}");
+            count++;
+        }
+        return count == 0 ? text.Append(" no frames").ToString() : text.ToString();
     }
 
     // One line after the local time; nothing while the log is off. Never pass text the user typed.
