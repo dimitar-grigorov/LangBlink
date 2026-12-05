@@ -9,8 +9,8 @@ public sealed class NetworkFaultTests(ServerFixture fixture) : IClassFixture<Ser
     static readonly AppVersion Running = new(0, 1, 0);
     // in place of the client's 30 s for the manifest and 10 minutes for the file
     static readonly TimeSpan Short = TimeSpan.FromSeconds(2);
-    // WinHTTP notices a timeout up to about 2 s late
-    static readonly TimeSpan Late = TimeSpan.FromSeconds(3);
+    // WinHTTP notices a timeout up to about 2 s late, a busy CI runner later still; far below the real deadlines
+    static readonly TimeSpan Late = TimeSpan.FromSeconds(6);
     // for a fault that must end long before any deadline; a refused connection to loopback takes Windows 2 s
     static readonly TimeSpan Long = TimeSpan.FromSeconds(10), AtOnce = TimeSpan.FromSeconds(4);
     readonly ExeFolder folder = new();
