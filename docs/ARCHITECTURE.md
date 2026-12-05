@@ -55,7 +55,7 @@ poll timer (App.Poll)                         settings window (a preview)
                                                        anchors.Request(change, ShowOn, reply)
                                                          FullScreen.Uncovered(...)    the monitors left
                                                          Bubble.Show(code, country, style, monitors)
-                                                       TrayIcon.Update(layout), after the bubble
+                                                       TrayIcon.Update(layout, look), after the bubble
 ```
 
 `LayoutChange` carries the previous and the new `InputLayout` and the reason: `Switched` in the same window,
@@ -130,9 +130,17 @@ merely covers the monitor, such as a browser in F11, still gets the bubble.
 
 ## Tray (`Tray/`)
 
-`TrayIcon` wraps `Shell_NotifyIcon`, which a test can replace. The icon is the app icon with the current language
-in its tooltip; Windows already shows the language on the taskbar, so the icon is mainly the way to the settings
-(left click) and the menu (right click, `TrayMenu`).
+`TrayIcon` wraps `Shell_NotifyIcon`, which a test can replace. Its tooltip names the current language, and the icon
+is the way to the settings (left click) and the menu (right click, `TrayMenu`). `Settings.Tray` decides what the icon
+shows as a `TrayLook`: the app icon, the flag, the code on the language's color, or the code alone in the taskbar's
+text color. `TrayRenderer` draws a look at the small icon size for the primary monitor's DPI with the bubble's font
+and `BubbleRenderer.Compose`, and `TrayPlan` holds its geometry as pure functions.
+
+- Only the icon on show exists. `TrayIcon` draws a new one when the look or the size changed, and destroys the old
+  one after Explorer took the new. A preview leaves the icon on the language in force.
+- `App` asks again after a layout change, a settings change, `WM_SETTINGCHANGE` "ImmersiveColorSet" (the taskbar's
+  light or dark mode), a DPI or display change and `TaskbarCreated`.
+- The code takes the largest size at which the codes of all installed languages fit, so a switch does not resize it.
 
 - Explorer forgets the icon when it restarts, so `App` adds it again on `TaskbarCreated`, and retries on a timer
   because a busy Explorer at sign-in refuses the add and sends no broadcast later.
@@ -157,8 +165,8 @@ in its tooltip; Windows already shows the language on the taskbar, so the icon i
 - Records that are not settings (the last update check, the last version that ran) live in the `State` subkey.
   "Start with Windows" is not stored: it mirrors the `Run` value and Task Manager's switch. `--profile` moves it all
   to a key of its own ([running for tests](DEVELOPMENT.md#running-for-tests)).
-- `Indicator` and `Tray` never see `Settings`: `Settings` turns its values into what they take (`Style`, `Code`,
-  `Country`, `HiddenBecause`), and `App` reads the current settings each time it acts. `App.ApplySettings` clamps,
+- `Indicator` and `Tray` never see `Settings`: `Settings` turns its values into what they take (`Style`, `Tray`,
+  `Code`, `Country`, `HiddenBecause`), and `App` reads the current settings each time it acts. `App.ApplySettings` clamps,
   carries out what `SettingsEffects.Of` says the change needs (autostart, the log, the tray icon), then saves.
 
 ### Versions and migration
@@ -175,9 +183,10 @@ in its tooltip; Windows already shows the language on the taskbar, so the icon i
 
 ### The settings window
 
-Plain Win32: a tab control with the Indicator, Appearance, Languages and General tabs. `SettingsForm` builds a tab's
+Plain Win32: a tab control with the Indicator, Appearance, Languages and App tabs. `SettingsForm` builds a tab's
 rows from the schema, with `FormExtra` entries for the lines that are not settings. `LanguagesPage` is a list view of
-the languages with the selected one's rows from `Schema.LanguageRows` below it. `ColorPicker` wraps Windows'
+the languages with the selected one's rows from `Schema.LanguageRows` below it; it reads Windows' layouts again when
+the window comes to the front and once a second while it is open, since no message tells of a change to the list. `ColorPicker` wraps Windows'
 color dialog, and `WelcomeBar` is the first start's note.
 
 - Every change applies at once and shows a preview bubble. The window reaches the app through one call,
@@ -246,8 +255,6 @@ other. The finish page's check boxes live in `[Code]`, which keeps the autostart
   but does not offer. COM goes through source-generated or struct interop, as NativeAOT needs, and UI Automation
   never touches `Chrome_*` windows. Which source works where is under
   [Windows findings](DEVELOPMENT.md#windows-findings).
-- **Tray styles.** `TrayStyle` reserves "Language code" (the code as text in the taskbar's color) and "Flag". A
-  style is one function that draws the icon for a layout, size and taskbar color, plus its choice made available.
 - **Input method features.** `InputLayout` can grow fields, such as an IME's conversion mode, filled by
   `LayoutReader`; a feature hooks in with a call in `App.OnLayoutChanged`.
 - **Own shortcuts.** `RegisterHotKey`, with `WM_HOTKEY` handled in `App`. It cannot observe the system's layout

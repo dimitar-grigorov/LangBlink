@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        "Copy diagnostic info" in LangBlink's settings (General tab) copies the version, the Windows build, the display scale and the keyboard layouts.
+        "Copy diagnostic info" in LangBlink's settings (App tab) copies the version, the Windows build, the display scale and the keyboard layouts.
   - type: textarea
     id: what-happened
     attributes:
@@ -23,7 +23,7 @@ body:
     id: version
     attributes:
       label: LangBlink version
-      description: In the settings window, General tab, at the bottom.
+      description: In the settings window, App tab, at the bottom.
       placeholder: LangBlink 0.1.0
     validations:
       required: true
@@ -51,5 +51,5 @@ body:
     attributes:
       label: Log
       description: |
-        Turn on Settings › General › Write a diagnostic log, make the problem happen, then click Open log folder and paste the end of LangBlink.log here.
+        Turn on Settings › App › Write a diagnostic log, make the problem happen, then click Open log folder and paste the end of LangBlink.log here.
       render: text

@@ -10,7 +10,12 @@ public class BubbleRendererTests
     static BubbleImage Render(BubbleStyle? style = null, uint dpi = 96) =>
         BubbleRenderer.Render("EN", "", style ?? Style(new()), dpi) ?? throw new InvalidOperationException("not drawn");
 
-    static BubbleStyle Style(Settings.Settings settings) => settings.Style(windowsLight: false);
+    // without the language's color, which the tests below take one use at a time
+    static BubbleStyle Style(Settings.Settings settings)
+    {
+        settings.LanguageColor = LanguageColorChoice.None;
+        return settings.Style(windowsLight: false);
+    }
 
     // A color at an alpha, premultiplied, rounded as the renderer rounds.
     static uint Premultiplied(uint gray, double alpha)
@@ -167,7 +172,7 @@ public class BubbleRendererTests
     public void TheOutlineIsTheTextColorAtAQuarterOnTheFlagsEdge()
     {
         var light = new Settings.Settings { Theme = ThemeChoice.Light, Content = ContentChoice.FlagOnly };
-        using BubbleImage image = BubbleRenderer.Render("JA", "JP", light.Style(windowsLight: false), 96)!;
+        using BubbleImage image = BubbleRenderer.Render("JA", "JP", Style(light), 96)!;
         int left = Dpi.Scale(BubbleStyle.PaddingX, 96), middle = image.Height / 2;
         // the flag's left edge: white with the dark text color at 25 % over it; inside it, plain white
         uint edge = image[left, middle], inside = image[left + 3, middle];
@@ -177,7 +182,7 @@ public class BubbleRendererTests
         Assert.Equal(0xFFu, edge >> 24);
         // on the dark colors Japan stands out by itself
         var dark = new Settings.Settings { Content = ContentChoice.FlagOnly };
-        using BubbleImage plain = BubbleRenderer.Render("JA", "JP", dark.Style(windowsLight: false), 96)!;
+        using BubbleImage plain = BubbleRenderer.Render("JA", "JP", Style(dark), 96)!;
         Assert.Equal(0xFFFFFFFFu, plain[left, middle]);
     }
 }

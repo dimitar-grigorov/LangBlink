@@ -291,3 +291,6 @@ CB_DELETESTRING
 CB_INSERTSTRING
 IsWindowEnabled
 CompareStringEx
+CreateIconIndirect
+CreateBitmap
+SetTextCharacterExtra

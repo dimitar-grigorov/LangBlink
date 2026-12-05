@@ -1,6 +1,7 @@
 using LangBlink.Indicator;
 using LangBlink.Layouts;
 using LangBlink.Platform;
+using LangBlink.Tray;
 
 namespace LangBlink.Settings;
 
@@ -32,11 +33,12 @@ internal static class ShowOnChoice
 
 internal static class TrayChoice
 {
-    public const int AppIcon = 0, Code = 1, Flag = 2, Hidden = 3;
+    // Code is the code alone in the taskbar's text color, CodeOnColor the code on the language's color.
+    public const int AppIcon = 0, Code = 1, Flag = 2, Hidden = 3, CodeOnColor = 4;
 }
 
 // Every field has one row in Schema, which loads, saves, clamps, shows and logs it. Indicator and Tray never see it:
-// they get what Style, Code, Country and HiddenBecause make of it.
+// they get what Style, Tray, Code, Country and HiddenBecause make of it.
 internal sealed class Settings
 {
     public int Indicator = IndicatorChoice.Center;
@@ -55,7 +57,7 @@ internal sealed class Settings
     public int BackgroundColor = (int)BubbleStyle.DarkBackground;
     public int TextColor = -1;
     // How each language's color shows on the bubble.
-    public int LanguageColor = LanguageColorChoice.None;
+    public int LanguageColor = LanguageColorChoice.Bar;
     // Of the background, in percent.
     public int Opacity = 85;
     // In DIPs, 0 for none.
@@ -183,6 +185,27 @@ internal sealed class Settings
         { Flag: FlagChoice.Other, FlagCountry.Length: 2 } language => language.FlagCountry,
         _ => layout.Country,
     };
+
+    // What the tray icon shows for the layout. installed: the codes of these fit the icon at one size, so a switch does
+    // not resize the text; taskbarLight is Windows' mode for the taskbar. A flag mode language without a flag shows
+    // its code.
+    public TrayLook Tray(InputLayout layout, IReadOnlyList<InputLayout> installed, bool taskbarLight, bool windowsLight)
+    {
+        uint taskbar = taskbarLight ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground;
+        uint ink = taskbarLight ? BubbleStyle.LightText : BubbleStyle.DarkText;
+        string country = Country(layout);
+        if (TrayStyle == TrayChoice.Flag && Flags.Find(country) >= 0)
+            return new TrayLook(TrayKind.Flag, "", country, taskbar, ink, []);
+        if (TrayStyle is not (TrayChoice.Code or TrayChoice.CodeOnColor or TrayChoice.Flag))
+            return TrayLook.App;
+        var codes = new string[installed.Count];
+        for (int i = 0; i < codes.Length; i++)
+            codes[i] = Code(installed[i]);
+        if (TrayStyle != TrayChoice.CodeOnColor)
+            return new TrayLook(TrayKind.Code, Code(layout), "", taskbar, ink, codes);
+        uint color = LanguageColorOf(layout.Tag, windowsLight);
+        return new TrayLook(TrayKind.Tile, Code(layout), "", color, BubbleStyle.TextOn(color), codes);
+    }
 }
 
 // What a change of the settings asks of the app beyond saving them; App.ApplySettings acts on it.
@@ -193,7 +216,7 @@ internal readonly struct SettingsEffects
     // Without autostart (under a profile) there is no Run value to change, so the switch goes back at once.
     public bool PutBackAutostart { get; init; }
     public bool SwitchLog { get; init; }
-    // Show or hide the tray icon.
+    // Show or hide the tray icon; its look follows every change anyway.
     public bool RestyleTray { get; init; }
 
     // autostart: whether this run may change the Run value.

@@ -112,7 +112,7 @@ internal static class Strings
     public const string TabIndicator = "Indicator";
     public const string TabAppearance = "Appearance";
     public const string TabLanguages = "Languages";
-    public const string TabGeneral = "General";
+    public const string TabApp = "App";
 
     public const string GroupShow = "Show";
     public const string GroupPosition = "Position";
@@ -202,9 +202,10 @@ internal static class Strings
 
     public const string LabelTrayStyle = "Tray icon";
     public const string TrayAppIcon = $"{Title} icon";
-    public const string TrayHidden = "Hidden";
-    public const string TrayCode = "Language code";
     public const string TrayFlag = "Flag";
+    public const string TrayCodeOnColor = "Code on language color";
+    public const string TrayCode = "Code only";
+    public const string TrayHidden = "Hidden";
     // <a> marks the link, which opens the taskbar settings.
     public const string HintTrayIcon =
         "Not in view? <a>Taskbar settings › Other system tray icons</a>\n" +
@@ -235,5 +236,6 @@ internal static class Strings
     public const string FlagNone = "None";
     public const string LabelShowBubble = "Show the bubble for this language";
     public const string ButtonResetLanguage = "Reset this &language";
+    public const string ButtonResetAllLanguages = "Reset &all languages";
     public static string SameColor(string languages) => $"Same color as {languages}.";
 }

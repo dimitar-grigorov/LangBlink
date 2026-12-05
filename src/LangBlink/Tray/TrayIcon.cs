@@ -11,12 +11,17 @@ namespace LangBlink.Tray;
 internal delegate bool NotifyIconCall(NOTIFY_ICON_MESSAGE message, in NOTIFYICONDATAW data);
 
 // Explorer forgets the icon when it restarts, so App adds it again on TaskbarCreated and on a timer. The icon handles
-// live as long as the tray icon: Windows drops a notification whose icon is gone.
+// live as long as the tray icon: Windows drops a notification whose icon is gone. A new look or size replaces the
+// icon, and the old one goes once Explorer has its copy of the new.
 internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage, NotifyIconCall? notifyIcon = null)
 {
     readonly NotifyIconCall shell = notifyIcon ?? ((NOTIFY_ICON_MESSAGE message, in NOTIFYICONDATAW data) =>
         Shell_NotifyIcon(message, in data));
     HICON icon, noticeIcon;
+    // icon is ours to destroy, not the system's shared one
+    bool ownIcon;
+    TrayLook look = TrayLook.App, drawn = TrayLook.App;
+    int drawnSide;
     string tip = Strings.Title;
     // A notification that waits for the icon to carry it.
     string? noticeTitle, noticeText;
@@ -36,8 +41,11 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage, NotifyIc
 
     public bool Missing => !hidden && !Added;
 
-    // False when the exe had no icon and the system's application icon stands in.
-    public bool FromExe { get; private set; }
+    // The exe had no icon and the system's application icon stands in.
+    public bool StandIn { get; private set; }
+
+    // The handle Explorer was last given; for the tests.
+    public HICON Icon => icon;
 
     public bool Added { get; private set; }
 
@@ -46,10 +54,10 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage, NotifyIc
     {
         if (hidden)
             return true;
-        if (icon.IsNull)
-            Load();
+        HICON old = Draw();
         // an add that timed out on a busy Explorer can still land, and a second add of the same icon fails
         Added = Send(NOTIFY_ICON_MESSAGE.NIM_ADD) || Send(NOTIFY_ICON_MESSAGE.NIM_MODIFY);
+        Free(old);
         if (!Added)
             return false;
         NOTIFYICONDATAW nid = Data();
@@ -88,22 +96,31 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage, NotifyIc
         return shown;
     }
 
-    // False when Explorer lost the icon without a TaskbarCreated; the next Add shows the new tooltip.
-    public bool Update(InputLayout layout)
+    // The language in the tooltip and the look of the icon. False when the icon was never added or Explorer lost it
+    // without a TaskbarCreated; the next Add shows both.
+    public bool Update(InputLayout layout, TrayLook next)
     {
         tip = Strings.Tooltip(layout.Code, layout.LanguageName, layout.LayoutName);
-        return hidden || !icon.IsNull && Send(NOTIFY_ICON_MESSAGE.NIM_MODIFY);
+        look = next;
+        if (hidden)
+            return true;
+        if (icon.IsNull)
+            return false;
+        HICON old = Draw();
+        bool sent = Send(NOTIFY_ICON_MESSAGE.NIM_MODIFY);
+        Free(old);
+        return sent;
     }
 
     public void Remove()
     {
         NOTIFYICONDATAW nid = Data();
         shell(NOTIFY_ICON_MESSAGE.NIM_DELETE, in nid);
-        if (FromExe)
-            DestroyIcon(icon);
+        Free(ownIcon ? icon : default);
         if (!noticeIcon.IsNull)
             DestroyIcon(noticeIcon);
         icon = noticeIcon = default;
+        ownIcon = false;
         Added = false;
     }
 
@@ -121,13 +138,33 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage, NotifyIc
         return shell(message, in nid);
     }
 
-    void Load()
+    // The icon for the look at the small icon size of the taskbar's DPI, made only when either changed; returns the
+    // replaced icon for the caller to free after Explorer took the new one. A look GDI cannot draw shows the app icon.
+    HICON Draw()
     {
-        int size = GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXSMICON, Dpi.ForSystem());
-        icon = Window.AppIcon(size);
-        FromExe = !icon.IsNull;
+        int side = GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXSMICON, Dpi.ForPrimary());
+        if (!icon.IsNull && side == drawnSide && look.Same(drawn))
+            return default;
+        HICON old = ownIcon ? icon : default;
+        (drawn, drawnSide) = (look, side);
+        icon = TrayRenderer.Icon(look, side);
+        if (!icon.IsNull)
+        {
+            ownIcon = true;
+            return old;
+        }
+        icon = Window.AppIcon(side);
+        ownIcon = !icon.IsNull;
+        StandIn = !ownIcon;
         // a shared icon, never destroyed
-        if (!FromExe)
+        if (StandIn)
             icon = LoadIcon(default, IDI_APPLICATION);
+        return old;
+    }
+
+    static void Free(HICON old)
+    {
+        if (!old.IsNull)
+            DestroyIcon(old);
     }
 }

@@ -20,6 +20,8 @@ internal sealed unsafe class BubbleImage : IDisposable
     }
 
     public HDC Dc { get; }
+    // For CreateIconIndirect, which copies it.
+    public HBITMAP Bitmap => bitmap;
     public int Width { get; }
     public int Height { get; }
 

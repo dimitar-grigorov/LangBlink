@@ -24,7 +24,7 @@ public class BubbleStyleTests
     [InlineData(ThemeChoice.Custom, true, false)]
     public void TheThemePicksTheColors(int theme, bool windowsLight, bool light)
     {
-        var s = new Settings.Settings { Theme = theme };
+        var s = new Settings.Settings { Theme = theme, LanguageColor = None };
         Assert.Equal(light, s.LightColors(windowsLight));
         BubbleStyle style = s.Style(windowsLight);
         Assert.Equal(light ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground, style.Background);
@@ -32,6 +32,14 @@ public class BubbleStyleTests
         Assert.Equal(style.Text, style.Border);
         Assert.Equal(BubbleStyle.GnomeBorderOpacity, style.BorderOpacity);
         Assert.Null(style.Bar);
+    }
+
+    [Fact]
+    public void TheLanguagesColorIsAnAccentBarByDefault()
+    {
+        BubbleStyle style = new Settings.Settings().Style(windowsLight: false, null, "ru-RU");
+        Assert.Equal(Russian, style.Bar);
+        Assert.Equal(BubbleStyle.DarkBackground, style.Background);
     }
 
     // background, text setting; the text drawn

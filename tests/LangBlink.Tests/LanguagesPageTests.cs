@@ -57,6 +57,26 @@ public class LanguagesPageTests
         Assert.Equal("Bulgarian (Phonetic), Bulgarian, Bulgarian (Typewriter)", entries[0].Layouts);
     }
 
+    // the tag selected before the list was made again; the row selected after
+    [Theory]
+    [InlineData("bg-BG", 1)]
+    [InlineData("RU-ru", 2)]
+    [InlineData("de-DE", 0)]
+    [InlineData(null, 0)]
+    public void TheSelectionStaysOnItsLanguageWhileItIsThere(string? tag, int row) =>
+        Assert.Equal(row, LanguagesPage.Reselect(LanguagesPage.Merge(Installed, [], ForTag), tag));
+
+    [Fact]
+    public void ALayoutAddedRemovedOrMovedInWindowsChangesTheList()
+    {
+        InputLayout english = new(0x04090409, "EN", "US", "en-US", "", ""), bulgarian = new(0x04020402, "BG", "BG", "bg-BG", "", "");
+        InputLayout[] before = [english, bulgarian];
+        Assert.True(LanguagesPage.SameLayouts(before, [new(0x04090409, "EN", "US", "en-US", "", ""), bulgarian]));
+        Assert.False(LanguagesPage.SameLayouts(before, [english, bulgarian, new(0x04190419, "RU", "RU", "ru-RU", "", "")]));
+        Assert.False(LanguagesPage.SameLayouts(before, [english]));
+        Assert.False(LanguagesPage.SameLayouts(before, [bulgarian, english]));
+    }
+
     // a language's own settings; the columns
     [Theory]
     [InlineData("", 0, "", 0, "English (United States)|EN|US|shown")]

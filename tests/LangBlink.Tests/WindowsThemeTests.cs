@@ -37,6 +37,22 @@ public sealed class WindowsThemeTests : IDisposable
         Assert.True(Light());
     }
 
+    // the taskbar's mode is dark without the value, as before Windows 10 1903
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void TheTaskbarsModeHasItsOwnValue(int? value, bool light)
+    {
+        if (value is int set)
+        {
+            using RegistryKey key = scratch.Open();
+            key.SetValue("SystemUsesLightTheme", set, RegistryValueKind.DWord);
+        }
+        Set(1, RegistryValueKind.DWord);
+        Assert.Equal(light, WindowsTheme.TaskbarLight(new Platform.Registry(scratch.Path)));
+    }
+
     [Theory]
     [InlineData(0x123456u, 0x563412u)]
     [InlineData(0xFF0000u, 0x0000FFu)]

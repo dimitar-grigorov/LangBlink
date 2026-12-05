@@ -32,7 +32,7 @@ internal sealed class LanguagesLayout(int listHeight, int titleY, int[] rowY, in
     public int TitleY => titleY;
     // Per row of Schema.LanguageRows; -1 for a row without a control of its own.
     public int[] RowY => rowY;
-    // The note "Same color as" with "Reset this language".
+    // The note "Same color as" with "Reset this language"; "Reset all languages" goes under that button.
     public int NoteY => noteY;
     public int KeepY => keepY;
 }
@@ -44,7 +44,8 @@ internal sealed unsafe class LanguagesPage
     public static readonly int Tab = Array.IndexOf(Schema.Tabs, Strings.TabLanguages);
 
     // A row's input is IdRowFirst plus its place in Schema.LanguageRows, a color's "Automatic" IdAutoFirst plus it.
-    public const int IdList = 500, IdReset = 501, IdKeepPreview = 502, IdRowFirst = 510, IdAutoFirst = 520;
+    public const int IdList = 500, IdReset = 501, IdKeepPreview = 502, IdResetAll = 503, IdRowFirst = 510,
+        IdAutoFirst = 520;
 
     // At 96 DPI; the language column takes the rest of the list's width.
     const int ShowsWidth = 50, FlagWidth = 50, BubbleWidth = 64, ResetWidth = 140;
@@ -76,6 +77,26 @@ internal sealed unsafe class LanguagesPage
             entries.Insert(at, new LanguageEntry(forTag(language.Tag), "", installed: false));
         }
         return [.. entries];
+    }
+
+    // The row of tag after the list was made again, so the selection stays on its language; the first when it is gone.
+    public static int Reselect(LanguageEntry[] entries, string? tag)
+    {
+        for (int i = 0; i < entries.Length; i++)
+            if (string.Equals(entries[i].Tag, tag, StringComparison.OrdinalIgnoreCase))
+                return i;
+        return 0;
+    }
+
+    // Windows' layouts as last read, in its order; a layout added or removed, or the order changed, makes them differ.
+    public static bool SameLayouts(InputLayout[] a, InputLayout[] b)
+    {
+        if (a.Length != b.Length)
+            return false;
+        for (int i = 0; i < a.Length; i++)
+            if (a[i].Hkl != b[i].Hkl)
+                return false;
+        return true;
     }
 
     static int Find(List<LanguageEntry> entries, string tag)
@@ -156,10 +177,10 @@ internal sealed unsafe class LanguagesPage
     }
 
     readonly HWND parent;
-    readonly HWND list, title, note, reset, keep;
+    readonly HWND list, title, note, reset, resetAll, keep;
     // Per row of Schema.LanguageRows: its label, input, a color's "Automatic" and a text's hint; null where none.
     readonly HWND[] labels, inputs, autos, hints;
-    readonly InputLayout[] installed;
+    InputLayout[] installed;
     // The flag pack's countries and their names in the flag list's order, made once for the process and listed only
     // when the tab first shows: made at each open they kept growing the process.
     static string[]? countries, countryNames;
@@ -192,7 +213,8 @@ internal sealed unsafe class LanguagesPage
             if (row.Label.Length > 0)
                 texts.Add(row.Label);
         texts.Add(Strings.KeepPreview);
-        string[] marked = SettingsForm.Mnemonics(texts, others + Strings.ButtonResetLanguage);
+        string[] marked = SettingsForm.Mnemonics(texts, others + Strings.ButtonResetLanguage
+            + Strings.ButtonResetAllLanguages);
 
         list = Child(WC_LISTVIEW, "", WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)(LVS_REPORT | LVS_SINGLESEL
             | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER), IdList, WINDOW_EX_STYLE.WS_EX_CLIENTEDGE);
@@ -246,6 +268,7 @@ internal sealed unsafe class LanguagesPage
         }
         note = Child("STATIC", "", (WINDOW_STYLE)STATIC_STYLES.SS_ENDELLIPSIS);
         reset = Child("BUTTON", Strings.ButtonResetLanguage, WINDOW_STYLE.WS_TABSTOP, IdReset);
+        resetAll = Child("BUTTON", Strings.ButtonResetAllLanguages, WINDOW_STYLE.WS_TABSTOP, IdResetAll);
         keep = Child("BUTTON", marked[next], WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)BS_AUTOCHECKBOX, IdKeepPreview);
         plan = Plan(0, compact: false);
     }
@@ -355,7 +378,8 @@ internal sealed unsafe class LanguagesPage
         }
         Place(note, Indent, plan.NoteY + TextDrop, PageWidth - Indent - ResetWidth - Gap, TextHeight);
         Place(reset, PageWidth - ResetWidth, plan.NoteY, ResetWidth, RowHeight);
-        Place(keep, Indent, plan.KeepY, PageWidth - Indent, RowHeight);
+        Place(keep, Indent, plan.KeepY, PageWidth - Indent - ResetWidth - Gap, RowHeight);
+        Place(resetAll, PageWidth - ResetWidth, plan.KeepY, ResetWidth, RowHeight);
 
         void Place(HWND control, int x, int y, int width, int height)
         {
@@ -373,7 +397,8 @@ internal sealed unsafe class LanguagesPage
         if (shown && !countriesListed)
             ListCountries();
         SHOW_WINDOW_CMD show = shown ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE;
-        foreach (HWND control in (HWND[])[list, title, note, reset, keep, .. labels, .. inputs, .. autos, .. hints])
+        foreach (HWND control in (HWND[])[list, title, note, reset, resetAll, keep, .. labels, .. inputs, .. autos,
+            .. hints])
             if (!control.IsNull)
                 ShowWindow(control, show);
     }
@@ -393,6 +418,17 @@ internal sealed unsafe class LanguagesPage
             }
     }
 
+    // Windows' layouts read again, as when the window comes to the front; true when they changed, and the next Load
+    // shows them.
+    public bool Refresh()
+    {
+        InputLayout[] now = LayoutNames.Installed();
+        if (SameLayouts(now, installed))
+            return false;
+        installed = now;
+        return true;
+    }
+
     // The list made again only when its languages change, as after "Reset this language" on one not installed.
     public void Load(Settings settings)
     {
@@ -404,11 +440,9 @@ internal sealed unsafe class LanguagesPage
             entries = merged;
             texts = new string[entries.Length][];
             SendMessage(list, LVM_DELETEALLITEMS, 0, 0);
-            selected = 0;
+            selected = Reselect(entries, tag);
             for (int i = 0; i < entries.Length; i++)
             {
-                if (string.Equals(entries[i].Tag, tag, StringComparison.OrdinalIgnoreCase))
-                    selected = i;
                 fixed (char* empty = "")
                 {
                     var item = new LVITEMW { mask = LIST_VIEW_ITEM_FLAGS.LVIF_TEXT | LIST_VIEW_ITEM_FLAGS.LVIF_IMAGE,
@@ -517,6 +551,7 @@ internal sealed unsafe class LanguagesPage
         }
         SetText(note, SameColor(entries, colors, selected));
         EnableWindow(reset, settings.Language(entry.Tag) is not null);
+        EnableWindow(resetAll, settings.Languages.Length > 0);
     }
 
     static void SetText(HWND control, string text)
@@ -534,7 +569,11 @@ internal sealed unsafe class LanguagesPage
     // user's change of the selected language, or the color picker was cancelled.
     public Func<Settings, Settings>? Edited(int id, uint code)
     {
-        if (loading || Selected is not LanguageEntry entry)
+        if (loading)
+            return null;
+        if (id == IdResetAll)
+            return code == BN_CLICKED ? LanguageSettings.WithoutAny : null;
+        if (Selected is not LanguageEntry entry)
             return null;
         string tag = entry.Tag;
         if (id == IdReset)

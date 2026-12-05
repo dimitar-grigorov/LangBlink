@@ -1,20 +1,26 @@
-// Renders the bubble for visual review, on a light and a dark backdrop. Latin American Spanish is in it for a locale
-// with a region, not a country, so no flag.
-// Usage, from the repository root: dotnet run --project tools/Sheet [-- [languages] [<file>]]
+// Renders the bubble or the tray icon for visual review, on a light and a dark backdrop. Latin American Spanish is in
+// it for a locale with a region, not a country, so no flag.
+// Usage, from the repository root: dotnet run --project tools/Sheet [-- [languages | tray] [<file>]]
 //   (none)     each layout in each look, per scale
 //   languages  each language's color in each use, per theme
-//   <file>     .png is written as PNG, any other as BMP; bin\sheet-bubble.bmp or bin\sheet-languages.png by default
+//   tray       each tray style for BG and EN at 16, 20, 24 and 32 px, as they are and enlarged, on a light and a dark
+//              taskbar
+//   <file>     .png is written as PNG, any other as BMP; bin\sheet-bubble.bmp, bin\sheet-languages.png or
+//              bin\sheet-tray.png by default
 using System.IO.Compression;
 using System.Text;
 using LangBlink.Indicator;
+using LangBlink.Layouts;
 using LangBlink.Platform;
 using LangBlink.Settings;
+using LangBlink.Tray;
+using static Windows.Win32.PInvoke;
 
 const int Gap = 16, Margin = 24;
-bool languages = args.Length > 0 && args[0] == "languages";
-string[] rest = languages ? args[1..] : args;
+bool languages = args.Length > 0 && args[0] == "languages", tray = args.Length > 0 && args[0] == "tray";
+string[] rest = languages || tray ? args[1..] : args;
 string output = rest.Length > 0 ? rest[0]
-    : Path.Combine("bin", languages ? "sheet-languages.png" : "sheet-bubble.bmp");
+    : Path.Combine("bin", languages ? "sheet-languages.png" : tray ? "sheet-tray.png" : "sheet-bubble.bmp");
 // the labels' ink is the text color of the theme that shows on that backdrop
 (string Name, uint Color, int Ink)[] backdrops =
     [("On white", 0xFFFFFF, ThemeChoice.Light), ("On #202020", 0x202020, ThemeChoice.Dark)];
@@ -29,9 +35,25 @@ BubbleImage Render(string code, string country, BubbleStyle style, uint dpi)
 }
 
 // Labels are bubbles too: no background, small text in the backdrop's ink.
-BubbleImage Label(string text, int ink) => Render(text, "",
-    new Settings { Theme = ink, Opacity = 0, TextSize = 10, Content = ContentChoice.CodeOnly }.Style(windowsLight: false),
-    96);
+BubbleImage Label(string text, int ink) => Render(text, "", new Settings
+{
+    Theme = ink, Opacity = 0, TextSize = 10, Content = ContentChoice.CodeOnly, LanguageColor = LanguageColorChoice.None,
+}.Style(windowsLight: false), 96);
+
+// Each pixel as a square of scale by scale.
+BubbleImage Enlarge(BubbleImage image, int scale)
+{
+    BubbleImage large = BubbleImage.Create(CreateCompatibleDC(default), image.Width * scale, image.Height * scale)
+        ?? throw new InvalidOperationException("not enlarged");
+    unsafe
+    {
+        for (int y = 0; y < large.Height; y++)
+            for (int x = 0; x < large.Width; x++)
+                large.Pixels[y * large.Width + x] = image[x / scale, y / scale];
+    }
+    made.Add(large);
+    return large;
+}
 
 // Each panel: a title, its rows' labels down, its columns' labels across (none for the default sheet), the bubbles.
 var panels = new List<(uint Backdrop, BubbleImage Title, BubbleImage[] Rows, BubbleImage[] Columns, BubbleImage[,] Cells)>();
@@ -42,7 +64,39 @@ void Panel(int backdrop, string title, string[] rows, string[] columns, BubbleIm
         [.. columns.Select(c => Label(c, ink))], cells));
 }
 
-if (languages)
+if (tray)
+{
+    InputLayout[] layouts =
+    [
+        new(0x04020402, "BG", "BG", "bg-BG", "Bulgarian (Bulgaria)", "Bulgarian"),
+        new(0x04090409, "EN", "US", "en-US", "English (United States)", "US"),
+    ];
+    (string Name, int Style)[] styles =
+        [("Flag", TrayChoice.Flag), ("Code on language color", TrayChoice.CodeOnColor), ("Code only", TrayChoice.Code)];
+    // enlarged to about 128 px
+    int[] sides = [16, 20, 24, 32];
+    string[] columns = [.. sides.Select(s => $"{s} px"), .. sides.Select(s => $"x{128 / s}")];
+    for (int b = 0; b < backdrops.Length; b++)
+    {
+        bool light = backdrops[b].Ink == ThemeChoice.Light;
+        var cells = new BubbleImage[styles.Length * layouts.Length, columns.Length];
+        for (int r = 0; r < cells.GetLength(0); r++)
+        {
+            TrayLook look = new Settings { TrayStyle = styles[r / layouts.Length].Style }
+                .Tray(layouts[r % layouts.Length], layouts, light, windowsLight: false);
+            for (int c = 0; c < sides.Length; c++)
+            {
+                BubbleImage icon = TrayRenderer.Render(look, sides[c]) ?? throw new InvalidOperationException("not drawn");
+                made.Add(icon);
+                cells[r, c] = icon;
+                cells[r, sides.Length + c] = Enlarge(icon, 128 / sides[c]);
+            }
+        }
+        Panel(b, $"{(light ? "Light" : "Dark")} taskbar",
+            [.. styles.SelectMany(s => layouts.Select(l => $"{s.Name}, {l.Code}"))], columns, cells);
+    }
+}
+else if (languages)
 {
     (string Code, string Country, string Tag)[] layouts =
     [

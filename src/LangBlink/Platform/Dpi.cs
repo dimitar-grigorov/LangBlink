@@ -1,3 +1,4 @@
+using System.Drawing;
 using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.HiDpi;
 using static Windows.Win32.PInvoke;
@@ -9,8 +10,11 @@ internal static class Dpi
 {
     public const uint Standard = 96;
 
-    // The primary monitor's DPI at sign-in, which the taskbar's icons follow.
+    // The primary monitor's DPI at sign-in, or when the process started.
     public static uint ForSystem() => GetDpiForSystem();
+
+    // The primary monitor's DPI now, which the taskbar follows after a scale change without a sign-out too.
+    public static uint ForPrimary() => ForMonitor(MonitorFromPoint(Point.Empty, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTOPRIMARY));
 
     // A monitor's effective DPI; 96 when it cannot be read.
     public static uint ForMonitor(HMONITOR monitor) =>

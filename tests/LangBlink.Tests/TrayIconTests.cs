@@ -2,6 +2,7 @@ using LangBlink.Layouts;
 using LangBlink.Tray;
 using Windows.Win32;
 using Windows.Win32.UI.Shell;
+using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace LangBlink.Tests;
 
@@ -29,6 +30,47 @@ public class TrayIconTests
     static TrayIcon Icon(Taskbar taskbar) => new(default, 0x8001, taskbar.Call);
 
     static readonly InputLayout Bulgarian = new(0x04020402, "BG", "BG", "bg-BG", "Bulgarian (Bulgaria)", "Bulgarian");
+
+    static readonly TrayLook Code = new(TrayKind.Code, "BG", "", 0x1E1E1E, 0xFFFFFF, ["EN"]),
+        Flag = new(TrayKind.Flag, "", "BG", 0x1E1E1E, 0xFFFFFF, []);
+
+    [Fact]
+    public void ANewLookReplacesTheIconAndTheOldOneIsDestroyed()
+    {
+        var taskbar = new Taskbar();
+        TrayIcon tray = Icon(taskbar);
+        tray.Add();
+        Assert.True(tray.Update(Bulgarian, Code));
+        HICON code = tray.Icon;
+        Assert.False(code.IsNull);
+        Assert.Equal(code, taskbar.Calls.Last().Data.hIcon);
+        // the same look again keeps the icon
+        tray.Update(Bulgarian, new TrayLook(TrayKind.Code, "BG", "", 0x1E1E1E, 0xFFFFFF, ["EN"]));
+        Assert.Equal(code, tray.Icon);
+        tray.Update(Bulgarian, Flag);
+        Assert.NotEqual(code, tray.Icon);
+        Assert.Equal(tray.Icon, taskbar.Calls.Last().Data.hIcon);
+        // destroyed already, so a second destroy fails
+        Assert.False(PInvoke.DestroyIcon(code));
+        tray.Remove();
+    }
+
+    [Fact]
+    public void ALookSetWhileHiddenIsDrawnWhenTheIconComesBack()
+    {
+        var taskbar = new Taskbar();
+        TrayIcon tray = Icon(taskbar);
+        tray.Hidden = true;
+        Assert.True(tray.Update(Bulgarian, Flag));
+        Assert.True(tray.Icon.IsNull);
+        tray.Hidden = false;
+        Assert.True(tray.Add());
+        HICON flag = tray.Icon;
+        Assert.False(flag.IsNull);
+        Assert.Equal(flag, taskbar.Calls.Last(c => c.Message == NOTIFY_ICON_MESSAGE.NIM_ADD).Data.hIcon);
+        tray.Remove();
+        Assert.False(PInvoke.DestroyIcon(flag));
+    }
 
     [Fact]
     public void AnAddedIconTakesTheVersion4Messages()
@@ -60,7 +102,7 @@ public class TrayIconTests
         TrayIcon tray = Icon(taskbar);
         Assert.False(tray.Add());
         Assert.True(tray.Missing);
-        Assert.False(tray.Update(Bulgarian));
+        Assert.False(tray.Update(Bulgarian, TrayLook.App));
         taskbar.Answer = _ => true;
         Assert.True(tray.Add());
         Assert.False(tray.Missing);
@@ -75,9 +117,9 @@ public class TrayIconTests
         var taskbar = new Taskbar();
         TrayIcon tray = Icon(taskbar);
         tray.Add();
-        Assert.True(tray.Update(Bulgarian));
+        Assert.True(tray.Update(Bulgarian, TrayLook.App));
         taskbar.Answer = _ => false;
-        Assert.False(tray.Update(Bulgarian));
+        Assert.False(tray.Update(Bulgarian, TrayLook.App));
     }
 
     [Fact]
@@ -92,7 +134,7 @@ public class TrayIconTests
         Assert.False(tray.Added);
         Assert.False(tray.Missing);
         Assert.True(tray.Add());
-        Assert.True(tray.Update(Bulgarian));
+        Assert.True(tray.Update(Bulgarian, TrayLook.App));
         Assert.Single(taskbar.Calls);
         tray.Hidden = false;
         Assert.True(tray.Missing);

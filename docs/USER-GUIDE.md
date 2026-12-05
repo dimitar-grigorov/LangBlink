@@ -24,12 +24,21 @@ switch to a window that uses another language. It stays hidden over full-screen 
 The icon sits in the notification area by the clock; its tooltip names the current language and layout. If
 Windows has put it under the ^ arrow, drag it onto the taskbar.
 
+"Tray icon" on the App tab chooses what the icon shows:
+
+- LangBlink icon: the app's own icon.
+- Flag: the current language's flag, as the bubble shows it. A language without a flag shows its code instead.
+- Code on language color: the code, or the language's own text, on a square of the language's color.
+- Code only: the code alone, as large as it fits, dark on a light taskbar and white on a dark one.
+- Hidden: no icon.
+
+The codes of all your languages take the same size, so the icon does not jump when you switch.
+
 - Left-click: the settings.
 - Right-click: a menu with "Show the indicator" (turns the bubble off and on), "Settings...", "Exit", and a line
   for a new version while one waits.
 
-The icon can be hidden (General tab, "Tray icon"). Start LangBlink again from the Start menu to open the settings
-then.
+While the icon is hidden, start LangBlink again from the Start menu to open the settings.
 
 ## Settings
 
@@ -55,7 +64,7 @@ and leaves "Start with Windows" as it is.
 | Setting | Default | Choices |
 |---|---|---|
 | Colors | Dark | Dark, Light, Follow Windows (the Windows app mode), Custom (your own background and text color) |
-| Language color | None | A color per language as an accent bar, a tint of the background, or the border |
+| Language color | Accent bar | None, or a color per language as an accent bar, a tint of the background, or the border |
 | Background opacity | 85 % | 0 to 100 % |
 | Border | 0 px | 0 to 4 px, more on a scaled display |
 | Flag size, Text size | 16 pt, 18 pt | 8 to 48 pt |
@@ -68,16 +77,18 @@ contrast theme the bubble uses the theme's colors.
 One row for each keyboard language installed in Windows, with its color, text, flag and whether it shows. Select
 one to give it its own color, its own text (up to six characters, such as БГ), its flag (automatic, none, or
 another country's), or no bubble at all. The settings follow the language, not the layout's place in the list; a
-language removed from Windows keeps them until you reset it.
+language removed from Windows keeps them until you reset it. "Reset this language" clears the selected language's
+own settings, "Reset all languages" every language's; Cancel brings them back. A language you add in Windows while
+the window is open shows in the list at once.
 
 Automatic colors are the same for a language everywhere (English is always blue) and readable on every theme.
 
-### General
+### App
 
 | Setting | Default | Choices |
 |---|---|---|
 | Start with Windows | as chosen in setup | Also follows the Startup apps page of Windows Settings and Task Manager |
-| Tray icon | LangBlink icon | LangBlink icon, Hidden |
+| Tray icon | LangBlink icon | LangBlink icon, Flag, Code on language color, Code only, Hidden; see [The tray icon](#the-tray-icon) |
 | Check for updates | Weekly | Never, Daily, Weekly, Monthly; another number of days up to 60 set in the registry shows as "Every N days". "Check now" checks at once |
 | Install updates without asking | off | See [Updates](#updates) |
 | Write a diagnostic log | off | "Open log folder" shows the file |

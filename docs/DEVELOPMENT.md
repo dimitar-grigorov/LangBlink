@@ -94,7 +94,8 @@ bin\LangBlink.exe --profile test --exit                                         
   different from the next; changes come `--every` ms apart (default 1200, at least 200), `--count` of them
   (default one per locale).
 - `--dump` writes premultiplied BMPs, which viewers show with dark edges; judge the look on the contact sheet from
-  `dotnet run --project tools/Sheet [-- [languages] [<file>]]`.
+  `dotnet run --project tools/Sheet [-- [languages | tray] [<file>]]`; `tray` draws the tray styles at each icon
+  size, as they are and enlarged.
 - `tools/WinTest` (`dotnet build tools/WinTest`) takes `PrintWindow` screenshots of LangBlink's windows and sends
   them messages, for one profile's instance only. Run it without arguments for its commands. `state` exits 0 only
   when a bubble can show (session unlocked, display on); `idle <s>` waits for that long without input. The control

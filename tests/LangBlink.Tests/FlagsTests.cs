@@ -7,8 +7,10 @@ namespace LangBlink.Tests;
 // The flag pack, its decoder and scaler, and the flag's part of the bubble. Pixels are premultiplied 0xAARRGGBB.
 public class FlagsTests
 {
+    // without the language's bar, so the flag stands at the padding
     static BubbleImage Render(string code, string country, int content = ContentChoice.FlagAndCode, uint dpi = 96) =>
-        BubbleRenderer.Render(code, country, new Settings.Settings { Content = content }.Style(windowsLight: false), dpi)
+        BubbleRenderer.Render(code, country, new Settings.Settings { Content = content, LanguageColor = LanguageColorChoice.None }
+            .Style(windowsLight: false), dpi)
         ?? throw new InvalidOperationException("not drawn");
 
     // The default flag at 100 %: 16 pt are 21 pixels, 0.9 of them 19, by 25 for 4:3.
@@ -150,7 +152,10 @@ public class FlagsTests
     public void TheFlagGrowsWithItsSizeAndTheDpi()
     {
         using BubbleImage small = Render("BG", "BG", ContentChoice.FlagOnly);
-        using BubbleImage large = BubbleRenderer.Render("BG", "BG", new Settings.Settings { Content = ContentChoice.FlagOnly, FlagSize = 32 }.Style(windowsLight: false), 96)!;
+        using BubbleImage large = BubbleRenderer.Render("BG", "BG", new Settings.Settings
+        {
+            Content = ContentChoice.FlagOnly, FlagSize = 32, LanguageColor = LanguageColorChoice.None,
+        }.Style(windowsLight: false), 96)!;
         using BubbleImage scaled = Render("BG", "BG", ContentChoice.FlagOnly, dpi: 192);
         // 32 pt are 43 pixels, 0.9 of them 39, by 52
         Assert.Equal(52 + 2 * BubbleStyle.PaddingX, large.Width);

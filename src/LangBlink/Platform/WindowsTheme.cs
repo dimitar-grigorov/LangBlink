@@ -24,6 +24,11 @@ internal static unsafe class WindowsTheme
     // Light when the value is missing, as on a Windows without a dark mode.
     internal static bool AppsLight(Registry key) => !key.TryRead("AppsUseLightTheme", out uint light) || light != 0;
 
+    // The taskbar's mode, read when asked as AppsLight; dark when the value is missing, as before Windows 10 1903.
+    public static bool TaskbarLight() => TaskbarLight(new Registry(Key));
+
+    internal static bool TaskbarLight(Registry key) => key.TryRead("SystemUsesLightTheme", out uint light) && light != 0;
+
     // The system's colors while a contrast theme is on, else null; read when asked, as AppsLight.
     public static ContrastColors? Contrast()
     {

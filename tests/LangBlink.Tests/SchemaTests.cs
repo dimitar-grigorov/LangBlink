@@ -146,7 +146,7 @@ public class SchemaTests
         };
         Schema.Clamp(s);
         Assert.Equal(IndicatorChoice.Center, s.Indicator);
-        Assert.Equal(TrayChoice.AppIcon, s.TrayStyle);
+        Assert.Equal(TrayChoice.Flag, s.TrayStyle);
         Assert.Equal(ContentChoice.FlagOnly, s.Content);
 
         s.Indicator = IndicatorChoice.Never;

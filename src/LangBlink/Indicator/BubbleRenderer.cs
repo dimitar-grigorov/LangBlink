@@ -28,10 +28,7 @@ internal static unsafe class BubbleRenderer
         int padX = Dpi.Scale(BubbleStyle.PaddingX, dpi), padY = Dpi.Scale(BubbleStyle.PaddingY, dpi);
         int border = Dpi.Scale(style.BorderWidth, dpi);
         int emHeight = Dpi.FromPoints(style.TextSize, dpi);
-        // a negative height is the em, as Pango sizes GNOME's text in points; 700 is FW_BOLD
-        HFONT font = CreateFont(-emHeight, 0, 0, 0, 700, 0, 0, 0, FONT_CHARSET.DEFAULT_CHARSET,
-            FONT_OUTPUT_PRECISION.OUT_TT_PRECIS, FONT_CLIP_PRECISION.CLIP_DEFAULT_PRECIS, FONT_QUALITY.ANTIALIASED_QUALITY, 0,
-            BubbleStyle.Font);
+        HFONT font = Font(emHeight);
         HGDIOBJ oldFont = SelectObject(dc, font);
         BubbleImage? image;
         fixed (char* p = text)
@@ -83,6 +80,12 @@ internal static unsafe class BubbleRenderer
         return image;
     }
 
+    // The bubble's font, also the tray's. A negative height is the em, as Pango sizes GNOME's text in points; 700 is
+    // FW_BOLD.
+    public static HFONT Font(int emHeight) => CreateFont(-emHeight, 0, 0, 0, 700, 0, 0, 0, FONT_CHARSET.DEFAULT_CHARSET,
+        FONT_OUTPUT_PRECISION.OUT_TT_PRECIS, FONT_CLIP_PRECISION.CLIP_DEFAULT_PRECIS, FONT_QUALITY.ANTIALIASED_QUALITY, 0,
+        BubbleStyle.Font);
+
     // A flag whose edge is at least a quarter as light or as dark as the background, as Japan's white field on the
     // light colors or Germany's black stripe on the dark ones, gets a thin outline in the text color. flag is
     // premultiplied 0xAARRGGBB, background 0xRRGGBB; a transparent pixel shows the background, not the flag.
@@ -113,8 +116,8 @@ internal static unsafe class BubbleRenderer
 
     // Premultiplied BGRA, the background, the border ring, the bar, the rounded flag with its outline and the text in
     // that order. Channels are 0 to 255, alpha 0 to 1; flag is premultiplied and fills flagBox; outline is in pixels, 0
-    // for none.
-    static void Compose(BubbleImage image, BubbleStyle style, int radius, int border, RECT barBox, int barRadius,
+    // for none. The tray icon is composed here too.
+    internal static void Compose(BubbleImage image, BubbleStyle style, int radius, int border, RECT barBox, int barRadius,
         uint[]? flag, RECT flagBox, int flagRadius, int outline)
     {
         int w = image.Width, h = image.Height;

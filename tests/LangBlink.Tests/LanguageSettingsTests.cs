@@ -86,6 +86,17 @@ public class LanguageSettingsTests
     }
 
     [Fact]
+    public void ResettingAllLanguagesDropsThemAndKeepsTheOtherSettings()
+    {
+        Settings.Settings current = Stored();
+        Settings.Settings next = LanguageSettings.WithoutAny(current);
+        Assert.Empty(next.Languages);
+        Assert.Equal(40, next.Opacity);
+        Assert.Equal(@"bg-BG\Text ""БГ"" -> """", ru-RU\Hide 1 -> 0", Schema.Changes(current, next));
+        Assert.Equal("bg-BG ru-RU", Tags(current));
+    }
+
+    [Fact]
     public void ALanguageIsDefaultOnlyWithEveryRowAtItsDefault()
     {
         Assert.True(new LanguageSettings("bg-BG").IsDefault());

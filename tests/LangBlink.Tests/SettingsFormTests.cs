@@ -32,7 +32,7 @@ public class SettingsFormTests
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         string[] Names(int tab) => [.. lines.Where(l => l.Tab == tab && l.Row is not null).Select(l => l.Row!.Name)];
-        Assert.Equal([Strings.TabIndicator, Strings.TabAppearance, Strings.TabLanguages, Strings.TabGeneral], Schema.Tabs);
+        Assert.Equal([Strings.TabIndicator, Strings.TabAppearance, Strings.TabLanguages, Strings.TabApp], Schema.Tabs);
         Assert.Equal(["Indicator", "Content", "ShowOn", "PositionX", "PositionY", "DurationMs", "FadeOutMs",
             "ShowOnWindowChange", "HideInFullScreen"], Names(0));
         Assert.Equal(["Theme", "BackgroundColor", "TextColor", "LanguageColor", "Opacity", "BorderWidth", "FlagSize",
@@ -73,7 +73,7 @@ public class SettingsFormTests
         FormLine textSize = lines.Single(l => l.Row?.Name == "TextSize");
         Assert.Equal(textSize.Y + textSize.Height + 12, keep.Y);
         Assert.True(keep.IsCheckBox);
-        // the problem links under the log, the version line last on General
+        // the problem links under the log, the version line last on App
         int log = Array.FindIndex(lines, l => l.Row?.Name == "DiagnosticLog");
         Assert.Same(problem, lines[log + 1]);
         Assert.Same(about, lines[^1]);

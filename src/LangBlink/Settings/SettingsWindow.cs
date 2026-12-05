@@ -32,7 +32,7 @@ internal sealed unsafe class SettingsWindow : Window
 
     // IDCANCEL, which IsDialogMessage sends for Escape: the same as the X, which keeps the changes
     const int IdEscape = 2;
-    const nuint TimerEdit = 1;
+    const nuint TimerEdit = 1, TimerLayouts = 2;
 
     HWND tabs, reset, ok, cancel, focus;
     HFONT font, titleFont;
@@ -188,6 +188,7 @@ internal sealed unsafe class SettingsWindow : Window
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         ShowWindow(Hwnd, SHOW_WINDOW_CMD.SW_SHOW);
         SetForegroundWindow(Hwnd);
+        SetTimer(Hwnd, TimerLayouts, Tuning.LayoutListCheckMs, null);
         Log.Line($"settings window opened{(welcome ? " with the welcome" : "")} at {at.X},{at.Y}, {size.Width}x{size.Height}, {dpi} dpi, work area {work.bottom - work.top} high");
         return true;
     }
@@ -321,6 +322,19 @@ internal sealed unsafe class SettingsWindow : Window
         DeleteDC(dc);
         CloseThemeData(theme);
         return brush;
+    }
+
+    // A language added to Windows or removed shows on the Languages tab; the kept preview follows its selection.
+    void RefreshLanguages()
+    {
+        if (languages is null || !languages.Refresh())
+            return;
+        Log.Line("settings window: Windows' input languages changed");
+        // a text being typed applies first, or the list's load would put the stored one back
+        ApplyPending();
+        languages.Load(current);
+        if (KeepPreview && Tab == LanguagesPage.Tab)
+            preview?.Invoke(true);
     }
 
     // The settings changed outside the window, as from the tray menu.
@@ -553,6 +567,9 @@ internal sealed unsafe class SettingsWindow : Window
             case WM_TIMER when wp.Value == TimerEdit:
                 ApplyPending();
                 return default;
+            case WM_TIMER when wp.Value == TimerLayouts:
+                RefreshLanguages();
+                return default;
             // the kept preview follows the window to where it was dragged
             case WM_EXITSIZEMOVE when KeepPreview:
                 preview?.Invoke(true);
@@ -601,6 +618,10 @@ internal sealed unsafe class SettingsWindow : Window
                 if (IsChild(Hwnd, had))
                     focus = had;
                 break;
+            // back from Windows' language settings, perhaps
+            case WM_ACTIVATE:
+                RefreshLanguages();
+                break;
             case WM_SETFOCUS:
                 SetFocus(focus.IsNull ? tabs : focus);
                 return default;
@@ -629,6 +650,7 @@ internal sealed unsafe class SettingsWindow : Window
                 break;
             case WM_NCDESTROY:
                 KillTimer(Hwnd, TimerEdit);
+                KillTimer(Hwnd, TimerLayouts);
                 pendingEdit = 0;
                 if (KeepPreview)
                 {

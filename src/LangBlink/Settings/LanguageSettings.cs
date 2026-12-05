@@ -70,6 +70,14 @@ internal sealed class LanguageSettings(string tag)
         return next;
     }
 
+    // "Reset all languages": every language back to its defaults, the other settings kept.
+    public static Settings WithoutAny(Settings current)
+    {
+        Settings next = current.Copy();
+        next.Languages = [];
+        return next;
+    }
+
     // A registry key name ignores case, so the tag does too.
     public static LanguageSettings? Find(LanguageSettings[] languages, string tag)
     {

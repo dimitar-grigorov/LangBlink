@@ -79,7 +79,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         StartWatching();
         updates = new UpdateController(this, store.StateKey, cmd);
         AddTray("at start");
-        if (!tray.Hidden && !tray.FromExe)
+        if (!tray.Hidden && tray.StandIn)
             Log.Line("the exe has no icon resource; the tray shows the system's application icon");
         activity.Start(Hwnd);
         if (!activity.LockMessages)
@@ -150,7 +150,17 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
                 bubble?.Release();
                 if (settingsWindow.KeepPreview)
                     Preview();
+                ShowTray("after the displays changed");
                 return default;
+            // the tray icon's size follows the primary monitor's scale
+            case WM_DPICHANGED:
+                ShowTray("after the scale changed");
+                return default;
+            // the taskbar's light or dark mode, which the code alone follows
+            case WM_SETTINGCHANGE when lp.Value != 0
+                && MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)lp.Value).SequenceEqual("ImmersiveColorSet"):
+                ShowTray("after the colors changed");
+                return DefWindowProc(Hwnd, msg, wp, lp);
             case WM_APP_TRAY:
                 // NOTIFYICON_VERSION_4: the event in the low word of lParam, the anchor point in wParam
                 uint ev = (uint)(lp.Value & 0xFFFF);
@@ -286,10 +296,9 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
                 Log.Line($"log on, version={BuildInfo.Version}, settings: {Schema.Describe(settings)}");
         }
         if (effects.RestyleTray)
-        {
             tray!.Hidden = settings.TrayStyle == TrayChoice.Hidden;
-            AddTray("after the setting changed");
-        }
+        // a language's color, text or flag shows in the icon too
+        ShowTray("after the setting changed");
         if (settings.Indicator != IndicatorChoice.Never)
             shownIndicator = settings.Indicator;
         store.Save(settings);
@@ -332,7 +341,8 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         watcher = new LayoutWatcher(foreground, hkl, now);
         InputLayout layout = LayoutNames.For(hkl);
         Log.Line($"layout at start {Describe(layout)}, {layout.LanguageName}, {layout.LayoutName}");
-        tray!.Update(layout);
+        // the first Add shows it
+        tray!.Update(layout, LookOf(layout));
     }
 
     // On each tick, and when the lock or the display state changes.
@@ -375,10 +385,24 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
             // it is kept, stays beside the window
             anchors.Request(change, settings.Monitor, targets => ShowBubble(change, targets),
                 change.Reason == ChangeReason.Preview || settingsWindow.KeepPreview ? settingsWindow.Hwnd : default);
-        // after the bubble: Shell_NotifyIcon waits for Explorer, which can take seconds when it hangs
-        if (!tray!.Update(change.Current) && tray.Add())
-            Log.Line("tray icon added again: it was missing when the tooltip was updated");
+        // after the bubble: Shell_NotifyIcon waits for Explorer, which can take seconds when it hangs. A preview leaves
+        // the tray on the language in force.
+        if (change.Reason != ChangeReason.Preview)
+            ShowTray("again: it was missing when the language changed", change.Current);
     }
+
+    // The tray icon and its tooltip for the layout in force; an icon Explorer lost is added again.
+    void ShowTray(string when, InputLayout? layout = null)
+    {
+        if (tray is null || watcher is null)
+            return;
+        layout ??= LayoutNames.For(watcher.Current);
+        if (!tray.Update(layout, LookOf(layout)))
+            AddTray(when);
+    }
+
+    TrayLook LookOf(InputLayout layout) => settings.Tray(layout, LayoutNames.Installed(), WindowsTheme.TaskbarLight(),
+        settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight());
 
     void ShowBubble(LayoutChange change, Anchor[] targets)
     {

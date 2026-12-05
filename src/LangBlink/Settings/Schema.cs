@@ -148,7 +148,7 @@ internal static class Schema
 
     // The tabs in order; every row names one of them.
     public static readonly string[] Tabs =
-        [Strings.TabIndicator, Strings.TabAppearance, Strings.TabLanguages, Strings.TabGeneral];
+        [Strings.TabIndicator, Strings.TabAppearance, Strings.TabLanguages, Strings.TabApp];
 
     public static readonly SettingRow[] Rows =
     [
@@ -213,16 +213,16 @@ internal static class Schema
         Number("TextSize", s => ref s.TextSize, 8, 48, 1, Strings.UnitPoints, Strings.TabAppearance, Strings.GroupSize,
             Strings.LabelTextSize, s => s.Content != ContentChoice.FlagOnly),
 
-        Switch("", s => ref s.Autostart, Strings.TabGeneral, Strings.GroupStartup, Strings.LabelAutostart),
-        Choice("TrayStyle", s => ref s.TrayStyle, Strings.TabGeneral, Strings.GroupTaskbar, Strings.LabelTrayStyle,
+        Switch("", s => ref s.Autostart, Strings.TabApp, Strings.GroupStartup, Strings.LabelAutostart),
+        Choice("TrayStyle", s => ref s.TrayStyle, Strings.TabApp, Strings.GroupTaskbar, Strings.LabelTrayStyle,
         [
             new(TrayChoice.AppIcon, Strings.TrayAppIcon),
+            new(TrayChoice.Flag, Strings.TrayFlag),
+            new(TrayChoice.CodeOnColor, Strings.TrayCodeOnColor),
+            new(TrayChoice.Code, Strings.TrayCode),
             new(TrayChoice.Hidden, Strings.TrayHidden),
-            // offered once the tray styles are built
-            new(TrayChoice.Code, Strings.TrayCode, available: false),
-            new(TrayChoice.Flag, Strings.TrayFlag, available: false),
         ], hint: Strings.HintTrayIcon, press: static () => Shell.OpenTaskbarSettings()),
-        Choice("UpdateCheckDays", s => ref s.UpdateCheckDays, Strings.TabGeneral, Strings.GroupUpdates,
+        Choice("UpdateCheckDays", s => ref s.UpdateCheckDays, Strings.TabApp, Strings.GroupUpdates,
             Strings.LabelUpdateCheck,
         [
             new(0, Strings.UpdateNever),
@@ -231,9 +231,9 @@ internal static class Schema
             new(30, Strings.UpdateMonthly),
         ], max: 60, other: Strings.UpdateEveryDays, button: Strings.ButtonCheckNow,
             press: static () => Instance.PostOwn(InstanceCommand.CheckForUpdates)),
-        Switch("UpdateAutomatically", s => ref s.UpdateAutomatically, Strings.TabGeneral, Strings.GroupUpdates,
+        Switch("UpdateAutomatically", s => ref s.UpdateAutomatically, Strings.TabApp, Strings.GroupUpdates,
             Strings.LabelUpdateAutomatically),
-        Switch("DiagnosticLog", s => ref s.DiagnosticLog, Strings.TabGeneral, Strings.GroupTroubleshooting,
+        Switch("DiagnosticLog", s => ref s.DiagnosticLog, Strings.TabApp, Strings.GroupTroubleshooting,
             Strings.LabelDiagnosticLog, Strings.ButtonOpenLogFolder, static () => Shell.OpenFolder(Log.Folder())),
     ];
 
