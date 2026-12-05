@@ -79,7 +79,8 @@ bin\LangBlink.exe --profile test --exit                                         
   n times), `bubbles` and `welcome` (each on its own; the others start with `--autostart`, so no welcome); `--series` reads from 1 to 60 s after each state. About 14 s for `start
   settings`, against about a minute for the earlier scratch scripts.
 - `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
-  http://127.0.0.1:8765/update.json?mode=good` (not built yet, step 12); the modes are in
+  http://127.0.0.1:8765/update.json?mode=good` (`--tls` also answers on the next port with a self-signed certificate the app refuses, to
+  measure the TLS stack's memory; `node tools/build.js --version 99.0.0` builds the newer exe into `bin\99.0.0\`); the modes are in
   [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on a copy outside `bin\`, since the update replaces the exe.
 - `tools/layout-trigger` switches the layout of its own window with `ActivateKeyboardLayout` (no simulated
   input). It only works when started by a person from a terminal: the foreground lock keeps a background process
@@ -135,6 +136,7 @@ Windows 11 26100, 2026-12-04, both apps started from the same folder, MB:
 | LangBlink, step 9 (window look, tray menu, high contrast, log switch) | 1.7 | 2.2 with the window open, 2.2 30 s after closing it (read twice; 1.9 in the step's own run) | | 1,254 KB |
 | LangBlink, the fixes from the second review (2026-12-05) | 1.6 / 2.7 | 1.9 / 3.2 with the window open and 3 s after closing it; each open and close added about 11 KB with no plateau over 150 cycles (1.97 to 3.61): uncollected garbage | | 1,257 KB |
 | LangBlink, a GC at the settings window's close (2026-12-05) | 1.66 / 2.72 | 2.10 to 2.14 / 3.33 to 3.47 after closes 11 to 50 of 50, flat | | 1,257 KB |
+| LangBlink, step 12 (updates, 2026-12-05) | 1.65 / 2.73 | 2.16 / 3.21 after one http check; over 12 manual checks it levels off after 4 to 6: dialog alone 2.6 to 2.75, http 3.6 to 3.9, refused TLS 5.1 to 5.3 | | 1,605 KB |
 
 The hour columns come from a 2.5 hour timeline (2026-12-04, 13:12 to 15:42, a reading a minute) while the owner
 worked normally, both apps from one scratch folder without the security DLL. Windows trims the working set over
@@ -166,6 +168,8 @@ Exe size of LangBlink by roadmap step:
 | 8, installer | 2026-12-04 | 1,223,168 bytes | `Instance` waits for a starting instance; `LangBlink-Setup.exe` 2,573 KB |
 | 7, second sitting: the rows of both tabs | 2026-12-04 | 1,251,840 bytes | uxtheme delay-loaded for the page colour |
 | 9, window look, tray menu, high contrast, log switch | 2026-12-04 | 1,284,096 bytes | |
+| First-run welcome | 2026-12-05 | 1,297,920 bytes | |
+| 12, updates in the app | 2026-12-05 | 1,643,008 bytes | `DateTimeOffset.UtcNow` (55 KB) replaced with `GetSystemTimeAsFileTime`; the publish also copies `AppUpdate.pdb` |
 | Fixes from the second review | 2026-12-05 | 1,286,656 bytes | the high contrast bubble, `SettingsEffects`; `LangBlink-Setup.exe` 2,594 KB |
 
 The native link is not reproducible yet: two clean builds give different SHA-256 values (the link timestamp).

@@ -32,10 +32,13 @@ internal static unsafe class Program
         var instance = new Instance(appName);
         if (cmd.Action == CommandAction.Exit)
             return instance.Signal(InstanceCommand.Exit, wait: true) ? 0 : 1;
-        if (!instance.Claim())
+        // after an update the old process is still closing: the second-start path would find nothing to ask
+        if (!instance.Claim(cmd.Restarted ? Tuning.RestartWaitMs : 0))
         {
+            if (cmd.Restarted)
+                Log.Line($"restarted, but another instance still runs after {Tuning.RestartWaitMs} ms");
             // a start at sign-in that finds LangBlink already started by the user opens no window
-            if (!cmd.Autostart)
+            if (!cmd.Autostart && !cmd.Restarted)
                 instance.Signal(InstanceCommand.OpenSettings, wait: false);
             return 0;
         }

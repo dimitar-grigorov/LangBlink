@@ -35,8 +35,9 @@ internal sealed unsafe class SettingsForm
     const int Indent = 12, LabelWidth = 150, EditWidth = 64, UnitGap = 6, UnitWidth = 90, ChoiceWidth = 210;
     // a text beside an edit starts this much lower to share its base line; a combo box's height is its open list's
     const int TextDrop = 4, TextHeight = 17, ListHeight = 200;
-    // a hint is three lines of text under its row; a row's button ends at the page's right edge
-    const int HintGap = 4, HintHeight = 48, ButtonWidth = 120;
+    // a hint is three lines of text under its row; a row's button ends at the page's right edge, a list's narrower
+    // one ("Check now") takes its room from the list
+    const int HintGap = 4, HintHeight = 48, ButtonWidth = 120, ChoiceButtonWidth = 84;
     public const int PageWidth = Indent + LabelWidth + ChoiceWidth;
 
     // In creation order, which is the tab order. others: texts on every tab, whose mnemonics the labels leave alone.
@@ -280,11 +281,13 @@ internal sealed unsafe class SettingsForm
                     break;
                 case SettingKind.Choice:
                     Place(c.Label, Indent, y + TextDrop, LabelWidth, TextHeight);
-                    Place(c.Input, Indent + LabelWidth, y, ChoiceWidth, ListHeight);
+                    Place(c.Input, Indent + LabelWidth, y, ChoiceWidth - (c.Button.IsNull ? 0 : ChoiceButtonWidth + UnitGap),
+                        ListHeight);
                     break;
             }
+            int buttonWidth = lines[i].Row?.Kind == SettingKind.Choice ? ChoiceButtonWidth : ButtonWidth;
             if (!c.Button.IsNull)
-                Place(c.Button, PageWidth - ButtonWidth, y, ButtonWidth, RowHeight);
+                Place(c.Button, PageWidth - buttonWidth, y, buttonWidth, RowHeight);
             if (!c.Hint.IsNull)
                 Place(c.Hint, Indent, y + RowHeight + HintGap, PageWidth - Indent, HintHeight);
         }

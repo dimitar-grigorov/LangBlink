@@ -110,7 +110,8 @@ internal static class Schema
             new(1, Strings.UpdateDaily),
             new(7, Strings.UpdateWeekly),
             new(30, Strings.UpdateMonthly),
-        ], max: 60, other: Strings.UpdateEveryDays),
+        ], max: 60, other: Strings.UpdateEveryDays, button: Strings.ButtonCheckNow,
+            press: static () => Instance.PostOwn(InstanceCommand.CheckForUpdates)),
 
         Number("DurationMs", s => ref s.DurationMs, 200, 5000, 100, Strings.UnitMilliseconds, Strings.TabAdvanced,
             Strings.GroupTiming, Strings.LabelDuration),
@@ -210,7 +211,8 @@ internal static class Schema
 
     // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand.
     static SettingRow Choice(string name, SettingField field, string tab, string group, string label,
-        SettingChoice[] choices, int max = -1, Func<int, string>? other = null, string hint = "", Action? press = null)
+        SettingChoice[] choices, int max = -1, Func<int, string>? other = null, string hint = "", string button = "",
+        Action? press = null)
     {
         int low = int.MaxValue, high = max;
         foreach (SettingChoice choice in choices)
@@ -222,7 +224,7 @@ internal static class Schema
         {
             Name = name, Field = field, Kind = SettingKind.Choice, Min = low, Max = high, Default = field(defaults),
             Tab = tab, Group = group, Label = label, Choices = choices, AnyInRange = max >= 0, OtherLabel = other,
-            Hint = hint, Press = press,
+            Hint = hint, Button = button, Press = press,
         };
     }
 }

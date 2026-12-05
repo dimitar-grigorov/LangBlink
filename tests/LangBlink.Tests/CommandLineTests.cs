@@ -1,9 +1,9 @@
+using System.Runtime.InteropServices;
 using LangBlink.Platform;
 
 namespace LangBlink.Tests;
 
-// Ported from LangCue's tests/command_line_test.cpp. --profile stands in for --update-url; --restarted and the restart
-// arguments come with the updater.
+// Ported from LangCue's tests/command_line_test.cpp, with the restart arguments of its RestartArguments.
 public class CommandLineTests
 {
     [Fact]
@@ -69,6 +69,69 @@ public class CommandLineTests
         Assert.Equal("--dump", CommandLine.Parse(["--dump"]).Error);
         Assert.Equal("--dump", CommandLine.Parse(["--dump", "--log"]).Error);
     }
+
+    [Fact]
+    public void ReadsARestartAndAnUpdateUrlUnderAProfile()
+    {
+        Assert.Equivalent(new CommandLine { Restarted = true }, CommandLine.Parse(["--restarted"]), strict: true);
+        Assert.Equivalent(new CommandLine { Profile = "upd", UpdateUrl = "http://127.0.0.1:8765/update.json?mode=good" },
+            CommandLine.Parse(["--update-url", "http://127.0.0.1:8765/update.json?mode=good", "--profile", "upd"]),
+            strict: true);
+        Assert.Equal("https://example.com/u.json",
+            CommandLine.Parse(["--profile", "t", "--update-url", "https://example.com/u.json"]).UpdateUrl);
+    }
+
+    [Theory]
+    // the user's own copy asks only the release host
+    [InlineData("--update-url https://example.com/u.json")]
+    // plain http only to this machine, and a URL is needed
+    [InlineData("--profile t --update-url http://example.com/u.json")]
+    [InlineData("--profile t --update-url file:///C:/u.json")]
+    [InlineData("--profile t --update-url")]
+    public void RefusesAnUpdateUrlItMustNotAsk(string arguments) =>
+        Assert.Equal("--update-url", CommandLine.Parse(arguments.Split(' ')).Error);
+
+    [Fact]
+    public void TheRestartedProcessGetsTheProfileTheLogAndTheUpdateUrl()
+    {
+        Assert.Equal(" --restarted", CommandLine.Parse([]).RestartArguments());
+        Assert.Equal(" --log --restarted", CommandLine.Parse(["--log", "--settings"]).RestartArguments());
+        Assert.Equal(@" --profile ""upd"" --log ""C:\a b\x.log"" --update-url ""http://127.0.0.1:8765/update.json?mode=good"" --restarted",
+            CommandLine.Parse(["--profile", "upd", "--log", @"C:\a b\x.log", "--autostart", "--update-url",
+                "http://127.0.0.1:8765/update.json?mode=good"]).RestartArguments());
+    }
+
+    [Theory]
+    [InlineData(@"C:\a b\x.log")]
+    [InlineData(@"C:\folder\")]
+    [InlineData(@"a""b")]
+    [InlineData(@"a\""b\\")]
+    [InlineData("")]
+    public void AQuotedArgumentReadsBackAsItWas(string argument) =>
+        Assert.Equal([argument], Split("x.exe " + CommandLine.Quote(argument)));
+
+    // How Windows splits a command line for the runtime's args.
+    static string[] Split(string commandLine)
+    {
+        nint argv = CommandLineToArgvW(commandLine, out int count);
+        try
+        {
+            var args = new string[count - 1];
+            for (int i = 1; i < count; i++)
+                args[i - 1] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, i * nint.Size))!;
+            return args;
+        }
+        finally
+        {
+            LocalFree(argv);
+        }
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern nint CommandLineToArgvW(string commandLine, out int count);
+
+    [DllImport("kernel32.dll")]
+    static extern nint LocalFree(nint memory);
 
     [Theory]
     [InlineData("test", true)]

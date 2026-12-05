@@ -23,24 +23,52 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
             throw new ArgumentException("not a URL the protocol allows: " + url, nameof(url));
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
         long deadline = Environment.TickCount64 + (long)limit.TotalMilliseconds;
-        for (int redirects = 0; ; redirects++)
+        // One session for all the hops: a session is the costly part. A redirect between this machine and another
+        // host changes the proxy setting, which belongs to the session, so there are at most two.
+        void* direct = null, proxied = null;
+        try
         {
-            TransferResult result = Request(url, maxBytes, deadline, sink, cancel, progress, out string? location);
-            if (location is null)
-                return result;
-            string? next = Redirect(url, location);
-            if (next is null || !UpdateSource.IsAllowedRedirect(url, next))
-                return TransferResult.Failed(UpdateError.HttpStatus,
-                    "a redirect to a URL the protocol does not allow: " + Origin(next ?? location));
-            if (redirects == MaxRedirects)
-                return TransferResult.Failed(UpdateError.HttpStatus, "more than " + MaxRedirects + " redirects");
-            url = next;
+            for (int redirects = 0; ; redirects++)
+            {
+                // this machine needs no proxy, and looking for one would ask the network
+                bool local = UpdateSource.IsLocalUrl(url);
+                void* session = local ? direct : proxied;
+                if (session == null)
+                {
+                    session = WinHttpOpen(userAgent, local ? WINHTTP_ACCESS_TYPE.WINHTTP_ACCESS_TYPE_NO_PROXY
+                        : WINHTTP_ACCESS_TYPE.WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null, null, 0);
+                    if (session == null)
+                        return Network("WinHttpOpen");
+                    if (local)
+                        direct = session;
+                    else
+                        proxied = session;
+                }
+                TransferResult result = Request(session, url, maxBytes, deadline, sink, cancel, progress,
+                    out string? location);
+                if (location is null)
+                    return result;
+                string? next = Redirect(url, location);
+                if (next is null || !UpdateSource.IsAllowedRedirect(url, next))
+                    return TransferResult.Failed(UpdateError.HttpStatus,
+                        "a redirect to a URL the protocol does not allow: " + Origin(next ?? location));
+                if (redirects == MaxRedirects)
+                    return TransferResult.Failed(UpdateError.HttpStatus, "more than " + MaxRedirects + " redirects");
+                url = next;
+            }
+        }
+        finally
+        {
+            if (direct != null)
+                WinHttpCloseHandle(direct);
+            if (proxied != null)
+                WinHttpCloseHandle(proxied);
         }
     }
 
     // One GET that does not follow a redirect but returns its Location.
-    TransferResult Request(string url, long maxBytes, long deadline, BodySink sink, CancelFlag? cancel,
-        Action<long>? progress, out string? location)
+    static TransferResult Request(void* session, string url, long maxBytes, long deadline, BodySink sink,
+        CancelFlag? cancel, Action<long>? progress, out string? location)
     {
         location = null;
         string host;
@@ -57,16 +85,9 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
             https = parts.nScheme == WINHTTP_INTERNET_SCHEME.WINHTTP_INTERNET_SCHEME_HTTPS;
         }
 
-        // this machine needs no proxy, and looking for one would ask the network
-        WINHTTP_ACCESS_TYPE access = UpdateSource.IsLocalUrl(url)
-            ? WINHTTP_ACCESS_TYPE.WINHTTP_ACCESS_TYPE_NO_PROXY
-            : WINHTTP_ACCESS_TYPE.WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
-        void* session = null, connection = null, request = null;
+        void* connection = null, request = null;
         try
         {
-            session = WinHttpOpen(userAgent, access, null, null, 0);
-            if (session == null)
-                return Network("WinHttpOpen");
             connection = WinHttpConnect(session, host, port, 0);
             if (connection == null)
                 return Network("WinHttpConnect");
@@ -130,8 +151,6 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
                 WinHttpCloseHandle(request);
             if (connection != null)
                 WinHttpCloseHandle(connection);
-            if (session != null)
-                WinHttpCloseHandle(session);
         }
     }
 

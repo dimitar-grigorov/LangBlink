@@ -5,7 +5,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Platform;
 
-internal enum InstanceCommand : uint { OpenSettings = 1, Exit = 2 }
+internal enum InstanceCommand : uint { OpenSettings = 1, Exit = 2, CheckForUpdates = 3 }
 
 // What a later start does about the first one's main window: send to it, look again after a pause, or leave.
 internal enum SignalStep { Send, Wait, GiveUp }
@@ -59,6 +59,17 @@ internal sealed unsafe class Instance(string appName)
                 CloseHandle(process);
         }
         return done;
+    }
+
+    // A command to this process's own main window, for a part that does not know App: the settings window's buttons.
+    public static bool PostOwn(InstanceCommand command)
+    {
+        uint self = GetCurrentProcessId();
+        // every profile's main window has the class; only this process's is ours
+        for (HWND main = default; !(main = FindWindowEx(default, main, WindowClass, null)).IsNull;)
+            if (GetWindowThreadProcessId(main, out uint pid) != 0 && pid == self)
+                return PostMessage(main, Message, (nuint)command, default);
+        return false;
     }
 
     // The running instance's main window, waited for while that instance is still starting; null when none runs.

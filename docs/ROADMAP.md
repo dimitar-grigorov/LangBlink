@@ -1,18 +1,12 @@
 # Roadmap
 
-State on 2026-12-04: steps 1 to 11 are done (the build skeleton; the app shell with tray icon, menu, command
-line and single instance; layout detection with `--simulate`; the bubble; settings without a window; the flags;
-the settings window with both tabs, the tray menu, the hidden icon, high contrast and the log switch; the
-installer; the update library with WinHTTP, the verified download, the exe swap and the fake update server), with
-the defects the review found: 1,254 KB, 1.7 MB private working set at start, 1.7 MB after 40 bubbles, 2.2 MB
-with the settings window open. The look is accepted (owner checks 1 and 2, below); the owner ran the installer by
-hand and it works (owner check 3). Waiting for the owner: the hand check of step 5, owner check 4. The review
-the owner asked for (2026-12-04) marked its changes to the plan "review" below. The comment and document pass is
-done (2026-12-04). Next, one agent at a time (the owner): the second review and its fix sitting are done
-(2026-12-05), and so are the faster live checks (`tools/live.js`, 2026-12-05). The settings window's memory growth is
-fixed and the first-run welcome built (2026-12-05). Next: steps 12 to 14. One local commit per verified step, never a push (the owner, 2026-12-04, for
-this session). The owner's goal for the morning of 2026-12-05: a working app with most features done, short and
-well-kept documents, a well-ordered project.
+State on 2026-12-05: steps 1 to 12 are done: the tray app, layout detection, the bubble with flags, settings and
+the settings window with the first-run welcome, the installer, and updates from inside the app. Exe 1,605 KB, 1.65
+MB private working set at start. Two reviews (2026-12-04 and 2026-12-05, their changes marked "review") and a
+comment and document pass are done; live checks run through `tools/live.js`. The look is accepted (owner checks 1
+and 2); the owner ran the installer and it works (owner check 3). Waiting for the owner: the hand check of step 5,
+owner checks 4 and 5, the test list in `REVIEW-tests.md`. Next: steps 13 and 14, one agent at a time; one local
+commit per verified step, never a push (the owner, for the session of 2026-12-04 and 05).
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in
 [ARCHITECTURE.md](ARCHITECTURE.md). Work the steps in order; update this file when a step is done or a decision
 is made, and remove what is finished.
@@ -86,14 +80,14 @@ flags lose a few emblem shades, a flag enlarged past 72 px is blocky.
 
 ### 7. Settings window, Basic tab
 
-Done 2026-12-04. "Install updates without asking" is stored but acts only from step 12; "Check now" is not built.
+Done 2026-12-04.
 
 - **Not seen at run time** (one DPI here, no input allowed): Tab order, mnemonics, typing, the up-down arrows, an
   open list, a DPI change with rows, Escape, the tray icon's click and Enter. They go into owner check 4.
 
 ### 8. Installer
 
-Done 2026-12-04. The setup is for the owner's machine only until step 12 is done.
+Done 2026-12-04.
 
 - **Known, accepted for now:** a silent uninstall while a `--profile` copy (or a copy in another Windows session)
   runs leaves the exe behind; the uninstaller has no Restart Manager step, and the wizard asks to close it and
@@ -170,69 +164,29 @@ the documents brought in line with the code.
 
 ### 12. Updates in the app
 
-- **Build:** `Updates/UpdateController` (hourly tick, worker thread, result message, swap on the UI thread,
-  restart with `--restarted`, `DisplayVersion`), `UpdateDialog` (question, progress, error), the notification
-  path, the tray menu item, "Check now", `--update-url`.
-- **From the second review (2026-12-05):** the controller's decisions as one pure function (state and event give
-  the action) with a table test. Under a `--profile` no automatic check unless `--update-url` is given, so tests
-  stay offline and step 13's idle hour is not disturbed; a build of version 0.0.0 does not update itself. The task
-  dialog runs its own message loop: decide its owner (the settings window when open) and verify Tab and Escape in
-  the open window and `--exit` while the dialog shows. The restarted copy claims the instance with
-  `Instance.Claim(waitMs)`, never the plain second-start path, which finds nothing while the old one exits.
-  `LastVersion` has two readers (`App.cs` and `RegistryUpdateState`): keep the library's. One `WinHttpOpen` per
-  request, not per redirect hop. The wait for the old process (10 s in UPDATE-PROTOCOL.md) as a constant in
-  `Tuning.cs`. Find out which message the Restart Manager sends a window app before handling
-  `WM_QUERYENDSESSION`, so the installer's close keeps working. `JsonDocument` pools its buffers: measure twice
-  before calling the memory after a check a leak.
-- **From steps 10 and 11:** `Check` and `Download` block, so they run on the worker thread, which also gets the
-  progress. A new install's first start calls `UpdateSchedule.StampFirstStart`. `UpdateClient` takes the app's own
-  releases page, and `CheckResult.Page` is the page to offer (no write access, a newer protocol, no asset).
-  `RateLimited` carries `RetryAt` for `UpdateSchedule`. After `ExeSwap.Apply`, start the new exe with
-  `--restarted`; the new process waits for the old one itself, since `Cleanup` retries `.old` for only about 2 s.
-  `Apply` may wait up to a second on the UI thread while a scanner holds `.new`; if its rollback fails too, only
-  `.old` remains and the error says so. `UpdatePolicy.Decide` takes the version whose silent install failed. A
-  proposal, not decided: keep it in memory for the run of the process, so such a version is tried once per run and
-  announced once; storing it would need a new value in the protocol's state table, and would also stop the retry
-  after a passing network failure.
+Done 2026-12-05 (658 tests; exe 1,643,008 bytes, +350 KB over step 9 against a gate of 400; 1.65 MB at start):
+`UpdateFlow.Next` with a table test, the controller on a plain worker thread, the task dialog (question,
+progress, error, a manual check's answer), the tray item, "Check now" on the General tab, `--update-url`,
+`--restarted`, the restart and `DisplayVersion`; no check at all under a profile without `--update-url`. All
+Verify lines passed against the fake server (good, badhash, slow, noasset, protocol2, ratelimit, silent install, a
+second "Check now", `--exit` with the dialog over the settings window); the manager repeated `good`.
+
+- **Memory after checks, gate missed and accepted:** +0.5 MB after one http check, levelling off after 4 to 6
+  manual checks at about +2.2 (http) and +3.6 (a refused TLS handshake to loopback), 5.3 MB in all, no leak. The
+  task dialog alone is about +1.0. Accepted by the manager under the owner's limits (15 MB in the tray) and the
+  rule that a missed target is no reason for a redesign; the alternative was the check and its dialog in a
+  short-lived second process (2026-12-05).
+- **Not seen:** a real https host, a proxy or WPAD (no network beyond loopback in this session); the tray
+  notification, its click, and the "Updated from" notice (session locked); Tab and Escape in the settings window
+  after the dialog (needs a person); a restart that fails.
 - **Known gaps of the library:** Cancel is read between WinHTTP steps, so a stalled step ends only at its timeout
   (at most 30 s); a proxy that asks for authentication (407) is not answered; any 403 with `X-RateLimit-Reset`
   counts as a rate limit; mode `noasset` offers an `arm64` asset, which would match on an ARM64 machine; a leftover
-  `.new` that cannot be deleted (a folder of that name, a restrictive ACL) still reads as no write access; a
-  manifest at `https://localhost` may name plain http loopback URLs too.
-- **Risks the review adds (2026-12-04):**
-  - *Memory after a check.* WinHTTP over https brings its own DLLs (TLS, certificates, sockets) and thread pool
-    threads into the process, and none of it leaves. The loopback tests do not show this. Measure a check against
-    a real https URL in the first hour of this step. If the gate of + 1.0 MB fails: run the check and the
-    download in a short-lived second process of the same exe (the result through its exit code and the `State`
-    subkey), the same move ARCHITECTURE.md plans for the settings window.
-  - *Binding.* Add `winhttp` and `bcrypt` to `DirectPInvoke`, or NativeAOT's lazy binder comes back (about 50 KB,
-    DEVELOPMENT.md), and delay-load `winhttp.dll`, or it loads at every start. Gate: private working set at start
-    unchanged against step 9.
-  - *The notes are text from the network.* A task dialog with hyperlinks enabled reads `<a href>` in its content,
-    expanded text and footer (Microsoft's `TASKDIALOGCONFIG` page warns about unsafe sources). Show `notes` with
-    the angle brackets made harmless or in a dialog without hyperlinks, and on a click open only the manifest's
-    `page`, never the link's own target.
-  - *Start order.* `ExeSwap.Cleanup` runs only after the instance is claimed: a second start must not delete the
-    `.new` the first one has just verified.
-  - *The restart.* The new process gets the old one's `--profile`, `--log` and `--update-url`. When the new exe
-    does not start, the old process is still running from `.old`: say so in a notification, as LangCue did, and
-    decide here whether to swap back (the library has no call for that yet).
-  - *The end of the session.* The swap and the restart must not start once `WM_QUERYENDSESSION` has arrived.
-- **Port from LangCue:** `app/update_flow.cpp`, `update_dialog.cpp`, `Restart` and `Notify` in `app.cpp`.
-- **Verify, added by the review:** with `noasset` and with `protocol2` the dialog offers the page and installs
-  nothing; with `ratelimit` the log names the time of the next check; with "Install updates without asking" set in
-  the test profile and `good`, the swap happens without a dialog; a second "Check now" while the dialog is open
-  opens no second dialog.
-- **Verify:** build a second exe with version 99.0.0 (`build` with the version property overridden) and serve it
-  with the fake server. Copy `bin\LangBlink.exe` to a temp folder and start it with `--profile test --update-url
-  http://127.0.0.1:8765/update.json?mode=good`. Trigger "Check now" by message; `WinTest shot` the dialog to
-  `bin\update-ask.png`; press "Update and restart" with `TDM_CLICK_BUTTON`: within 30 s a LangBlink process runs
-  whose file version is 99.0.0 and no `.old` is left. Repeat with `badhash` (error page, version unchanged) and
-  `slow` (Cancel leaves the old exe). **Gates:** exe grows by at most 400 KB over step 9; 30 s after a check at
-  most the value before + 1.0 MB. If the size gate fails, replace `System.Text.Json` with a port of LangCue's
-  `update/json.cpp`. `tools/build.js` passes no MSBuild property through yet; the 99.0.0 build needs that. The
-  size gate is tight: the library alone adds about 300 KB to a probe (DEVELOPMENT.md, NativeAOT findings), before
-  the controller and the dialog.
+  `.new` that cannot be deleted still reads as no write access; a manifest at `https://localhost` may name plain
+  http loopback URLs too.
+- **Decided in the step:** a new exe that does not start is not swapped back (the tray offers the restart); a
+  silent install swaps when the user is away (locked, display off, 60 s idle); the version whose silent install
+  failed is kept in memory for the run.
 
 > **Owner check 5: the update question.**
 > *What it is about:* when a newer version is found, LangBlink asks once in a small dialog: "LangBlink 0.2.0 is

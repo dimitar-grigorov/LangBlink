@@ -13,6 +13,63 @@ internal static class Strings
     public const string MenuSettings = "Settings...";
     public const string MenuExit = "Exit";
 
+    // The updater's line of the tray menu; the greyed ones say what runs.
+    public const string MenuCheckUpdates = "Check for updates";
+    public const string MenuChecking = "Checking for updates...";
+    public static string MenuInstall(string version) => $"Install version {version}";
+    // A version this copy cannot install: the line opens the question, which offers its page.
+    public static string MenuGetVersion(string version) => $"Version {version} is available...";
+    public static string MenuDownloading(string version) => $"Downloading version {version}...";
+    public static string MenuRestart(string version) => $"Restart to use version {version}";
+
+    // The update dialog (a task dialog) and the notification that stands in for its question.
+    public static string UpdateAvailable(string version) => $"{Title} {version} is available";
+    public static string UpdateQuestion(string running) =>
+        $"You have version {running}. {Title} downloads the new one, checks it and restarts.";
+    public static string UpdateReady(string version) =>
+        $"Version {version} is downloaded and checked. {Title} restarts to use it.";
+    public static string UpdateCannotInstall(string running) =>
+        $"You have version {running}. This copy cannot install the new one itself: download it from its page.";
+    // The task dialog's link markup; a click opens only the release's page, whatever the link names.
+    public static string UpdateWhatIsNew(string version) => $"<a href=\"page\">What is new in {version}</a>";
+    public const string UpdateNotifyText = "Click here to see what is new and to update.";
+    public static string UpdateDownloadingTitle(string version) => $"Updating {Title} to {version}";
+    public static string UpdateDownloading(string received, string total) => $"Downloading {received} of {total}";
+    public const string UpdateFailedTitle = $"{Title} could not update";
+    public const string CheckFailedTitle = $"{Title} could not check for updates";
+    public const string UpdateTryLater = "Try again later, or download the new version from its page.";
+    public const string UpToDateTitle = $"{Title} is up to date";
+    public static string UpToDate(string running) => $"Version {running} is the latest.";
+    public const string UpdatesOffTitle = "Updates are off";
+    public const string UpdatesOff = "This build has no version number, so it does not update itself.";
+    public const string UpdatesOffProfile = "Updates are off under a test profile without --update-url.";
+    public const string RestartFailedTitle = $"{Title} could not restart";
+    public const string RestartFailed = $"The update is installed. Start {Title} again to use it.";
+    public const string ButtonUpdate = "&Update and restart";
+    public const string ButtonNotNow = "&Not now";
+    public const string ButtonTryAgain = "&Try again";
+    public const string ButtonOpenPage = "&Open the release page";
+    public const string ButtonCancel = "Cancel";
+    public const string ButtonClose = "Close";
+
+    // Why a check or a download failed, in words; the detail goes into the dialog's "See details".
+    public static string UpdateFailure(AppUpdate.UpdateError error) => error switch
+    {
+        AppUpdate.UpdateError.Network => "The update server could not be reached.",
+        AppUpdate.UpdateError.RateLimited => "The update server asked to wait before the next request.",
+        AppUpdate.UpdateError.HttpStatus => "The update server answered with an error.",
+        AppUpdate.UpdateError.TooLarge or AppUpdate.UpdateError.NotJson or AppUpdate.UpdateError.InvalidManifest
+            or AppUpdate.UpdateError.WrongApp => $"The update server sent something that is not a {Title} release.",
+        AppUpdate.UpdateError.NoWriteAccess => $"{Title}'s folder cannot be written here.",
+        AppUpdate.UpdateError.WriteFailed => "The new version could not be saved.",
+        AppUpdate.UpdateError.SizeMismatch or AppUpdate.UpdateError.HashMismatch =>
+            "The downloaded file is not the one the release names, so it was deleted.",
+        AppUpdate.UpdateError.Cancelled => "The download was cancelled.",
+        _ => "The update failed.",
+    };
+    public const string SwapFailed = "The new version could not be put in place of the running one.";
+    public const string ButtonCheckNow = "Check &now";
+
     // --profile, --simulate, --every, --count and --dump are left out on purpose: they are for tests; --autostart is
     // for the Run value.
     public const string Usage =
