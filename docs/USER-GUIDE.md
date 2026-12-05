@@ -1,0 +1,163 @@
+# LangBlink user guide
+
+## Install
+
+`LangBlink-Setup.exe` from the [releases](https://github.com/dimitar-grigorov/LangBlink/releases) installs for the
+current user without admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`. Its last page asks whether to start
+LangBlink when you sign in to Windows and whether to launch it now.
+
+`LangBlink.exe` also runs on its own from any folder. It updates itself only where it can write to its folder.
+
+LangBlink runs on Windows 10 (version 1607 or later) and Windows 11, 64-bit. It needs no .NET runtime or other
+package.
+
+The first time you start it, the settings window opens with a short note on where the tray icon is.
+
+## The bubble
+
+When the keyboard layout changes, a bubble with the flag and the language code (EN, BG, DE...) appears, stays for
+under a second and fades out. It never takes the focus, and clicks pass through it. It also appears when you
+switch to a window that uses another language. It stays hidden over full-screen games and in presentation mode.
+
+## The tray icon
+
+The icon sits in the notification area by the clock; its tooltip names the current language and layout. If
+Windows has put it under the ^ arrow, drag it onto the taskbar.
+
+- Left-click: the settings.
+- Right-click: a menu with "Show the indicator" (turns the bubble off and on), "Settings...", "Exit", and a line
+  for a new version while one waits.
+
+The icon can be hidden (General tab, "Tray icon"). Start LangBlink again from the Start menu to open the settings
+then.
+
+## Settings
+
+Every change applies at once and shows the bubble as a preview. OK keeps the changes, and so do Escape and the
+window's close button; Cancel puts back what was there when the window opened. "Reset all to defaults" asks first
+and leaves "Start with Windows" as it is.
+
+### Indicator
+
+| Setting | Default | Choices |
+|---|---|---|
+| Show the indicator | on | In the center of the screen, or off |
+| Content | Flag and code | Flag and code, Code only, Flag only |
+| Show on | The monitor of the active window | Also the monitor with the mouse pointer, the primary monitor, or all monitors |
+| Horizontal position, Vertical position | 50 %, 70 % | Where the bubble's centre sits, in percent of the monitor's width and height |
+| Duration | 800 ms | 200 to 5000 ms on screen before the fade |
+| Fade-out | 150 ms | 0 to 2000 ms |
+| Also show when switching to a window with another language | on | |
+| Hide in games and presentations | on | A full-screen game hides the bubble on its own monitor only; presentation mode on all |
+
+### Appearance
+
+| Setting | Default | Choices |
+|---|---|---|
+| Colors | Dark | Dark, Light, Match Windows (follows the Windows app mode), Custom (your own background and text colour) |
+| Language color | None | A colour per language as an accent bar, a tint of the background, or the border |
+| Background opacity | 85 % | 0 to 100 % |
+| Border | 0 px | 0 to 4 px, more on a scaled display |
+| Flag size, Text size | 16 pt, 18 pt | 8 to 48 pt |
+
+"Keep the preview shown" keeps the bubble beside the settings window while you try settings. Under a Windows
+contrast theme the bubble uses the theme's colours.
+
+### Languages
+
+One row for each keyboard language installed in Windows, with its colour, text, flag and whether it shows. Select
+one to give it its own colour, its own text (up to six characters, such as БГ), its flag (automatic, none, or
+another country's), or no bubble at all. The settings follow the language, not the layout's place in the list; a
+language removed from Windows keeps them until you reset it.
+
+Automatic colours are the same for a language everywhere (English is always blue) and readable on every theme.
+
+### General
+
+| Setting | Default | Choices |
+|---|---|---|
+| Start with Windows | as chosen in setup | Also follows the Startup apps page of Windows Settings and Task Manager |
+| Tray icon | LangBlink icon | LangBlink icon, Hidden |
+| Check for updates | Weekly | Never, Daily, Weekly, Monthly; "Check now" checks at once |
+| Install updates without asking | off | See [Updates](#updates) |
+| Write a diagnostic log | off | "Open log folder" shows the file |
+
+Below them, "Report a problem" opens a new GitHub issue in your browser with the diagnostic info filled in, and
+"Copy diagnostic info" puts the same text on the clipboard: the LangBlink version, the Windows version, the
+display scale and the keyboard layouts.
+
+## Updates
+
+LangBlink checks [its GitHub releases](https://github.com/dimitar-grigorov/LangBlink/releases) as often as "Check
+for updates" says, weekly by default. A new install waits one full interval before its first check. After a start
+it waits 1 to 5 minutes, then looks once an hour whether a check is due. A failed check is tried again after 1, 2,
+4... hours. Pre-releases are never offered.
+
+A new version is announced once, with a notification by the tray icon. Click the notification, or the version's
+line in the tray menu, to see what is new and choose "Update and restart" or "Not now". After "Not now" LangBlink
+does not ask about that version again, but the tray menu keeps offering it. While the tray icon is hidden, the
+question opens on its own only after 10 seconds without input, with "Not now" as the default, so it does not catch
+keys meant for another window.
+
+"Update and restart" downloads the new `LangBlink.exe`, checks its size and SHA-256 against the release's
+manifest, puts it in place of the old one and restarts LangBlink. A file that does not match is deleted, and
+nothing is installed. A copy in a folder it cannot write to, such as Program Files, offers the release page instead.
+
+With "Install updates without asking" on, LangBlink downloads and checks the new version by itself and restarts
+into it when you are away: after a minute without input, with the session locked or the display off.
+
+How releases are published and checked is in [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md).
+
+## Command line
+
+```
+LangBlink.exe [--settings | --exit] [--log [file]]
+```
+
+| | |
+|---|---|
+| `--settings` | Open the settings, starting LangBlink if needed |
+| `--exit` | Close the running LangBlink |
+| `--log [file]` | Write a diagnostic log, by default to `%LOCALAPPDATA%\LangBlink\LangBlink.log` |
+| `--help`, `-h`, `/?` | Show this |
+
+The options for tests are in [DEVELOPMENT.md](DEVELOPMENT.md#running-for-tests).
+
+## Where things are kept
+
+- Settings: `HKCU\Software\LangBlink`, each language's under `Languages\<tag>` there. Only values that differ from
+  the defaults are stored, so a new version's better defaults reach you. Deleting the key while LangBlink is closed
+  resets everything.
+- Start with Windows: the `LangBlink` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- The diagnostic log: `%LOCALAPPDATA%\LangBlink\LangBlink.log`. Past 1 MB it moves to `LangBlink.log.old` and
+  starts over.
+
+## Uninstall
+
+Uninstall LangBlink from Apps in Windows Settings. It asks whether to delete your settings and the log folder too.
+
+A copy without setup: turn off "Start with Windows" if it is on, run `LangBlink.exe --exit`, then delete the exe
+and, if you like, the settings key and the log folder.
+
+## Privacy
+
+LangBlink reads:
+
+- which window is in front, and the keyboard layout that window uses;
+- the time of the last keyboard or mouse input, not the input itself, to check less often when you are away;
+- whether the session is locked and whether the display is on, to do nothing then;
+- whether a full-screen game or presentation runs, from the same Windows call that holds notifications back.
+
+Windows has no event for a layout change in another program, so LangBlink asks for the layout every 50 ms while
+there is input, every 250 ms after a minute without it, and not at all while the session is locked or the display
+is off.
+
+It sets no keyboard or mouse hooks, reads no keys, uses no raw input and simulates no input.
+
+Its only network request is the update check: `GET
+https://github.com/dimitar-grigorov/LangBlink/releases/latest/download/update.json` through the system proxy, with
+a `LangBlink/<version>` User-Agent, no cookies and no identifiers. The only download is the release's
+`LangBlink.exe`, when you agree to an update or have turned on "Install updates without asking". "Report a problem"
+only opens a page in your browser; LangBlink itself sends nothing.
+
+The diagnostic log is off by default and stays on your disk.

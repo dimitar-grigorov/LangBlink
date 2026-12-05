@@ -7,8 +7,9 @@
 //   node tools/live.js --profile <name> update <server mode|twice|oversettings|repeat|offline> [--times n] [--tls]
 //   node tools/live.js --profile <name> auto <server mode> [--silent] [--notray]
 //   [--newer bin\99.0.0\LangBlink.exe] [--port 8765]   what the fake update server offers, and where
+//   [--dll <name>]                                     also says whether that DLL was loaded (measure.js --dll)
 const fs = require('fs'), os = require('os'), path = require('path'), { execFileSync, spawn } = require('child_process');
-const { sampleProcess, hasSecurityDll, MB } = require('./measure.js');
+const { sampleProcess, hasDll, MB } = require('./measure.js');
 
 const root = path.join(__dirname, '..');
 const winTestExe = path.join(__dirname, 'WinTest', 'bin', 'Debug', 'net11.0-windows', 'WinTest.exe');
@@ -31,7 +32,7 @@ const sleep = ms => new Promise(r => setTimeout(r, Math.max(0, ms)));
 const secs = ms => (ms / 1000).toFixed(1);
 
 function parseArgs(args) {
-  const o = { profile: null, series: false, checks: [], newer: path.join(root, 'bin', '99.0.0', 'LangBlink.exe'), port: 8765, times: 3, tls: false, silent: false, notray: false };
+  const o = { profile: null, series: false, checks: [], newer: path.join(root, 'bin', '99.0.0', 'LangBlink.exe'), port: 8765, times: 3, tls: false, silent: false, notray: false, dll: null };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--profile') o.profile = args[++i];
@@ -41,6 +42,7 @@ function parseArgs(args) {
     else if (a === '--tls') o.tls = true;
     else if (a === '--silent') o.silent = true;
     else if (a === '--notray') o.notray = true;
+    else if (a === '--dll' && args[i + 1]) o.dll = args[++i];
     else if (a === '--times' && /^\d+$/.test(args[i + 1] || '')) o.times = Number(args[++i]);
     else if (a === '--show-on' && /^[0-3]$/.test(args[i + 1] || '')) o.showOn = args[++i];
     else if (a === 'cycle' && /^\d+$/.test(args[i + 1] || '')) o.checks.push({ name: a, count: Number(args[++i]) });
@@ -63,7 +65,8 @@ async function main() {
   if (!fs.existsSync(winTestExe)) throw new Error('no WinTest.exe: run dotnet build tools/WinTest first');
 
   // Security software may inject DLLs into processes started from some folders; compare only runs from one folder.
-  const dir = path.join(fs.realpathSync.native(os.tmpdir()), 'langblink-live', o.profile);
+  // LANGBLINK_LIVE_DIR moves the copies to a folder security software leaves alone
+  const dir = path.join(process.env.LANGBLINK_LIVE_DIR || path.join(fs.realpathSync.native(os.tmpdir()), 'langblink-live'), o.profile);
   fs.mkdirSync(dir, { recursive: true });
   const copy = path.join(dir, 'LangBlink.exe'), log = path.join(dir, 'app.log');
   const key = `HKCU\\Software\\LangBlink.${o.profile}`;
@@ -162,7 +165,7 @@ async function main() {
       } else if (c.name === 'settings') {
         open();
         await readings('settings open', 'open');
-        // PrintWindow draws the window also while the session is locked and the display off (2026-12-05)
+        // PrintWindow draws the window also while the session is locked and the display off
         ['indicator', 'appearance', 'general'].forEach((tab, i) => {
           winTest('set', Settings, TABS, String(i));
           winTest('shot', Settings, path.join(root, 'bin', `settings-${tab}.png`));
@@ -352,7 +355,7 @@ async function main() {
         updateLines();
       }
     }
-    console.log(`security DLL loaded: ${hasSecurityDll('LangBlink', pid)}`);
+    if (o.dll) console.log(`${o.dll} loaded: ${hasDll('LangBlink', pid, o.dll)}`);
   } finally {
     cleanup();
     console.log(`${secs(Date.now() - t0)} s in all; log ${log}`);

@@ -4,11 +4,12 @@
 //   node measure.js the predecessor LangBlink                 one-shot table
 //   node measure.js the predecessor LangBlink --every 60 --for 3600 --csv out.csv
 //   node measure.js --pid 1234                        that process only, when several share the name
+//   --dll <name>                                      also says whether that DLL is loaded, such as one that security
+//                                                     software injects
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 
 const MB = 1024 * 1024;
-const SECURITY_DLL = 'security.dll';
 
 function stripExe(n) { return n.replace(/\.exe$/i, ''); }
 
@@ -57,9 +58,9 @@ function sampleProcess(name, pid) {
   return { name: base, count, wsPrivate: ws, commit: pb };
 }
 
-// "yes", "no" or "k of n" for the instances that have the security product's DLL loaded, "not running" when none runs.
+// "yes", "no" or "k of n" for the instances that have the DLL loaded, "not running" when none runs.
 // tasklist /m prints the same "no tasks" line for a process without the DLL as for no process, so count both lists.
-function hasSecurityDll(name, pid) {
+function hasDll(name, pid, dll) {
   const img = stripExe(name) + '.exe';
   const filter = pid != null ? `pid eq ${pid}` : `imagename eq ${img}`;
   const rows = extra => execFileSync('tasklist', [...extra, '/fi', filter, '/fo', 'csv', '/nh'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
@@ -67,13 +68,14 @@ function hasSecurityDll(name, pid) {
   try {
     const running = rows([]);
     if (!running) return 'not running';
-    const withDll = rows(['/m', SECURITY_DLL]);
+    const withDll = rows(['/m', dll]);
     return withDll === 0 ? 'no' : withDll === running ? 'yes' : `${withDll} of ${running}`;
   } catch { return '?'; }
 }
 
-function snapshot(names, pid) {
-  return names.map(n => ({ ...sampleProcess(n, pid), securityDll: hasSecurityDll(n, pid) }));
+// dll: null for no DLL column.
+function snapshot(names, pid, dll = null) {
+  return names.map(n => ({ ...sampleProcess(n, pid), dll: dll ? hasDll(n, pid, dll) : null }));
 }
 
 // The image name of a process id, without .exe; null when no such process runs.
@@ -88,26 +90,28 @@ const fmt = v => (v == null ? 'n/a' : (v / MB).toFixed(1));
 function table(rows, label) {
   const lines = [];
   if (label) lines.push(label);
-  lines.push(['process'.padEnd(18), 'inst', 'privWS MB'.padStart(10), 'commit MB'.padStart(10), 'security dll'].join('  '));
+  const dll = rows.some(r => r.dll != null);
+  lines.push(['process'.padEnd(18), 'inst', 'privWS MB'.padStart(10), 'commit MB'.padStart(10), ...(dll ? ['dll'] : [])].join('  '));
   for (const r of rows) {
-    lines.push([r.name.padEnd(18), String(r.count).padStart(4), fmt(r.wsPrivate).padStart(10), fmt(r.commit).padStart(10), r.securityDll].join('  '));
+    lines.push([r.name.padEnd(18), String(r.count).padStart(4), fmt(r.wsPrivate).padStart(10), fmt(r.commit).padStart(10), ...(dll ? [r.dll] : [])].join('  '));
   }
   return lines.join('\n');
 }
 
-module.exports = { snapshot, table, sampleProcess, hasSecurityDll, processName, fmt, MB };
+module.exports = { snapshot, table, sampleProcess, hasDll, processName, fmt, MB };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
   const names = [];
-  const opt = { every: 0, for: 0, csv: null, pid: null };
+  const opt = { every: 0, for: 0, csv: null, pid: null, dll: null };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--every') opt.every = Number(args[++i]);
     else if (a === '--for') opt.for = Number(args[++i]);
     else if (a === '--csv') opt.csv = args[++i];
     else if (a === '--pid') opt.pid = Number(args[++i]);
-    else if (a === '-h' || a === '--help') { console.log('node measure.js <proc> [<proc>...] | --pid <n>  [--every S --for S [--csv file]]'); process.exit(0); }
+    else if (a === '--dll') opt.dll = args[++i] || null;
+    else if (a === '-h' || a === '--help') { console.log('node measure.js <proc> [<proc>...] | --pid <n>  [--dll <name>] [--every S --for S [--csv file]]'); process.exit(0); }
     else names.push(a);
   }
   if (opt.pid != null) {
@@ -117,18 +121,19 @@ if (require.main === module) {
     names.push(name);
   }
   if (!names.length) { console.error('give at least one process name'); process.exit(2); }
+  if (args.includes('--dll') && !opt.dll) { console.error('--dll takes a DLL name'); process.exit(2); }
 
   if (!opt.every) {
-    console.log(table(snapshot(names, opt.pid)));
+    console.log(table(snapshot(names, opt.pid, opt.dll)));
   } else {
     const csv = opt.csv || `measure-${Date.now()}.csv`;
-    if (!fs.existsSync(csv)) fs.writeFileSync(csv, 'time,elapsed_s,process,instances,private_ws_mb,commit_mb,security_dll\n');
+    if (!fs.existsSync(csv)) fs.writeFileSync(csv, 'time,elapsed_s,process,instances,private_ws_mb,commit_mb,dll\n');
     const t0 = Date.now();
     const tick = () => {
-      const rows = snapshot(names, opt.pid);
+      const rows = snapshot(names, opt.pid, opt.dll);
       const el = Math.round((Date.now() - t0) / 1000);
       const iso = new Date().toISOString();
-      for (const r of rows) fs.appendFileSync(csv, [iso, el, r.name, r.count, fmt(r.wsPrivate), fmt(r.commit), r.securityDll].join(',') + '\n');
+      for (const r of rows) fs.appendFileSync(csv, [iso, el, r.name, r.count, fmt(r.wsPrivate), fmt(r.commit), r.dll ?? ''].join(',') + '\n');
       console.log(table(rows, `t=${el}s`));
     };
     tick();
