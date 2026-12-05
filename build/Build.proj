@@ -3,6 +3,7 @@
                  bin\99.0.0\ for the fake update server, never over bin\LangBlink.exe
        Test      the test projects of src/LangBlink.slnx
        Smoke     runs the published exe with scripted layout changes; it shows three bubbles
+       Demo      the README pictures in docs/media (tools/Demo); it opens the settings window and the tray menu
        Setup     bin\LangBlink-Setup.exe from installer\LangBlink.iss
        Manifest  bin\update.json for the release -p:Tag=v1.2.3 (default: v and the version)
        CheckTag  fails unless -p:Tag=v1.2.3 or v1.2.3-rc1 matches the version in Directory.Build.props
@@ -81,6 +82,11 @@
     <Error Condition="'$(SmokeBubbles)' != '3'" Text="smoke: $(SmokeBubbles) bubbles in $(SmokeDump), expected 3; see $(SmokeLog)" />
     <Error Condition="'$(SmokeExit)' != '0'" Text="smoke: --profile ci --exit returned $(SmokeExit), expected 0" />
     <Message Importance="high" Text="smoke: 3 bubbles drawn, closed with --exit" />
+  </Target>
+
+  <!-- only on demand, never in Test or CI: it runs a copy of the exe under the demo profile and drives its windows -->
+  <Target Name="Demo" DependsOnTargets="Publish">
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(DotNet)&quot; run --project tools/Demo -- $(Exe) docs/media" EnvironmentVariables="$(NoTelemetry)" />
   </Target>
 
   <Target Name="Setup" DependsOnTargets="Publish">

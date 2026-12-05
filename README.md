@@ -1,25 +1,58 @@
-# LangBlink
+# <img src="docs/media/icon.png" width="32" height="32" alt=""> LangBlink
 
-LangBlink shows your keyboard language for a moment when it changes: a small bubble with the flag and the code
-(EN, BG, DE...) on the screen you are working on. One small exe, a few megabytes of memory, nothing else to install.
+Your keyboard language, shown for a moment when it changes.
+
+LangBlink is a small Windows tray app. When you switch the keyboard layout, a bubble with the flag and the language
+code (EN, BG, DE...) appears on the screen you are working on and fades out. One small exe, a few megabytes of
+memory, nothing else to install, and it never reads what you type.
+
+<p align="center">
+  <img src="docs/media/hero.gif" width="640" alt="The bubble showing the flag and the code of each language as the keyboard layout changes through 28 languages">
+</p>
+
+<p align="center">
+  <a href="https://github.com/dimitar-grigorov/LangBlink/actions/workflows/ci.yml"><img src="https://github.com/dimitar-grigorov/LangBlink/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
+</p>
+
+## Download
+
+Get `LangBlink-Setup.exe` from the [latest release](https://github.com/dimitar-grigorov/LangBlink/releases/latest)
+and run it. It installs for the current user and needs no admin rights. `LangBlink.exe` also runs on its own from
+any folder. Windows 10 and 11, 64-bit.
 
 **Not released yet.** This page describes the first release.
 
-## Install
+## Features
 
-Download `LangBlink-Setup.exe` from the [releases](https://github.com/dimitar-grigorov/LangBlink/releases) and run
-it; it needs no admin rights. Windows 10 and 11, 64-bit.
+- The bubble shows on the monitor of the window you work in, never takes the focus, and clicks pass through it.
+- It shows the flag and the code, the code alone or the flag alone.
+- A language with two layouts gets a short text after the code, such as BG pho and BG typ.
+- You choose the colors, the size, the opacity and where on the screen the bubble goes.
+- Each language can have its own color, its own text (such as БГ) and another country's flag.
+- The tray icon shows the current language's flag, its code or the LangBlink icon, or it can be hidden.
+- Full-screen games and presentations hide the bubble.
+- A new version is announced by one notification, and it installs only when you agree.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td valign="top"><img src="docs/media/settings.png" width="452" alt="The settings window on its Appearance tab: colors, language color, opacity, border, flag size, text size and padding"></td>
+    <td valign="top"><img src="docs/media/tray.png" width="300" alt="The taskbar corner with the flag tray icon and its menu: Show the indicator, Settings, Exit"></td>
+  </tr>
+</table>
 
 ## Privacy
 
-LangBlink never reads what you type: it asks Windows which window is in front and which keyboard layout it uses.
-It goes online only to check GitHub for updates and to download one you agreed to. The details are in the
-[user guide](docs/USER-GUIDE.md#privacy).
+LangBlink uses no keyboard hooks and never reads what you type: it asks Windows which window is in front and which
+keyboard layout that window uses. Its only network traffic is the update check against GitHub and a download you
+agreed to. The details are in the [user guide](docs/USER-GUIDE.md#privacy).
 
 ## Documentation
 
-The settings, the tray icon, updates and the command line are in the [user guide](docs/USER-GUIDE.md). To build
-LangBlink or contribute, see [DEVELOPMENT.md](docs/DEVELOPMENT.md).
+- [User guide](docs/USER-GUIDE.md): the settings, the tray icon, updates and the command line.
+- [Development](docs/DEVELOPMENT.md): how to build LangBlink, test it and contribute.
 
 ## License
 

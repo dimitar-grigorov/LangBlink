@@ -20,6 +20,7 @@ build                  bin\LangBlink.exe and its .pdb
 build test             also the tests of src/LangBlink.slnx
 build setup            also bin\LangBlink-Setup.exe from installer\LangBlink.iss
 build smoke            also runs the NativeAOT exe with scripted layout changes; it shows three bubbles
+build demo             also the README pictures in docs\media; opens the settings window and tray menu of a copy
 build --version 99.0.0 that version into bin\99.0.0\, for update tests
 ```
 
@@ -42,6 +43,7 @@ draft release; delete it before running again. Verify a download with
 src/LangBlink/      the exe; folders are namespaces: Platform, Layouts, Indicator, Tray, Settings, Updates
 src/AppUpdate/      the update client library, with no reference to LangBlink
 tests/              xUnit tests for both
+tools/Demo/         renders the README pictures with the app's own renderers
 tools/DevTools/     drives the app's windows, renders review sheets, switches layouts, writes update.json
 tools/FakeUpdateServer/  a release host on loopback with a mode for each failure; the update tests run it
 tools/scripts/      Node: live.js (live checks), measure.js (memory), flags.js (regenerates the flags)

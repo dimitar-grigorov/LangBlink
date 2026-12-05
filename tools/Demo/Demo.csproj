@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The README's pictures in docs/media; the build's Demo target runs it. Program.cs says what it makes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- the bubble and the tray icon from the exe's own renderers -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LangBlink\LangBlink.csproj" />
+  </ItemGroup>
+
+  <!-- the live window's picture and the PNG writer, as DevTools has them -->
+  <ItemGroup>
+    <Compile Include="..\DevTools\WindowDriver.cs" Link="WindowDriver.cs" />
+    <Compile Include="..\DevTools\Png.cs" Link="Png.cs" />
+  </ItemGroup>
+
+</Project>
