@@ -13,7 +13,7 @@ published with it.
 
 - `LangBlink.exe`, including anything that makes it load code or act on input it should not trust.
 - The updater: the update check, the manifest, the download, its verification and the swap of the exe
-  ([UPDATE-PROTOCOL.md](docs/UPDATE-PROTOCOL.md)).
+  ([UPDATE-PROTOCOL.md](../docs/UPDATE-PROTOCOL.md)).
 - The installer, `LangBlink-Setup.exe`, and its uninstaller.
 
 Only the latest release is supported.

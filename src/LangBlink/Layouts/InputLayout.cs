@@ -7,8 +7,6 @@ internal sealed class InputLayout(nint hkl, string code, string country, string 
     // As Windows hands it out: the language id in the low word, the layout in the high one, sign-extended on x64.
     public nint Hkl => hkl;
 
-    public ushort LanguageId => (ushort)hkl;
-
     // ISO 639 in capitals: EN, BG, HAW where there is no two-letter code; the language id in hex when Windows has none.
     public string Code => code;
 

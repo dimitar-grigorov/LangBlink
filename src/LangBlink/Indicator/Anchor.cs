@@ -12,7 +12,7 @@ internal enum BubbleMonitor
     All,
 }
 
-// Where a bubble goes: a monitor. The caret module adds a caret rectangle (ARCHITECTURE.md, seams for later features).
+// Where a bubble goes: a monitor. A caret source would add the caret's rectangle.
 internal sealed class Anchor(RECT monitor, uint dpi, HMONITOR handle = default, bool primary = false)
 {
     // In physical pixels, the taskbar included, as GNOME places its bubble.

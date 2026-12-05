@@ -37,7 +37,7 @@ internal sealed class FormLine(int tab, int y, int height, string text, SettingR
 // The tabs' rows, built from the schema: the layout and the values are pure functions, the instance holds the controls.
 internal sealed unsafe class SettingsForm
 {
-    // Plus the setting's place in Schema.Rows, or the extra's in Extras, which tools/WinTest addresses the controls by.
+    // Plus the setting's place in Schema.Rows, or the extra's in Extras, which tools/DevTools addresses the controls by.
     public const int IdFirst = 200, IdButtonFirst = 300, IdExtraFirst = 400;
     public const int IdProblemLinks = IdExtraFirst, IdAbout = IdExtraFirst + 1;
 

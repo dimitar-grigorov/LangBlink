@@ -1,18 +1,19 @@
-// Live check of a copy of bin\LangBlink.exe under a test profile, driven by WinTest and read by measure.js; always
-// closed and its settings key deleted at the end. Needs "build" (and "build --version 99.0.0" for update) and WinTest.
+// Live check of a copy of bin\LangBlink.exe under a test profile, driven by DevTools and read by measure.js; always
+// closed and its settings key deleted at the end. Needs "build" (and "build --version 99.0.0" for update) and
+// "dotnet build tools/DevTools".
 // Usage:
-//   node tools/live.js --profile <name> [--series] [--show-on <0-3>] start settings cycle [n]
-//   node tools/live.js --profile <name> bubbles
-//   node tools/live.js --profile <name> welcome
-//   node tools/live.js --profile <name> update <server mode|twice|oversettings|repeat|offline> [--times n] [--tls]
-//   node tools/live.js --profile <name> auto <server mode> [--silent] [--notray]
+//   node tools/scripts/live.js --profile <name> [--series] [--show-on <0-3>] start settings cycle [n]
+//   node tools/scripts/live.js --profile <name> bubbles
+//   node tools/scripts/live.js --profile <name> welcome
+//   node tools/scripts/live.js --profile <name> update <server mode|twice|oversettings|repeat|offline> [--times n] [--tls]
+//   node tools/scripts/live.js --profile <name> auto <server mode> [--silent] [--notray]
 //   [--newer bin\99.0.0\LangBlink.exe] [--port 8765]   what the fake update server offers, and where
 //   [--dll <name>]                                     also says whether that DLL was loaded (measure.js --dll)
 const fs = require('fs'), os = require('os'), path = require('path'), { execFileSync, spawn } = require('child_process');
 const { sampleProcess, hasDll, MB } = require('./measure.js');
 
-const root = path.join(__dirname, '..');
-const winTestExe = path.join(__dirname, 'WinTest', 'bin', 'Debug', 'net11.0-windows', 'WinTest.exe');
+const root = path.join(__dirname, '..', '..');
+const devToolsExe = path.join(root, 'tools', 'DevTools', 'bin', 'Debug', 'net11.0-windows', 'DevTools.exe');
 const Settings = 'LangBlink.Settings';
 // SettingsWindow's tabs, Reset, Cancel and "Keep preview shown"; SettingsForm's ids: 200 plus a row's place in Schema.Rows;
 // LanguagesPage's: 510 plus a row's place in Schema.LanguageRows, so 511 the selected language's text.
@@ -64,16 +65,16 @@ async function main() {
   const o = parseArgs(process.argv.slice(2));
   const exe = path.join(root, 'bin', 'LangBlink.exe');
   if (!fs.existsSync(exe)) throw new Error('no bin\\LangBlink.exe: run build first');
-  if (!fs.existsSync(winTestExe)) throw new Error('no WinTest.exe: run dotnet build tools/WinTest first');
+  if (!fs.existsSync(devToolsExe)) throw new Error('no DevTools.exe: run dotnet build tools/DevTools first');
 
   // Security software may inject DLLs into processes started from some folders; compare only runs from one folder.
-  // LANGBLINK_LIVE_DIR moves the copies to a folder security software leaves alone
+  // LANGBLINK_LIVE_DIR moves the copies elsewhere, such as to a folder security software leaves alone
   const dir = path.join(process.env.LANGBLINK_LIVE_DIR || path.join(fs.realpathSync.native(os.tmpdir()), 'langblink-live'), o.profile);
   fs.mkdirSync(dir, { recursive: true });
   const copy = path.join(dir, 'LangBlink.exe'), log = path.join(dir, 'app.log');
   const key = `HKCU\\Software\\LangBlink.${o.profile}`;
   const app = (...args) => run(copy, ['--profile', o.profile, ...args]);
-  const winTest = (...args) => run(winTestExe, ['--profile', o.profile, ...args]);
+  const devTools = (...args) => run(devToolsExe, ['--profile', o.profile, ...args]);
   const read = label => {
     const r = sampleProcess('LangBlink', pid);
     if (!r.count) throw new Error(`${label}: process ${pid} is gone`);
@@ -89,9 +90,9 @@ async function main() {
   };
   // a window takes the foreground, so it opens only after 10 s without input
   const open = () => {
-    winTest('idle', '10');
+    devTools('idle', '10');
     app('--settings');
-    winTest('wait', Settings, '5');
+    devTools('wait', Settings, '5');
   };
 
   let pid = 0, since = 0, cleaned = false, server = null;
@@ -123,8 +124,8 @@ async function main() {
     app('--exit');
     if (alive(pid, 5000)) throw new Error(`process ${pid} did not exit`);
   };
-  const windowShown = () => { try { winTest('wait', Settings, '0.5'); return true; } catch { return false; } };
-  const dialogShown = () => { try { winTest('wait', Dialog, '0'); return true; } catch { return false; } };
+  const windowShown = () => { try { devTools('wait', Settings, '0.5'); return true; } catch { return false; } };
+  const dialogShown = () => { try { devTools('wait', Dialog, '0'); return true; } catch { return false; } };
   const welcomeShown = () => { try { return /WelcomeShown\s+REG_DWORD\s+0x1/.test(run('reg', ['query', `${key}\\State`, '/v', 'WelcomeShown'])); } catch { return false; } };
 
   const logText = () => { try { return fs.readFileSync(log, 'utf8'); } catch { return ''; } };
@@ -170,66 +171,66 @@ async function main() {
         // PrintWindow draws the window also while the session is locked and the display off, but a shot taken at once
         // may catch the page half drawn
         for (const [i, tab] of ['indicator', 'appearance', 'languages', 'app'].entries()) {
-          winTest('set', Settings, TABS, String(i));
+          devTools('set', Settings, TABS, String(i));
           await sleep(1500);
-          winTest('shot', Settings, path.join(root, 'bin', `settings-${tab}.png`));
+          devTools('shot', Settings, path.join(root, 'bin', `settings-${tab}.png`));
         }
-        winTest('set', Settings, TABS, '0');
+        devTools('set', Settings, TABS, '0');
         console.log(`screenshots settings-indicator.png, settings-appearance.png, settings-languages.png, settings-app.png in ${path.join(root, 'bin')}`);
         // a typed number applies after the pause, not at once
         const changes = () => (logText().match(/settings changed: Opacity/g) || []).length;
-        winTest('set', Settings, OPACITY, '25');
+        devTools('set', Settings, OPACITY, '25');
         const early = changes();
         await sleep(1000);
         console.log(`Opacity typed: ${early} changes at once, ${changes()} after 1 s`);
         if (early !== 0 || changes() !== 1) throw new Error('the typed number did not wait for the pause');
         // the first language is selected when the tab opens; its text applies after the pause too
-        winTest('set', Settings, TABS, LANGUAGES_TAB);
-        winTest('set', Settings, LANGUAGE_TEXT, 'XY');
+        devTools('set', Settings, TABS, LANGUAGES_TAB);
+        devTools('set', Settings, LANGUAGE_TEXT, 'XY');
         await sleep(1000);
         if (!/settings changed: \S+\\Text "" -> "XY"/.test(logText())) throw new Error('the language text did not apply');
         console.log('language text XY applied');
-        winTest('set', Settings, TABS, '0');
+        devTools('set', Settings, TABS, '0');
         // the kept preview stays beside the window until it is turned off
-        winTest('set', Settings, KEEP_PREVIEW, '1');
-        winTest('set', Settings, CONTENT, 'Code only');
+        devTools('set', Settings, KEEP_PREVIEW, '1');
+        devTools('set', Settings, CONTENT, 'Code only');
         await sleep(300);
         // minimized, the window takes the kept preview along; restored, it brings it back
         const hidden = () => (logText().match(/bubble hidden/g) || []).length, kept = () => (logText().match(/kept beside/g) || []).length;
         const [hiddenBefore, keptBefore] = [hidden(), kept()];
-        winTest('send', Settings, WM_SYSCOMMAND, SC_MINIMIZE);
+        devTools('send', Settings, WM_SYSCOMMAND, SC_MINIMIZE);
         await waitFor(() => hidden() > hiddenBefore, 5000, 'the kept preview hidden on minimize');
-        winTest('send', Settings, WM_SYSCOMMAND, SC_RESTORE);
+        devTools('send', Settings, WM_SYSCOMMAND, SC_RESTORE);
         await waitFor(() => kept() > keptBefore, 5000, 'the kept preview back on restore');
         console.log('minimized: the kept preview hid; restored: it came back');
-        winTest('set', Settings, KEEP_PREVIEW, '0');
+        devTools('set', Settings, KEEP_PREVIEW, '0');
         // Reset asks first; the message box's OK is IDOK
-        winTest('send', Settings, '0x0111', RESET);
-        winTest('wait', Dialog, '5');
-        winTest('shot', Dialog, path.join(dir, 'settings-reset-question.png'));
-        winTest('click', Dialog, '1');
+        devTools('send', Settings, '0x0111', RESET);
+        devTools('wait', Dialog, '5');
+        devTools('shot', Dialog, path.join(dir, 'settings-reset-question.png'));
+        devTools('click', Dialog, '1');
         await readings('settings changed, reset', 'open');
         if (!/settings changed: .*\\Text "XY" -> ""/.test(logText())) throw new Error('Reset left the language text');
         // Cancel puts back what was there when the window opened: here the defaults again after a change
         // a pause between the fields, as leaving a field by hand applies it before the next one is typed into
-        winTest('set', Settings, OPACITY, '40');
+        devTools('set', Settings, OPACITY, '40');
         await sleep(800);
-        winTest('set', Settings, LANGUAGE_TEXT, 'QQ');
+        devTools('set', Settings, LANGUAGE_TEXT, 'QQ');
         await sleep(800);
-        winTest('click', Settings, CANCEL);
+        devTools('click', Settings, CANCEL);
         if (windowShown()) throw new Error('Cancel did not close the window');
         if (!/settings changed: Opacity 40 -> 85, \S+\\Text "QQ" -> ""/.test(logText())) throw new Error('Cancel did not put the language back');
 
         await readings('settings cancelled', 'closed');
         open();
-        winTest('close', Settings, '5');
+        devTools('close', Settings, '5');
         await readings('settings closed', 'closed');
         for (const line of logText().split(/\r?\n/).filter(l => /settings changed|settings window: (Cancel|OK|keep|reset)|kept beside|bubble hidden/.test(l)))
           console.log(`log: ${line}`);
       } else if (c.name === 'cycle') {
         for (let i = 1; i <= c.count; i++) {
           open();
-          winTest('close', Settings, '5');
+          devTools('close', Settings, '5');
           await readings(`closed ${i} of ${c.count}`, 'closed');
         }
       } else if (c.name === 'bubbles') {
@@ -251,11 +252,11 @@ async function main() {
         if (!welcomeShown()) throw new Error('the first start did not record the welcome');
         console.log(`WelcomeShown recorded: ${welcomeShown()}`);
         // another start while it runs opens the settings, so the wait for no input comes before it
-        winTest('idle', '10');
+        devTools('idle', '10');
         const running = pid;
         launch();
-        winTest('wait', Settings, '5');
-        winTest('close', Settings, '5');
+        devTools('wait', Settings, '5');
+        devTools('close', Settings, '5');
         pid = running;
         stop();
         at = launch();
@@ -274,39 +275,39 @@ async function main() {
         await readings('before the check', 'start', started);
         if (c.mode === 'oversettings') open();
         // the dialog takes the foreground
-        winTest('idle', '10');
-        winTest('command', CHECK_NOW);
+        devTools('idle', '10');
+        devTools('command', CHECK_NOW);
         let at = Date.now();
         // noanswer runs into the check's 30 s deadline, which WinHTTP notices up to a few seconds late
-        winTest('wait', Dialog, '45');
+        devTools('wait', Dialog, '45');
         await readings('dialog open', 'open', at);
         const shot = c.mode === 'good' ? path.join(root, 'bin', 'update-ask.png') : path.join(dir, `update-${c.mode}.png`);
-        winTest('shot', Dialog, shot);
+        devTools('shot', Dialog, shot);
         console.log(`screenshot ${shot}`);
         const size = fs.statSync(copy).size;
         if (c.mode === 'repeat' || c.mode === 'offline') {
           // three checks in one process, each answer closed, a reading after each: growth with each one is a leak
           for (let i = 1; i <= o.times; i++) {
             if (i > 1) {
-              winTest('command', CHECK_NOW);
-              winTest('wait', Dialog, '35');
+              devTools('command', CHECK_NOW);
+              devTools('wait', Dialog, '35');
             }
-            winTest('send', Dialog, TDM_CLICK_BUTTON, ID_CANCEL);
-            await waitFor(() => { try { winTest('wait', Dialog, '0'); return false; } catch { return true; } }, 5000, 'the dialog closed');
+            devTools('send', Dialog, TDM_CLICK_BUTTON, ID_CANCEL);
+            await waitFor(() => { try { devTools('wait', Dialog, '0'); return false; } catch { return true; } }, 5000, 'the dialog closed');
             await readings(`check ${i} of ${o.times}, closed`, 'closed');
           }
         } else if (c.mode === 'oversettings') {
-          console.log(winTest('wait', Settings, '1').trim());
-          console.log(winTest('wait', Dialog, '1').trim());
+          console.log(devTools('wait', Settings, '1').trim());
+          console.log(devTools('wait', Dialog, '1').trim());
           // --exit while the dialog's own loop runs
           app('--exit');
           if (alive(pid, 5000)) throw new Error(`process ${pid} did not exit while the dialog showed`);
           console.log('--exit ended the process while the dialog showed');
           pid = 0;
         } else if (c.mode === 'twice') {
-          winTest('command', CHECK_NOW);
+          devTools('command', CHECK_NOW);
           await sleep(1000);
-          const shown = winTest('wait', Dialog, '1');
+          const shown = devTools('wait', Dialog, '1');
           console.log(shown.trim());
           if (!/^#32770: 1 window/.test(shown)) throw new Error('a second dialog opened');
           // one modal window at a time: the settings request brings the dialog to the front instead
@@ -314,40 +315,40 @@ async function main() {
           await sleep(1000);
           if (windowShown()) throw new Error('the settings window opened while the update dialog showed');
           console.log('no settings window while the dialog showed');
-          winTest('send', Dialog, TDM_CLICK_BUTTON, ID_NOT_NOW);
+          devTools('send', Dialog, TDM_CLICK_BUTTON, ID_NOT_NOW);
         } else if (installs.includes(c.mode)) {
-          winTest('send', Dialog, TDM_CLICK_BUTTON, ID_UPDATE);
+          devTools('send', Dialog, TDM_CLICK_BUTTON, ID_UPDATE);
           at = Date.now();
           await waitFor(() => restarted() && !fs.existsSync(copy + '.old'), 30000, 'restarted 99.0.0 without .old');
           pid = restarted();
           console.log(`restarted as process ${pid} after ${secs(Date.now() - at)} s, ${copy}.old gone`);
           await readings('after the restart', 'start', at);
         } else if (c.mode === 'slow' || failsDownload.includes(c.mode)) {
-          winTest('send', Dialog, TDM_CLICK_BUTTON, ID_UPDATE);
+          devTools('send', Dialog, TDM_CLICK_BUTTON, ID_UPDATE);
           if (c.mode === 'slow') {
             await sleep(1500);
-            winTest('shot', Dialog, path.join(dir, 'update-progress.png'));
-            winTest('send', Dialog, TDM_CLICK_BUTTON, ID_CANCEL);
+            devTools('shot', Dialog, path.join(dir, 'update-progress.png'));
+            devTools('send', Dialog, TDM_CLICK_BUTTON, ID_CANCEL);
           }
           // stall ends at a step's 30 s timeout
           await waitFor(() => /download (failed|stopped)/.test(logText()), 60000, 'the failed download in the log');
           if (c.mode !== 'slow') {
             await sleep(500);
             const error = path.join(dir, `update-${c.mode}-error.png`);
-            winTest('shot', Dialog, error);
+            devTools('shot', Dialog, error);
             console.log(`screenshot ${error}`);
-            winTest('send', Dialog, TDM_CLICK_BUTTON, ID_CANCEL);
+            devTools('send', Dialog, TDM_CLICK_BUTTON, ID_CANCEL);
           }
           if (fs.statSync(copy).size !== size || fs.existsSync(copy + '.new') || fs.existsSync(copy + '.old'))
             throw new Error('the exe changed, or .new or .old is left');
           console.log('the exe is unchanged, no .new and no .old');
         } else {
           // the question offering the page has "Not now"; an answer has Close
-          winTest('send', Dialog, TDM_CLICK_BUTTON, /noasset|protocol2/.test(c.mode) ? ID_NOT_NOW : ID_CANCEL);
+          devTools('send', Dialog, TDM_CLICK_BUTTON, /noasset|protocol2/.test(c.mode) ? ID_NOT_NOW : ID_CANCEL);
           if (/download started/.test(logText())) throw new Error('a download started');
         }
         if (![...installs, 'oversettings', 'repeat', 'offline'].includes(c.mode)) {
-          await waitFor(() => { try { winTest('wait', Dialog, '0'); return false; } catch { return true; } }, 5000, 'the dialog closed');
+          await waitFor(() => { try { devTools('wait', Dialog, '0'); return false; } catch { return true; } }, 5000, 'the dialog closed');
           await readings('dialog closed', 'closed');
         }
         updateLines();
@@ -365,13 +366,13 @@ async function main() {
           } else {
             // the app itself waits for 10 s without input, then looks at its next tick, once a minute
             console.log('waiting for the question to open unasked');
-            winTest('wait', Dialog, '185');
+            devTools('wait', Dialog, '185');
             if (!/opened unasked/.test(logText()) || !/default button "Not now"/.test(logText()))
               throw new Error('the question did not open unasked with "Not now" as its default');
             const shot = path.join(dir, 'update-unprompted.png');
-            winTest('shot', Dialog, shot);
+            devTools('shot', Dialog, shot);
             console.log(`screenshot ${shot}`);
-            winTest('send', Dialog, TDM_CLICK_BUTTON, ID_NOT_NOW);
+            devTools('send', Dialog, TDM_CLICK_BUTTON, ID_NOT_NOW);
             await waitFor(() => !dialogShown(), 5000, 'the dialog closed');
           }
         } else {
@@ -403,7 +404,7 @@ function run(file, args) {
 
 // The fake update server with its TLS port, once it serves.
 function startServer(newer, port) {
-  const child = spawn('dotnet', ['run', '--project', path.join(__dirname, 'FakeUpdateServer'), '--', newer, String(port), '--tls'],
+  const child = spawn('dotnet', ['run', '--project', path.join(root, 'tools', 'FakeUpdateServer'), '--', newer, String(port), '--tls'],
     { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1' } });
   let text = '';
   return new Promise((resolve, reject) => {
@@ -418,9 +419,9 @@ function startServer(newer, port) {
   });
 }
 
-// WinTest state: true when unlocked with the display on.
+// DevTools state: true when unlocked with the display on.
 function bubblesCanShow() {
-  try { run(winTestExe, ['state']); return true; } catch { return false; }
+  try { run(devToolsExe, ['state']); return true; } catch { return false; }
 }
 
 // Whether the process is still there after waiting up to ms for it to end; synchronous for the Ctrl+C handler.

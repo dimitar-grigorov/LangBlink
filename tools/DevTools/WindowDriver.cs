@@ -1,7 +1,7 @@
 // Drives the windows of a running LangBlink by messages and saves their pictures, for tests without simulated input.
 // It finds the instance by its main window, as a second start does, and touches only top-level windows of that
 // process, which must be named LangBlink: a window of any other process is refused.
-// Usage, from the repository root: dotnet run --project tools/WinTest -- [--profile <name>] <command>
+// Usage, from the repository root: dotnet run --project tools/DevTools -- [--profile <name>] <command>
 //   wait <window class> [seconds]             until one such window is visible (10 s); prints how many there are
 //   shot <window class> <file.png>            the window as it draws itself (PrintWindow), even when covered
 //   click <window class> <control id>         BM_CLICK to a button
@@ -22,11 +22,9 @@
 //                                             taskbar, or the overflow's place while the icon is among the hidden
 // Exit code 0 when done, 1 when not, 2 for a wrong command line.
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Runtime.InteropServices;
-using System.Text;
 
-static unsafe class Program
+static unsafe class WindowDriver
 {
     // Instance.WindowClass in the exe; the main window's title is the app name, "LangBlink" or "LangBlink.<profile>".
     const string MainClass = "LangBlink.Main", ProcessName = "LangBlink";
@@ -97,7 +95,7 @@ static unsafe class Program
     [StructLayout(LayoutKind.Sequential)] struct NOTIFYICONIDENTIFIER { public uint Size; public nint Hwnd; public uint Id; public Guid Item; }
     [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(in NOTIFYICONIDENTIFIER id, out RECT rect);
 
-    static int Main(string[] args)
+    public static int Run(string[] args)
     {
         // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: window rectangles in real pixels
         SetProcessDpiAwarenessContext(-4);
@@ -152,9 +150,10 @@ static unsafe class Program
             Console.Error.WriteLine(e.Message);
             return 1;
         }
-        Console.Error.WriteLine("WinTest [--profile <name>] wait <class> [seconds] | shot <class> <file.png> | "
+        Console.Error.WriteLine("DevTools [--profile <name>] wait <class> [seconds] | shot <class> <file.png> | "
             + "click <class> <id> | set <class> <id> <value> | close <class> [seconds] | send <class> <message> [wparam] | list <class> | command <n> | "
-            + "idle <seconds> [max wait seconds] | state | trayrect");
+            + "idle <seconds> [max wait seconds] | state | trayrect\n"
+            + "DevTools sheet | trigger | manifest: see tools/DevTools/Program.cs");
         return 2;
     }
 
@@ -297,7 +296,7 @@ static unsafe class Program
         return 0;
     }
 
-    // Only the time of the last input, as layout-trigger --dry-run reads it; never what the input was.
+    // Only the time of the last input, as trigger --dry-run reads it; never what the input was.
     static double IdleSeconds()
     {
         var info = new LASTINPUTINFO { Size = (uint)sizeof(LASTINPUTINFO) };
@@ -368,10 +367,10 @@ static unsafe class Program
 
         displayState = -1;
         nint module = GetModuleHandleW(null);
-        fixed (char* name = "WinTest.State")
+        fixed (char* name = "DevTools.State")
             RegisterClassExW(new WNDCLASSEXW { Size = (uint)sizeof(WNDCLASSEXW), WndProc = &StateProc, Instance = module, ClassName = name });
         // a hidden window of its own, the only kind that can receive the power setting
-        nint window = CreateWindowExW(0, "WinTest.State", "", WS_POPUP, 0, 0, 0, 0, 0, 0, module, 0);
+        nint window = CreateWindowExW(0, "DevTools.State", "", WS_POPUP, 0, 0, 0, 0, 0, 0, module, 0);
         nint registration = RegisterPowerSettingNotification(window, SessionDisplay, 0);
         for (long end = Environment.TickCount64 + 1500; displayState < 0 && Environment.TickCount64 < end; Thread.Sleep(20))
             while (PeekMessageW(out MSG msg, 0, 0, 0, 1))
@@ -488,44 +487,8 @@ static unsafe class Program
         if (!printed)
             throw new InvalidOperationException("PrintWindow failed");
 
-        File.WriteAllBytes(file, Png(rows, width, height));
+        File.WriteAllBytes(file, Png.Encode(rows, width, height));
         Console.WriteLine($"{file} {width}x{height}");
         return 0;
-    }
-
-    static byte[] Png(byte[] rows, int width, int height)
-    {
-        using var data = new MemoryStream();
-        using (var zlib = new ZLibStream(data, CompressionLevel.Optimal, leaveOpen: true))
-            zlib.Write(rows);
-        using var png = new MemoryStream();
-        png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-        // 8 bits a channel, color type 2 (RGB)
-        Chunk(png, "IHDR", [.. BigEndian(width), .. BigEndian(height), 8, 2, 0, 0, 0]);
-        Chunk(png, "IDAT", data.ToArray());
-        Chunk(png, "IEND", []);
-        return png.ToArray();
-    }
-
-    static byte[] BigEndian(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
-
-    static void Chunk(Stream png, string type, byte[] data)
-    {
-        byte[] body = [.. Encoding.ASCII.GetBytes(type), .. data];
-        png.Write(BigEndian(data.Length));
-        png.Write(body);
-        png.Write(BigEndian((int)Crc(body)));
-    }
-
-    static uint Crc(byte[] bytes)
-    {
-        uint crc = 0xFFFFFFFF;
-        foreach (byte b in bytes)
-        {
-            crc ^= b;
-            for (int bit = 0; bit < 8; bit++)
-                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
-        }
-        return ~crc;
     }
 }

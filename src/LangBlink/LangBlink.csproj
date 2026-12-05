@@ -68,7 +68,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LangBlink.Tests" />
-    <InternalsVisibleTo Include="Sheet" />
+    <InternalsVisibleTo Include="DevTools" />
   </ItemGroup>
 
   <!-- The version, name and repository from Directory.Build.props as constants, so the exe has them without reflection -->

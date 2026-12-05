@@ -2,7 +2,7 @@ using System.Text;
 
 namespace AppUpdate.Tests;
 
-// tools/manifest.cs's writer: what it writes is a manifest the client reads, with each file's size and SHA-256.
+// The release's manifest writer: what it writes is a manifest the client reads, with each file's size and SHA-256.
 public sealed class ManifestWriterTests : IDisposable
 {
     readonly string folder = Directory.CreateTempSubdirectory("AppUpdate.Tests-").FullName;

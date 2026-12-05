@@ -11,9 +11,4 @@
     <InternalsVisibleTo Include="AppUpdate.Tests" />
   </ItemGroup>
 
-  <!-- shared with tools/manifest.cs, a file-based app -->
-  <ItemGroup>
-    <Compile Include="..\ManifestWriter.cs" Link="ManifestWriter.cs" />
-  </ItemGroup>
-
 </Project>

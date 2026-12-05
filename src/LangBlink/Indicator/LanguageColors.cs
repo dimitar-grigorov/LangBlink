@@ -4,7 +4,7 @@ namespace LangBlink.Indicator;
 internal enum AccentUse
 {
     None,
-    // The predecessor's bar before the flag.
+    // A bar before the flag.
     Bar,
     // The background takes the color, the text turns white or near-black to stay readable on it.
     Tint,

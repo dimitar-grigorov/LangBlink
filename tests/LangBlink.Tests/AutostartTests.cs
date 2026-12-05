@@ -31,11 +31,15 @@ public sealed class AutostartTests : IDisposable
         key.SetValue(Name, command);
     }
 
+    // The Run value starts this exe and not another copy.
+    bool PointsHere => scratch.Value(Name, "Run") is string command
+        && string.Equals(Autostart.Target(command), Exe, StringComparison.OrdinalIgnoreCase);
+
     [Fact]
     public void OffUntilSwitchedOn()
     {
         Assert.False(autostart.Enabled);
-        Assert.False(autostart.PointsHere);
+        Assert.False(PointsHere);
         Assert.False(autostart.Repair());
         Assert.False(scratch.Exists("Run"));
     }
@@ -48,7 +52,7 @@ public sealed class AutostartTests : IDisposable
     {
         Assert.True(autostart.Set(true));
         Assert.True(autostart.Enabled);
-        Assert.True(autostart.PointsHere);
+        Assert.True(PointsHere);
         Assert.Equal(Command, scratch.Value(Name, "Run"));
         Assert.Equal(Command, autostart.Command);
         using RegistryKey run = scratch.Open("Run");
@@ -73,7 +77,7 @@ public sealed class AutostartTests : IDisposable
         Approve(3);
         Assert.False(autostart.Enabled);
         // the entry itself is still this exe's
-        Assert.True(autostart.PointsHere);
+        Assert.True(PointsHere);
 
         Approve(2);
         Assert.True(autostart.Enabled);
@@ -96,13 +100,13 @@ public sealed class AutostartTests : IDisposable
         Run($"\"{other}\" --log");
         // a LangBlink does start with Windows, only not this copy
         Assert.True(autostart.Enabled);
-        Assert.False(autostart.PointsHere);
+        Assert.False(PointsHere);
         Assert.False(autostart.Repair());
         Assert.Equal($"\"{other}\" --log", scratch.Value(Name, "Run"));
 
         // switching it on here takes the entry over
         Assert.True(autostart.Set(true));
-        Assert.True(autostart.PointsHere);
+        Assert.True(PointsHere);
     }
 
     [Fact]
@@ -110,9 +114,9 @@ public sealed class AutostartTests : IDisposable
     {
         Run(@"""C:\Gone\LangBlink.unit-tests\LangBlink.exe""");
         Assert.True(autostart.Enabled);
-        Assert.False(autostart.PointsHere);
+        Assert.False(PointsHere);
         Assert.True(autostart.Repair());
-        Assert.True(autostart.PointsHere);
+        Assert.True(PointsHere);
         Assert.Equal(Command, scratch.Value(Name, "Run"));
         Assert.False(autostart.Repair());
     }
@@ -121,7 +125,7 @@ public sealed class AutostartTests : IDisposable
     public void TheSameExeInAnotherCaseIsThisOne()
     {
         Run(Command.ToUpperInvariant());
-        Assert.True(autostart.PointsHere);
+        Assert.True(PointsHere);
         Assert.False(autostart.Repair());
     }
 
@@ -146,7 +150,7 @@ public sealed class AutostartTests : IDisposable
         using (RegistryKey key = scratch.Open("Run"))
             key.SetValue(Name, 1, RegistryValueKind.DWord);
         Assert.False(autostart.Enabled);
-        Assert.False(autostart.PointsHere);
+        Assert.False(PointsHere);
     }
 
     [Theory]

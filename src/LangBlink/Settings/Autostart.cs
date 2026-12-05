@@ -24,10 +24,6 @@ internal sealed class Autostart(string runKey, string approvedKey, string name, 
     // A LangBlink starts with Windows: the Run value exists and Task Manager has not disabled it.
     public bool Enabled => run.TryReadString(name, out _) && !DisabledInTaskManager;
 
-    // The Run value starts this exe and not another copy.
-    public bool PointsHere =>
-        run.TryReadString(name, out string command) && IsThisExe(Target(command));
-
     // Task Manager keeps its own switch beside the Run value: the first byte is odd while the entry is disabled.
     bool DisabledInTaskManager
     {

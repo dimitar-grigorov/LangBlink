@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The helpers for tests, review and release, one command each. Program.cs lists them. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- sheet draws with the exe's own renderer, manifest checks with the client's own reading -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LangBlink\LangBlink.csproj" />
+  </ItemGroup>
+
+  <!-- the fake server writes broken manifests with the same writer -->
+  <ItemGroup>
+    <Compile Include="..\FakeUpdateServer\ManifestWriter.cs" Link="ManifestWriter.cs" />
+  </ItemGroup>
+
+</Project>

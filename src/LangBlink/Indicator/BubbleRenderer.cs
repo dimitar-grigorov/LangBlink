@@ -25,7 +25,7 @@ internal sealed class BubblePlan(int width, int height, RECT bar, RECT flag, Poi
     public Point Variant => variant;
 }
 
-// Without a window, so the tests and tools/Sheet get exactly what the bubble shows. GDI draws the text white on black
+// Without a window, so the tests and DevTools sheet get exactly what the bubble shows. GDI draws the text white on black
 // for each pixel's coverage; one pass then lays text and flag over the border over the rounded background.
 internal static unsafe class BubbleRenderer
 {

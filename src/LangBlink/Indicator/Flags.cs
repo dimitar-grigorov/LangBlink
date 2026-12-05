@@ -2,8 +2,8 @@ using System.Buffers.Binary;
 
 namespace LangBlink.Indicator;
 
-// Assets/flags.bin, laid out in tools/flags.js. The build turns it into the byte literal Pack, read in place from the
-// exe's mapped read-only data, so only a scaled flag is memory of ours.
+// Assets/flags.bin, laid out in tools/scripts/flags.js. The build turns it into the byte literal Pack, read in place
+// from the exe's mapped read-only data, so only a scaled flag is memory of ours.
 internal static partial class Flags
 {
     const int Header = 4, Entry = 6;
@@ -16,8 +16,9 @@ internal static partial class Flags
         public uint[] Pixels => pixels;
     }
 
-    // A user has a few layouts and one flag size per monitor scale: a short list, emptied when a preview fills it.
-    static readonly List<Scaled> cache = [];
+    // A user has a few layouts and one flag size per monitor scale: a short list, emptied when a preview fills it. Per
+    // thread for the tests, which render in parallel; the app renders on its UI thread only.
+    [ThreadStatic] static List<Scaled>? cache;
 
     public static int Count => BinaryPrimitives.ReadUInt16LittleEndian(Pack);
     public static int Width => Pack[2];
@@ -54,6 +55,7 @@ internal static partial class Flags
     // The flag at width by height as premultiplied 0xAARRGGBB, rows from the top; null when the country has none.
     public static uint[]? Get(string country, int width, int height)
     {
+        List<Scaled> cache = Flags.cache ??= [];
         foreach (Scaled kept in cache)
             if (kept.Width == width && kept.Height == height && kept.Country == country)
                 return kept.Pixels;

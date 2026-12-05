@@ -68,7 +68,7 @@ internal static class Tuning
     // WinHTTP's calls and the hash, nothing deep.
     public const int WorkerStackBytes = 256 * 1024;
 
-    // By the icon's side: the predecessor's tile corner, a flag corner less round than the bubble's, letters that do not touch.
+    // By the icon's side: the tile's corner, a flag corner less round than the bubble's, letters that do not touch.
     public const int TrayTileRadiusOf32 = 6;
     public const int TrayFlagRadiusEvery = 12;
     public const int TrayLetterSpacingEvery = 16;

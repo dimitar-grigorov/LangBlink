@@ -3,11 +3,11 @@ using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
-// update.json as docs/UPDATE-PROTOCOL.md, "The manifest", describes it. tools/manifest.cs writes a release's with it,
-// tools/FakeUpdateServer also broken ones, compiling this file in.
+// update.json as docs/UPDATE-PROTOCOL.md, "The manifest", describes it. DevTools manifest writes a release's
+// with it, the fake server broken ones too.
 sealed class ManifestWriter
 {
-    public const string Usage = "usage: dotnet run --file tools/manifest.cs -- --out <update.json> --app <id> --version <x.y.z>" +
+    public const string Usage = "usage: dotnet run --project tools/DevTools -- manifest --out <update.json> --app <id> --version <x.y.z>" +
         " [--published <yyyy-MM-ddTHH:mm:ssZ>] [--page <url>] [--notes <text>] --asset <kind> <os> <arch> <file> <url> ...";
 
     static readonly string[] Kinds = ["exe", "setup", "archive"], Systems = ["windows"], Architectures = ["x64", "arm64", "x86"];
@@ -20,7 +20,7 @@ sealed class ManifestWriter
     public string? Notes { get; set; }
     public List<ManifestAsset> Assets { get; } = [];
 
-    // tools/manifest.cs's arguments; null, with the reason in error, when they do not describe a release.
+    // DevTools manifest's arguments; null, with the reason in error, when they do not describe a release.
     public static ManifestWriter? FromArgs(string[] args, out string? output, out string? error)
     {
         output = error = null;

@@ -231,7 +231,6 @@ FindWindowEx
 GetCurrentProcessId
 WM_QUERYENDSESSION
 WM_ENDSESSION
-ENDSESSION_CLOSEAPP
 NIN_BALLOONUSERCLICK
 SystemTimeToTzSpecificLocalTime
 OpenClipboard
@@ -243,7 +242,6 @@ GlobalLock
 GlobalUnlock
 GlobalFree
 GetKeyboardLayoutList
-GetDlgItem
 MonitorFromRect
 GetWindowRect
 WM_VSCROLL

@@ -18,7 +18,7 @@ internal sealed unsafe class SettingsWindow : Window
 {
     public const string ClassName = BuildInfo.Name + ".Settings";
 
-    // Control ids, which tools/WinTest addresses the controls by. OK is IDOK, which IsDialogMessage sends for Enter.
+    // Control ids, which tools/DevTools addresses the controls by. OK is IDOK, which IsDialogMessage sends for Enter.
     public const int IdOk = 1, IdTabs = 100, IdReset = 101, IdCancel = 104, IdKeepPreview = 105;
 
     const WINDOW_STYLE Style = WINDOW_STYLE.WS_OVERLAPPED | WINDOW_STYLE.WS_CAPTION | WINDOW_STYLE.WS_SYSMENU

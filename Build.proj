@@ -100,7 +100,7 @@
     <PropertyGroup>
       <Download>$(Releases)download/$(ReleaseTag)</Download>
     </PropertyGroup>
-    <Exec Command="&quot;$(DotNet)&quot; run --file tools/manifest.cs -- --out bin\update.json --app $(AppName) --version $(Version) --published $([System.DateTime]::UtcNow.ToString('s'))Z --page $(Releases)tag/$(ReleaseTag) --asset exe windows x64 bin\LangBlink.exe $(Download)/LangBlink.exe --asset setup windows x64 bin\LangBlink-Setup.exe $(Download)/LangBlink-Setup.exe"
+    <Exec Command="&quot;$(DotNet)&quot; run --project tools/DevTools -- manifest --out bin\update.json --app $(AppName) --version $(Version) --published $([System.DateTime]::UtcNow.ToString('s'))Z --page $(Releases)tag/$(ReleaseTag) --asset exe windows x64 bin\LangBlink.exe $(Download)/LangBlink.exe --asset setup windows x64 bin\LangBlink-Setup.exe $(Download)/LangBlink-Setup.exe"
       EnvironmentVariables="$(NoTelemetry)" />
   </Target>
 

@@ -6,7 +6,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Platform;
 
-// Writes 32-bit BMP files with plain Win32 calls, as Log does: the bubbles of --dump and the sheets of tools/Sheet.
+// Writes 32-bit BMP files with plain Win32 calls, as Log does: the bubbles of --dump and the sheets of tools/DevTools.
 internal static unsafe class Bmp
 {
     const int FileHeader = 14, InfoHeader = 40, V5Header = 124;

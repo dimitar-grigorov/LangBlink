@@ -1,6 +1,6 @@
-// Regenerates the flags from the pinned flag-icons version (tools/package.json; MIT, see THIRD-PARTY-NOTICES.txt):
-//   cd tools && npm ci --ignore-scripts && node flags.js
-// Each two-letter 4x3 SVG is drawn at 96x72 and written to assets/flags/<code>.png, to look at and to see what a new
+// Regenerates the flags from the pinned flag-icons version (package.json here; MIT, see THIRD-PARTY-NOTICES.txt):
+//   cd tools/scripts && npm ci --ignore-scripts && node flags.js
+// Each two-letter 4x3 SVG is drawn at 96x72 and written to src/LangBlink/Assets/Flags/<code>.png, to look at and to see what a new
 // version changed, and all of them are packed into src/LangBlink/Assets/flags.bin, which the exe carries.
 // The only network use is that npm ci, from registry.npmjs.org; node_modules stays out of git.
 //
@@ -12,9 +12,9 @@
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const { Resvg } = require("@resvg/resvg-js");
 
-const root = path.join(__dirname, "..");
+const root = path.join(__dirname, "..", "..");
 const source = path.join(__dirname, "node_modules", "flag-icons", "flags", "4x3");
-const pngFolder = path.join(root, "assets", "flags");
+const pngFolder = path.join(root, "src", "LangBlink", "Assets", "Flags");
 const pack = path.join(root, "src", "LangBlink", "Assets", "flags.bin");
 const W = 96, H = 72, MaxColors = 256;
 
@@ -172,7 +172,7 @@ function main() {
   });
   fs.writeFileSync(pack, Buffer.concat([index, ...flags]));
   const version = require("flag-icons/package.json").version;
-  console.log(`flag-icons ${version}: ${codes.length} flags, assets\\flags ${pngBytes} bytes, flags.bin ${offset} bytes`);
+  console.log(`flag-icons ${version}: ${codes.length} flags, Assets\\Flags ${pngBytes} bytes, flags.bin ${offset} bytes`);
 }
 
 try {

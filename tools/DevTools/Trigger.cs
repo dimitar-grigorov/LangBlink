@@ -1,9 +1,9 @@
-// Makes layout-watching tray apps show N bubbles: own foreground window + ActivateKeyboardLayout on its thread.
-// No SendInput, no hooks. Usage: dotnet run -c Release -- [--count N] [--interval-ms MS] [--min-idle S]
-// [--wait-idle-min M] [--dry-run]; --wait-idle-min waits up to M minutes for the --min-idle seconds without input.
+// Switches the layout N times in a window of its own with ActivateKeyboardLayout, no input simulated, so LangBlink's
+// real detection shows N bubbles. Only works when started by a person from a terminal (the foreground lock). Usage:
+//   dotnet run --project tools/DevTools -- trigger [--count N] [--interval-ms MS] [--min-idle S] [--wait-idle-min M] [--dry-run]
 using System.Runtime.InteropServices;
 
-static class Native
+static class TriggerNative
 {
     [StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     [StructLayout(LayoutKind.Sequential)] public struct MSG { public IntPtr hwnd; public uint message; public UIntPtr wParam; public IntPtr lParam; public uint time; public int x, y; }
@@ -21,7 +21,7 @@ static class Native
     [DllImport("user32.dll")] public static extern IntPtr DispatchMessageW(ref MSG m);
 }
 
-static class Program
+static class Trigger
 {
     const uint WS_OVERLAPPEDWINDOW = 0x00CF0000, WS_VISIBLE = 0x10000000;
 
@@ -29,15 +29,15 @@ static class Program
 
     static uint IdleMs()
     {
-        var li = new Native.LASTINPUTINFO { cbSize = 8 };
-        Native.GetLastInputInfo(ref li);
+        var li = new TriggerNative.LASTINPUTINFO { cbSize = 8 };
+        TriggerNative.GetLastInputInfo(ref li);
         return unchecked((uint)Environment.TickCount - li.dwTime);
     }
 
     static uint LastInputTick()
     {
-        var li = new Native.LASTINPUTINFO { cbSize = 8 };
-        Native.GetLastInputInfo(ref li);
+        var li = new TriggerNative.LASTINPUTINFO { cbSize = 8 };
+        TriggerNative.GetLastInputInfo(ref li);
         return li.dwTime;
     }
 
@@ -47,14 +47,14 @@ static class Program
         var end = Environment.TickCount64 + ms;
         while (Environment.TickCount64 < end)
         {
-            while (Native.PeekMessageW(out var m, IntPtr.Zero, 0, 0, 1)) { Native.TranslateMessage(ref m); Native.DispatchMessageW(ref m); }
+            while (TriggerNative.PeekMessageW(out var m, IntPtr.Zero, 0, 0, 1)) { TriggerNative.TranslateMessage(ref m); TriggerNative.DispatchMessageW(ref m); }
             if (LastInputTick() != baseline) { Console.WriteLine("User input detected, aborting."); aborted = true; return false; }
             Thread.Sleep(20);
         }
         return true;
     }
 
-    static int Main(string[] args)
+    public static int Run(string[] args)
     {
         int count = 10, interval = 2500, minIdle = 60, waitMin = 0;
         bool dry = false;
@@ -71,10 +71,10 @@ static class Program
             }
         }
 
-        var n = Native.GetKeyboardLayoutList(0, null);
+        var n = TriggerNative.GetKeyboardLayoutList(0, null);
         var list = new IntPtr[n];
-        Native.GetKeyboardLayoutList(n, list);
-        var orig = Native.GetKeyboardLayout(0);
+        TriggerNative.GetKeyboardLayoutList(n, list);
+        var orig = TriggerNative.GetKeyboardLayout(0);
         Console.WriteLine($"Layouts: {string.Join(", ", list.Select(Hex))}; this thread: {Hex(orig)}");
         var waitUntil = DateTime.Now.AddMinutes(waitMin);
         while (IdleMs() / 1000.0 < minIdle && DateTime.Now < waitUntil) Thread.Sleep(1000);
@@ -84,24 +84,24 @@ static class Program
         if (idle < minIdle) { Console.WriteLine("User not idle long enough, refusing to start."); return 1; }
         if (dry) { Console.WriteLine("Dry run: nothing changed."); return 0; }
 
-        var hwnd = Native.CreateWindowExW(0, "STATIC", "layout-trigger (do not touch input)", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 200, 200, 420, 120, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        var hwnd = TriggerNative.CreateWindowExW(0, "STATIC", "DevTools trigger (do not touch input)", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 200, 200, 420, 120, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         if (hwnd == IntPtr.Zero) { Console.WriteLine("CreateWindow failed."); return 1; }
         bool aborted = false;
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; aborted = true; };
         try
         {
-            Native.SetForegroundWindow(hwnd);
+            TriggerNative.SetForegroundWindow(hwnd);
             Wait(500, LastInputTick(), ref aborted);
-            if (Native.GetForegroundWindow() != hwnd) { Console.WriteLine("Could not get the foreground (foreground lock), exiting."); return 1; }
+            if (TriggerNative.GetForegroundWindow() != hwnd) { Console.WriteLine("Could not get the foreground (foreground lock), exiting."); return 1; }
 
             var baseline = LastInputTick();
             if (!Wait(1000, baseline, ref aborted)) return 3;
-            var cur = Native.GetKeyboardLayout(0);
+            var cur = TriggerNative.GetKeyboardLayout(0);
             for (int i = 1; i <= count && !aborted; i++)
             {
                 var target = cur == list[0] ? list[1] : list[0];
-                Native.ActivateKeyboardLayout(target, 0);
-                cur = Native.GetKeyboardLayout(0);
+                TriggerNative.ActivateKeyboardLayout(target, 0);
+                cur = TriggerNative.GetKeyboardLayout(0);
                 Console.WriteLine($"{i}/{count} -> {Hex(cur)}");
                 if (!Wait(interval, baseline, ref aborted)) break;
             }
@@ -109,9 +109,9 @@ static class Program
         }
         finally
         {
-            Native.ActivateKeyboardLayout(orig, 0);
-            Native.DestroyWindow(hwnd);
-            Console.WriteLine($"Restored layout {Hex(Native.GetKeyboardLayout(0))}.");
+            TriggerNative.ActivateKeyboardLayout(orig, 0);
+            TriggerNative.DestroyWindow(hwnd);
+            Console.WriteLine($"Restored layout {Hex(TriggerNative.GetKeyboardLayout(0))}.");
         }
     }
 }

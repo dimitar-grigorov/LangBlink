@@ -22,7 +22,7 @@ internal sealed class BubbleStyle
     // A 4:3 flag; FlagRadius in DIPs, the gap to the code a share of the text size.
     public const int FlagHeightPercent = 90, FlagGapPercent = 30, FlagRadius = 2;
 
-    // The language's bar, as the predecessor's card has it, in DIPs from the inner edge; its height is a share of the text size.
+    // The language's bar in DIPs from the inner edge; its height is a share of the text size.
     public const int BarLeft = 10, BarWidth = 4, BarGap = 8, BarRadius = 2, BarHeightPercent = 90;
 
     // The dark look's gray is also the text on the light gray.

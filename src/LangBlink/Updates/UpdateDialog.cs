@@ -29,7 +29,7 @@ internal sealed class DialogPage
 // Show has finished by then. While it shows, Show navigates it to the next page.
 internal sealed unsafe class UpdateDialog
 {
-    // tools/WinTest presses them with TDM_CLICK_BUTTON. IdTryAgain downloads again, IdCheckAgain checks again.
+    // tools/DevTools presses them with TDM_CLICK_BUTTON. IdTryAgain downloads again, IdCheckAgain checks again.
     public const int IdCancel = 2, IdUpdate = 100, IdNotNow = 101, IdTryAgain = 102, IdOpenPage = 103, IdCheckAgain = 104;
     public const int ProgressRange = 1000;
     // The progress text's buffer, so that the dialog never holds a freed one.

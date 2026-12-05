@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Memory snapshot / sampler for Windows processes via typeperf (no PowerShell, no npm deps).
 // Usage:
-//   node measure.js the predecessor LangBlink                 one-shot table
-//   node measure.js the predecessor LangBlink --every 60 --for 3600 --csv out.csv
-//   node measure.js --pid 1234                        that process only, when several share the name
-//   --dll <name>                                      also says whether that DLL is loaded, such as one that security
-//                                                     software injects
+//   node tools/scripts/measure.js LangBlink [<name>...]   one reading per process name
+//   node tools/scripts/measure.js LangBlink --every 60 --for 3600 --csv out.csv
+//   node tools/scripts/measure.js --pid 1234              that process only, when several share the name
+//   --dll <name>                                          also says whether that DLL is loaded, such as one that
+//                                                         security software injects
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 
