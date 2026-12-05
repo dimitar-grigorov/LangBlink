@@ -1,9 +1,11 @@
 using System.Runtime.InteropServices;
+using AppUpdate;
 using LangBlink.Indicator;
 using LangBlink.Layouts;
 using LangBlink.Platform;
 using LangBlink.Settings;
 using LangBlink.Tray;
+using LangBlink.Updates;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 using static Windows.Win32.PInvoke;
@@ -17,8 +19,6 @@ internal sealed unsafe class App(string appName) : Window
     // NIN_SELECT | NINF_KEY in shellapi.h, which the metadata lacks
     const uint NIN_KEYSELECT = NIN_SELECT | NINF_KEY;
     const nuint TimerPoll = 1, TimerRetry = 2;
-    // In the State key, as AppUpdate's RegistryUpdateState names it.
-    const string LastVersionName = "LastVersion";
 
     readonly uint taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     readonly Activity activity = new();
@@ -43,6 +43,9 @@ internal sealed unsafe class App(string appName) : Window
     // The log the command line asked for, which the setting does not switch off.
     bool logAsked;
     string? logAskedPath;
+    UpdateController? updates;
+    // The tray's last notice was about a version, so a click on it opens the question.
+    bool updateNotice;
 
     public int Run(CommandLine cmd)
     {
@@ -50,7 +53,11 @@ internal sealed unsafe class App(string appName) : Window
         // the one setting read ahead of the others, so that the log has the start and a migration too
         if (new Registry(store.Key).TryRead(Schema.Of(s => ref s.DiagnosticLog).Name, out uint logOn) && logOn != 0)
             SetLog(true);
-        Log.Line($"start version={BuildInfo.Version} profile={cmd.Profile ?? "none"}");
+        Log.Line($"start version={BuildInfo.Version} profile={cmd.Profile ?? "none"} pid={Environment.ProcessId}" +
+            (cmd.Restarted ? " restarted" : ""));
+        // only now that this process holds the instance: a second start must not delete the .new the first verified
+        if (Environment.ProcessPath is string self && !ExeSwap.Cleanup(self))
+            Log.Line($"{self}.old or .new left from an update could not be deleted");
         LoadSettings(cmd.Profile);
         Register(Instance.WindowClass);
         // a hidden top-level window, not a message-only one: only top-level windows receive TaskbarCreated
@@ -69,6 +76,9 @@ internal sealed unsafe class App(string appName) : Window
             Log.Line($"scripted layouts in place of the real ones: {script.Count} switches, every {script.EveryMs} ms");
         }
         StartWatching();
+        updates = new UpdateController(Hwnd, store.StateKey, BuildInfo.Version, cmd.UpdateUrl,
+            online: cmd.Profile is null || cmd.UpdateUrl is not null, cmd.RestartArguments(), () => settings,
+            () => settingsWindow.Hwnd, Away, () => tray!.Added, NotifyUpdate, Quit);
         AddTray("at start");
         if (!tray.Hidden && !tray.FromExe)
             Log.Line("the exe has no icon resource; the tray shows the system's application icon");
@@ -76,7 +86,8 @@ internal sealed unsafe class App(string appName) : Window
         if (!activity.LockMessages)
             StartRetries();
         Schedule();
-        NoticeUpdate();
+        NoticeUpdate(cmd.Profile is null);
+        updates.Start();
         if (Welcome.Due(cmd, store.State.TryRead(Welcome.ShownName, out uint shown) && shown != 0))
             ShowWelcome();
         else if (cmd.Action == CommandAction.OpenSettings)
@@ -105,6 +116,20 @@ internal sealed unsafe class App(string appName) : Window
             case WM_TIMER when wp.Value == TimerRetry:
                 Retry();
                 return default;
+            case WM_TIMER when wp.Value == UpdateController.TimerUpdate:
+                updates!.OnTimer();
+                return default;
+            case UpdateController.WM_APP_UPDATE or UpdateController.WM_APP_PROGRESS:
+                updates!.OnMessage(msg, wp.Value);
+                return default;
+            // The Restart Manager asks with ENDSESSION_CLOSEAPP and closes with WM_ENDSESSION, then WM_CLOSE; the
+            // answer stays DefWindowProc's yes, and nothing may swap or restart from here on.
+            case WM_QUERYENDSESSION:
+                updates?.SessionEnding(true);
+                return DefWindowProc(Hwnd, msg, wp, lp);
+            case WM_ENDSESSION when wp.Value == 0:
+                updates?.SessionEnding(false);
+                return default;
             case WM_WTSSESSION_CHANGE or WM_POWERBROADCAST:
                 if (activity.OnMessage(msg, wp.Value, lp.Value))
                     Schedule();
@@ -117,14 +142,20 @@ internal sealed unsafe class App(string appName) : Window
                     RefreshAutostart();
                     OnMenu(TrayMenu.Show(Hwnd, (short)(wp.Value & 0xFFFF), (short)((wp.Value >> 16) & 0xFFFF),
                         TrayMenu.Items(BuildInfo.Version, settings.Indicator != IndicatorChoice.Never,
-                            autostart is null ? null : settings.Autostart != 0)));
+                            autostart is null ? null : settings.Autostart != 0, updates!.Menu())));
                 }
                 else if (ev is NIN_SELECT or NIN_KEYSELECT)
                     OpenSettings("the tray icon");
+                else if (ev == NIN_BALLOONUSERCLICK && updateNotice)
+                {
+                    updateNotice = false;
+                    updates!.Open();
+                }
                 return default;
             case WM_DESTROY:
                 KillTimer(Hwnd, TimerPoll);
                 KillTimer(Hwnd, TimerRetry);
+                updates?.Stop();
                 activity.Stop(Hwnd);
                 settingsWindow.Close();
                 tray?.Remove();
@@ -139,6 +170,8 @@ internal sealed unsafe class App(string appName) : Window
                 OpenSettings("another start");
             else if (wp.Value == (nuint)InstanceCommand.Exit)
                 Quit("another start");
+            else if (wp.Value == (nuint)InstanceCommand.CheckForUpdates)
+                updates!.CheckNow("a message");
             return default;
         }
         if (msg == taskbarCreated && msg != 0)
@@ -157,18 +190,32 @@ internal sealed unsafe class App(string appName) : Window
         Log.Enable(path);
     }
 
-    // After an update the tray says so once; a first start only records the version.
-    void NoticeUpdate()
+    // After an update the tray says so once; a first start only records the version. installed: no profile, so the
+    // uninstall entry may be the one of this copy.
+    void NoticeUpdate(bool installed)
     {
-        Registry state = store.State;
-        state.TryReadString(LastVersionName, out string last);
-        if (last == BuildInfo.Version)
+        IUpdateState state = updates!.State;
+        AppVersion? last = state.LastVersion;
+        AppVersion.TryParse(BuildInfo.Version, out AppVersion running);
+        if (last == running)
             return;
-        state.WriteString(LastVersionName, BuildInfo.Version);
-        if (last.Length == 0)
+        state.LastVersion = running;
+        if (installed && Environment.ProcessPath is string exe)
+            updates.RecordVersion(exe);
+        if (last is not { } from)
             return;
-        tray!.Notify(Strings.UpdatedTitle(BuildInfo.Version), Strings.UpdatedText(last, notes));
+        updateNotice = false;
+        tray!.Notify(Strings.UpdatedTitle(BuildInfo.Version), Strings.UpdatedText(from.ToString(), notes));
     }
+
+    void NotifyUpdate(string title, string text)
+    {
+        updateNotice = true;
+        tray!.Notify(title, text);
+    }
+
+    // An update installed without asking restarts the app only then.
+    bool Away() => activity.Locked || activity.DisplayOff || Activity.InputIdleMs() >= Tuning.IdleAfterMs;
 
     // Recorded as soon as the window is open, so that a crash later does not show it again.
     void ShowWelcome()
@@ -398,6 +445,12 @@ internal sealed unsafe class App(string appName) : Window
                 break;
             case MenuCommand.OpenSettings:
                 OpenSettings("the tray menu");
+                break;
+            case MenuCommand.CheckUpdates:
+                updates!.CheckNow("the tray menu");
+                break;
+            case MenuCommand.InstallUpdate:
+                updates!.Install("the tray menu");
                 break;
             case MenuCommand.Exit:
                 Quit("the tray menu");

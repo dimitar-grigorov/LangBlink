@@ -201,6 +201,20 @@ public class SettingsFormTests
     }
 
     [Fact]
+    public void TheUpdateCheckHasCheckNowWithAMnemonicOfItsOwn()
+    {
+        SettingRow check = Row("UpdateCheckDays");
+        int index = Array.IndexOf(Schema.Rows, check);
+        Assert.Equal(Strings.ButtonCheckNow, check.Button);
+        Assert.NotNull(check.Press);
+        FormLine[] lines = SettingsForm.Plan(autostart: true, Strings.ButtonReset);
+        char letter = char.ToUpperInvariant(check.Button[check.Button.IndexOf('&') + 1]);
+        Assert.DoesNotContain(lines.Where(l => l.Tab == 0 && l.Row is not null && l.Text.Contains('&')),
+            l => char.ToUpperInvariant(l.Text[l.Text.IndexOf('&') + 1]) == letter);
+        Assert.Same(check, SettingsForm.Pressed(SettingsForm.IdButtonFirst + index, 0));
+    }
+
+    [Fact]
     public void TheTrayIconsHintLinksToTheTaskbarSettings()
     {
         SettingRow tray = Row("TrayStyle");

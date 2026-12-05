@@ -45,4 +45,22 @@ internal static class Tuning
     // Retries for the tray icon and the lock messages (App.StartRetries): a minute in all.
     public const uint RetryEveryMs = 5000;
     public const int RetryCount = 12;
+
+    // How long a process started by an update waits for the one it replaces (UPDATE-PROTOCOL.md, "Installing").
+    public const uint RestartWaitMs = 10_000;
+
+    // The first automatic update check comes this long after the start plus up to the spread, at random, so that
+    // machines started together do not ask together; then the timer looks once an hour whether one is due.
+    public const uint UpdateFirstMs = 60_000;
+    public const uint UpdateSpreadMs = 240_000;
+    public const uint UpdateTickMs = 3_600_000;
+
+    // While an update installed without asking waits for the user to be away, it looks this often.
+    public const uint UpdateAwayTickMs = 60_000;
+
+    // The update worker's stack: WinHTTP's calls and the hash, nothing deep.
+    public const int WorkerStackBytes = 256 * 1024;
+
+    // The release notes in the update question are cut to this many characters; the page has them all.
+    public const int NotesShownChars = 600;
 }

@@ -4,7 +4,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Tray;
 
-internal enum MenuCommand : uint { None, Exit, ToggleIndicator, ToggleAutostart, OpenSettings }
+internal enum MenuCommand : uint { None, Exit, ToggleIndicator, ToggleAutostart, OpenSettings, CheckUpdates, InstallUpdate }
 
 // One line of the tray menu; a separator has no text.
 internal sealed class MenuItem(string? text, MenuCommand command = MenuCommand.None, bool? check = null)
@@ -18,8 +18,8 @@ internal sealed class MenuItem(string? text, MenuCommand command = MenuCommand.N
 
 internal static class TrayMenu
 {
-    // autostart is null where there is none to switch, and its line is left out.
-    public static MenuItem[] Items(string version, bool indicator, bool? autostart)
+    // autostart is null where there is none to switch, and its line is left out; update is the updater's line.
+    public static MenuItem[] Items(string version, bool indicator, bool? autostart, MenuItem update)
     {
         var items = new List<MenuItem>
         {
@@ -31,6 +31,7 @@ internal static class TrayMenu
             items.Add(new(Strings.MenuAutostart, MenuCommand.ToggleAutostart, on));
         items.Add(new(null));
         items.Add(new(Strings.MenuSettings, MenuCommand.OpenSettings));
+        items.Add(update);
         items.Add(new(null));
         items.Add(new(Strings.MenuExit, MenuCommand.Exit));
         return [.. items];

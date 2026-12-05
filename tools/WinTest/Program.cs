@@ -13,6 +13,8 @@
 //   send <window class> <message> [wparam]    posts a message without a pointer, numbers decimal or 0x hex:
 //                                             WM_THEMECHANGED (0x031A) or WM_SYSCOLORCHANGE (0x15) makes the window
 //                                             read its colours again; Windows does not deliver a posted WM_DPICHANGED
+//   command <n>                               the app's own command message to its main window, as a second start
+//                                             sends it: 3 is "Check now" (InstanceCommand in the exe)
 //   idle <seconds> [max wait seconds]          until there has been no user input for that long (waits up to 600 s)
 //   state                                      lock=locked|unlocked sessionDisplay=0|1|2; exit 0 only when bubbles
 //                                             can show: unlocked, display on
@@ -89,6 +91,7 @@ static unsafe class Program
     [DllImport("user32.dll")] static extern nint RegisterPowerSettingNotification(nint recipient, in Guid setting, uint flags);
     [DllImport("user32.dll")] static extern bool UnregisterPowerSettingNotification(nint handle);
     [DllImport("kernel32.dll")] static extern nint GetModuleHandleW(char* name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessageW(string name);
 
     static int Main(string[] args)
     {
@@ -119,6 +122,14 @@ static unsafe class Program
                     PostMessageW(Window(app, rest[1]), Number(rest[2]), rest.Count == 4 ? Number(rest[3]) : 0, 0);
                     Console.WriteLine($"{rest[1]} sent 0x{Number(rest[2]):X4}");
                     return 0;
+                case "command" when rest.Count == 2:
+                    // the main window is hidden; Instance checks that it is LangBlink's. "LangBlink.Command" is
+                    // Instance.Message in the exe.
+                    if (Instance(app) == 0)
+                        throw new InvalidOperationException($"{app} is not running");
+                    PostMessageW(FindWindowW(MainClass, app), RegisterWindowMessageW("LangBlink.Command"), Number(rest[1]), 0);
+                    Console.WriteLine($"command {rest[1]} sent");
+                    return 0;
                 case "close" when rest.Count is 2 or 3:
                     return Close(app, rest[1], rest.Count == 3 ? Seconds(rest[2]) : 5);
                 case "idle" when rest.Count is 2 or 3:
@@ -136,7 +147,7 @@ static unsafe class Program
             return 1;
         }
         Console.Error.WriteLine("WinTest [--profile <name>] wait <class> [seconds] | shot <class> <file.png> | "
-            + "click <class> <id> | set <class> <id> <value> | close <class> [seconds] | send <class> <message> [wparam] | list <class> | "
+            + "click <class> <id> | set <class> <id> <value> | close <class> [seconds] | send <class> <message> [wparam] | list <class> | command <n> | "
             + "idle <seconds> [max wait seconds] | state");
         return 2;
     }

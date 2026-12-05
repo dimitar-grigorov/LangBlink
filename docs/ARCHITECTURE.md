@@ -317,7 +317,7 @@ orientation ([what was taken](#taken-from-the-gnome-extension)).
 | Look | Text size (pt) | `TextSize` | 18 | 8 to 48; disabled for "Flag only" |
 | Look | Border (px) | `BorderWidth` | 0 | 0 to 4, in DIPs: the label's px are pixels at 100 % |
 | General | Start with Windows | (Run key) | set by the installer | |
-| General | Check for updates: "Never", "Daily", "Weekly", "Monthly", with a "Check now" button (not built yet, step 12) | `UpdateCheckDays` 0, 1, 7, 30 | 7 | the registry may hold any 1 to 60; the list then shows "Every N days" |
+| General | Check for updates: "Never", "Daily", "Weekly", "Monthly", with a "Check now" button | `UpdateCheckDays` 0, 1, 7, 30 | 7 | the registry may hold any 1 to 60; the list then shows "Every N days" |
 
 **Advanced tab**: timing and behaviour.
 
@@ -384,14 +384,19 @@ calls them inline and may install silently.
 
 ### In LangBlink (`Updates/`)
 
-`UpdateController` owns the random 1 to 5 minute wait after start and the hourly timer tick, starts the worker
-thread, receives the result as a posted message, and performs the swap on the UI thread so an exit cannot cut it
-in half. `UpdateDialog` is one task dialog with
-three pages: the question ("Update and restart", "Not now", a link to what is new), the download with progress and
-Cancel, and the error with "Try again" and the releases page. When the user cannot take a dialog (full screen,
-presentation, quiet hours, from `SHQueryUserNotificationState`) a tray notification stands in. After the swap the
-app starts itself with `--restarted`; the new process waits for the old one, removes `.old`, and updates
-`DisplayVersion` in the uninstall entry when it is the installed copy.
+`UpdateController` owns the random 1 to 5 minute wait after start and the hourly tick, starts `Platform/Worker`
+(one plain thread per check or download), receives its result as a posted message and swaps on the UI thread so an
+exit cannot cut it in half. Every decision is `UpdateFlow.Next(event, view)`, a pure function with a table test.
+`UpdateDialog` is one task dialog moved between `UpdatePages`: the question ("Update and restart", "Not now", a
+link to what is new), the download with progress and Cancel, the error with "Try again" and the release page, and
+a manual check's answer. Notes are plain text, cut at 600 characters, `<` made harmless; a link opens only the
+manifest's `page`. The dialog's owner is the settings window when it is open. A manual check always answers in
+the dialog; an automatic one asks once per version, by a tray notification when `SHQueryUserNotificationState`
+says the user cannot take a dialog. "Install updates without asking" swaps when the user is away (locked, display
+off, or 60 s idle). Nothing swaps or restarts after `WM_QUERYENDSESSION`. The new exe gets `--profile`, `--log`,
+`--update-url` and `--restarted`, waits up to 10 s to claim the instance, then runs `ExeSwap.Cleanup` and updates
+`DisplayVersion` when it is the installed copy. A new exe that does not start is not swapped back: the tray offers
+the restart. Under a profile without `--update-url`, and in a 0.0.0 build, nothing is checked at all.
 
 ## Process start, single instance, command line
 
@@ -418,8 +423,8 @@ Both wait up to 5 s (`Tuning.StartWaitMs`) for the window of an instance that ho
 starting; a request before the first instance even created its mutex finds none.
 `--help`, `-h` or `/?` shows the usage in a message box, an unknown argument too.
 Not in the user documentation: `--autostart` (the `Run` value's start: no welcome, and a second start with it
-opens nothing), `--restarted` (wait for the old process; not built yet, step 12),
-`--profile <name>`, `--update-url <url>` (https or loopback, with a profile only; not built yet, step 12),
+opens nothing), `--restarted` (started by the update: waits up to 10 s for the old process),
+`--profile <name>`, `--update-url <url>` (https or loopback, with a profile only; it also turns on the automatic check),
 `--simulate <locales> [--every <ms>] [--count <n>]`, `--dump <folder>`.
 
 ## Installer
@@ -472,8 +477,8 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
 - **The app's own windows** are driven by messages from `tools/WinTest`, which finds the instance of a profile as
   a second start does and touches only that process's windows: `wait`, `shot` (`PrintWindow`), `click`
   (`BM_CLICK`), `set` (a check box through `BM_SETCHECK` and `BN_CLICKED`, since `BM_CLICK` can fail on an inactive
-  window), `list` (the controls in Z order), `send` (a message without a pointer), `close`; `TDM_CLICK_BUTTON`
-  comes with step 12's dialog.
+  window), `list` (the controls in Z order), `send` (a message without a pointer), `close`, `command` (the app's own command message, 3 checks for updates); a task dialog's
+  buttons are pressed with `send #32770 0x466 <id>` (`TDM_CLICK_BUTTON`).
 - **Updates:** `tools/fake-update-server.cs` serves a manifest and an exe on loopback with modes for each failure.
 - **Contact sheets:** `tools/Sheet` renders the bubble for a matrix of settings, languages and scales on light and
   dark backdrops into one image to look at.
@@ -497,11 +502,11 @@ behind "Known" are in [DEVELOPMENT.md](DEVELOPMENT.md#measurements).
 | After 40 bubbles with flags (cache filled) | 1.7 (step 6, 2026-12-04) | start + 1.0 |
 | Settings window open | 2.2 after changes (step 9, 2026-12-04) | start + 2.5 |
 | After the settings window closed | 2.2 (step 9, 2026-12-04, 30 s after; 1.9 in the step's own run); 2.1, flat over 50 opens with a GC at close (2026-12-05) | before opening + 0.5, flat over repeated opens |
-| 30 s after an update check | to measure, step 12 | before + 1.0 |
+| After update checks | +0.5 after one http check; it levels off after 4 to 6 checks at about +1.0 for the dialog alone, +2.2 with http, +3.6 with a refused TLS handshake to loopback (5.3 MB); no leak (step 12, 2026-12-05). Missed, accepted under the limits | before + 1.0 |
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
 
-Exe size: 1,254 KB after step 9, 306 KB of it the flags (2026-12-04; the prototype had 829 KB). Gates: flags add
+Exe size: 1,605 KB after step 12, 306 KB of it the flags and about 350 KB the updater (2026-12-05; the prototype had 829 KB). Gates: flags add
 at most 450 KB, the updater at most 400 KB, the whole exe stays under 2.0 MB.
 
 ## Seams for later features

@@ -1,3 +1,5 @@
+using System.Text;
+using AppUpdate;
 using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Platform;
@@ -24,6 +26,10 @@ internal sealed class CommandLine
     public uint Count { get; init; }
     // --dump: the folder that gets each drawn bubble as a BMP file; null without it.
     public string? Dump { get; init; }
+    // --restarted: started by an update, which waits for the process it replaces.
+    public bool Restarted { get; init; }
+    // --update-url: the manifest's URL in place of the release host's, https or this machine; under a profile only.
+    public string? UpdateUrl { get; init; }
     // The first argument that could not be read.
     public string? Error { get; init; }
 
@@ -31,8 +37,8 @@ internal sealed class CommandLine
     public static CommandLine Parse(ReadOnlySpan<string> args)
     {
         var action = CommandAction.Run;
-        bool log = false, autostart = false;
-        string? logPath = null, profile = null, dump = null, error = null;
+        bool log = false, autostart = false, restarted = false;
+        string? logPath = null, profile = null, dump = null, updateUrl = null, error = null;
         ushort[]? simulate = null;
         uint every = 0, count = 0;
         for (int i = 0; i < args.Length && error is null; i++)
@@ -73,6 +79,12 @@ internal sealed class CommandLine
                 case "--dump" when hasValue:
                     dump = args[++i];
                     break;
+                case "--restarted":
+                    restarted = true;
+                    break;
+                case "--update-url" when hasValue && UpdateSource.Url(args[i + 1]) is not null:
+                    updateUrl = args[++i];
+                    break;
                 default:
                     error = a;
                     break;
@@ -81,11 +93,50 @@ internal sealed class CommandLine
         // they only shape a simulation
         if (error is null && simulate is null && (every != 0 || count != 0))
             error = every != 0 ? "--every" : "--count";
+        // the user's own copy asks only the release host
+        if (error is null && updateUrl is not null && profile is null)
+            error = "--update-url";
         return new()
         {
             Action = action, Autostart = autostart, Log = log, LogPath = logPath, Profile = profile, Simulate = simulate, EveryMs = every,
-            Count = count, Dump = dump, Error = error,
+            Count = count, Dump = dump, Restarted = restarted, UpdateUrl = updateUrl, Error = error,
         };
+    }
+
+    // What the process an update starts gets of this one's: the profile, the log and the update URL, then --restarted.
+    public string RestartArguments()
+    {
+        var text = new StringBuilder();
+        if (Profile is not null)
+            text.Append(" --profile ").Append(Quote(Profile));
+        if (Log)
+        {
+            text.Append(" --log");
+            if (LogPath is not null)
+                text.Append(' ').Append(Quote(LogPath));
+        }
+        if (UpdateUrl is not null)
+            text.Append(" --update-url ").Append(Quote(UpdateUrl));
+        return text.Append(" --restarted").ToString();
+    }
+
+    // One argument as CommandLineToArgvW and the runtime read it back: in quotes, a quote and the backslashes before
+    // a quote or the closing one doubled.
+    internal static string Quote(string argument)
+    {
+        var text = new StringBuilder("\"");
+        int slashes = 0;
+        foreach (char c in argument)
+        {
+            if (c == '\\')
+            {
+                slashes++;
+                continue;
+            }
+            text.Append('\\', c == '"' ? 2 * slashes + 1 : slashes).Append(c);
+            slashes = 0;
+        }
+        return text.Append('\\', 2 * slashes).Append('"').ToString();
     }
 
     // A profile names a registry key, a mutex and a folder, so it keeps to ASCII letters, digits, '-' and '_'.
