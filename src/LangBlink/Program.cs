@@ -34,7 +34,9 @@ internal static unsafe class Program
             return instance.Signal(InstanceCommand.Exit, wait: true) ? 0 : 1;
         if (!instance.Claim())
         {
-            instance.Signal(InstanceCommand.OpenSettings, wait: false);
+            // a start at sign-in that finds LangBlink already started by the user opens no window
+            if (!cmd.Autostart)
+                instance.Signal(InstanceCommand.OpenSettings, wait: false);
             return 0;
         }
         return new App(appName).Run(cmd);

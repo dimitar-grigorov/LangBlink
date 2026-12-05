@@ -39,13 +39,16 @@ internal sealed class SettingRow
     public Func<int, string>? OtherLabel { get; init; }
     // The window disables the row while the setting has no effect. Null: always used.
     public Func<Settings, bool>? UsedWhen { get; init; }
-    // A note under the row for what the label cannot say, as how to reach a hidden tray icon; empty for none.
+    // A note under the row for what the label cannot say, as how to reach a hidden tray icon; empty for none. A link
+    // in it, marked <a>, does what a button would.
     public string Hint { get; init; } = "";
-    // A button at the end of the row, with its mnemonic, and what a press does; empty for none.
+    // A button at the end of the row, with its mnemonic; empty for none.
     public string Button { get; init; } = "";
+    // What the button or the hint's link does.
     public Action? Press { get; init; }
 
     public bool Stored => Name.Length > 0;
+    public bool HintLinks => Hint.Contains("<a>", StringComparison.Ordinal);
 
     // A choice this build does not offer becomes the default.
     public int Fix(int value)
@@ -124,7 +127,7 @@ internal static class Schema
             // offered once the tray styles are built
             new(TrayChoice.Code, Strings.TrayCode, available: false),
             new(TrayChoice.Flag, Strings.TrayFlag, available: false),
-        ], hint: Strings.HintTrayHidden),
+        ], hint: Strings.HintTrayIcon, press: static () => Shell.OpenTaskbarSettings()),
         Switch("UpdateAutomatically", s => ref s.UpdateAutomatically, Strings.TabAdvanced, Strings.GroupUpdates,
             Strings.LabelUpdateAutomatically),
         Switch("DiagnosticLog", s => ref s.DiagnosticLog, Strings.TabAdvanced, Strings.GroupDiagnostics,
@@ -207,7 +210,7 @@ internal static class Schema
 
     // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand.
     static SettingRow Choice(string name, SettingField field, string tab, string group, string label,
-        SettingChoice[] choices, int max = -1, Func<int, string>? other = null, string hint = "")
+        SettingChoice[] choices, int max = -1, Func<int, string>? other = null, string hint = "", Action? press = null)
     {
         int low = int.MaxValue, high = max;
         foreach (SettingChoice choice in choices)
@@ -219,7 +222,7 @@ internal static class Schema
         {
             Name = name, Field = field, Kind = SettingKind.Choice, Min = low, Max = high, Default = field(defaults),
             Tab = tab, Group = group, Label = label, Choices = choices, AnyInRange = max >= 0, OtherLabel = other,
-            Hint = hint,
+            Hint = hint, Press = press,
         };
     }
 }

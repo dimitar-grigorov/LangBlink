@@ -98,13 +98,19 @@ begin
     (Length(Approved) > 0) and ((Ord(Approved[1]) and 1) <> 0));
 end;
 
-// the value starts this copy, as SetAutostart writes it
+// the Run value as the settings switch writes it: --autostart tells a start at sign-in from one the user makes
+function AutostartCommand: String;
+begin
+  Result := '"' + ExpandConstant('{app}\LangBlink.exe') + '" --autostart';
+end;
+
+// the value starts this copy in that form; an older form without --autostart is written again
 function AutostartHere: Boolean;
 var
   Command: String;
 begin
   Result := RegQueryStringValue(HKCU, RunKey, 'LangBlink', Command) and
-    (Lowercase(Command) = Lowercase('"' + ExpandConstant('{app}\LangBlink.exe') + '"'));
+    (Lowercase(Command) = Lowercase(AutostartCommand));
 end;
 
 // as the settings switch does it: on points the value at this copy and clears Task Manager's switch
@@ -112,7 +118,7 @@ procedure SetAutostart(TurnOn: Boolean);
 begin
   if TurnOn then begin
     RegDeleteValue(HKCU, ApprovedKey, 'LangBlink');
-    RegWriteStringValue(HKCU, RunKey, 'LangBlink', '"' + ExpandConstant('{app}\LangBlink.exe') + '"');
+    RegWriteStringValue(HKCU, RunKey, 'LangBlink', AutostartCommand);
   end else
     RegDeleteValue(HKCU, RunKey, 'LangBlink');
 end;

@@ -17,7 +17,9 @@ internal sealed class Autostart(string runKey, string approvedKey, string name, 
     public static Autostart? ForApp(string? profile, string exePath) =>
         profile is null ? new(RunKey, ApprovedKey, Name, exePath) : null;
 
-    string Command => "\"" + exePath + "\"";
+    // What the value holds: the quoted exe and the argument that tells a start at sign-in from one the user makes. The
+    // installer writes and compares the same form.
+    internal string Command => "\"" + exePath + "\" --autostart";
 
     // A LangBlink starts with Windows: the Run value exists and Task Manager has not disabled it.
     public bool Enabled => run.TryReadString(name, out _) && !DisabledInTaskManager;
@@ -55,12 +57,20 @@ internal sealed class Autostart(string runKey, string approvedKey, string name, 
     }
 
     // An entry naming an exe that is gone, as after moving the folder, points here; another existing copy keeps it.
+    // One naming this exe in another form, as the older one without --autostart, gets this form.
     public bool Repair()
     {
         if (!run.TryReadString(name, out string command))
             return false;
         string target = Target(command);
-        if (IsThisExe(target) || OnNetwork(target, static root => GetDriveType(root) == DRIVE_REMOTE)
+        if (IsThisExe(target))
+        {
+            if (string.Equals(command, Command, StringComparison.OrdinalIgnoreCase))
+                return false;
+            Log.Line($"autostart rewritten from {command} to {Command}");
+            return run.WriteString(name, Command);
+        }
+        if (OnNetwork(target, static root => GetDriveType(root) == DRIVE_REMOTE)
             || GetFileAttributes(target) != INVALID_FILE_ATTRIBUTES)
             return false;
         Log.Line($"autostart moved from {target} to {exePath}");

@@ -233,6 +233,14 @@ when there is no such window. A preview appears on the settings window's monitor
 - "Updated from version X" (with the migration steps' lines) is a tray notification, shown once when
   `State\LastVersion` differs from the running version, after a downgrade too; a first start only records the
   version. With the icon hidden or not yet added it waits for the icon within the run, otherwise it is only logged.
+- Windows 11 puts a new icon among the hidden ones, so the first start the user makes (the setup's "Launch
+  LangBlink now", the Start menu, `--settings`) opens the settings window once with a welcome bar above the tabs and
+  a preview bubble: what LangBlink does, where its icon is, "Open taskbar settings" (`ms-settings:taskbar`) and
+  "OK". A start at sign-in carries `--autostart` and shows none, nor do `--simulate` and `--dump`;
+  `State\WelcomeShown` records it once the window is open. The tray icon row's hint is a link to the same page.
+  Nothing reads or writes `NotifyIconSettings`: Microsoft's guidelines leave promoting an icon to the user, and
+  Greenshot's write of `IsPromoted` is ignored on Insider build 26300 (its PR #1551). EarTrumpet, Twinkle Tray,
+  Greenshot and PowerToys show a first-run window the same way.
 - The icon is added again on the `TaskbarCreated` broadcast. A failed add is tried again every 5 s for a minute,
   since a busy Explorer at sign-in refuses it and sends no broadcast later; an add that timed out may still have
   landed, so a failed `NIM_ADD` is followed by `NIM_MODIFY`. For the balloon's icon see Tray balloons in
@@ -248,11 +256,14 @@ when there is no such window. A preview appears on the settings window's monitor
 - Stored under `HKCU\Software\LangBlink` as DWORD values. Only values that differ from the default are stored, so a
   better default in a new version reaches everyone who never touched that setting. A stored choice this build does
   not offer (a caret choice of `Indicator`, a later `TrayStyle`) loads as the default and goes at the next save.
-- Records that are not settings (last update check, notified version, last run version) live in the `State` subkey.
+- Records that are not settings (last update check, notified version, last run version, `WelcomeShown`) live in
+  the `State` subkey.
 - "Start with Windows" is not stored there: it mirrors the `Run` value and Task Manager's `StartupApproved` switch.
-  It is on when the value exists and Task Manager has not disabled it, whichever copy of the exe it names. On points
+  It is on when the value exists and Task Manager has not disabled it, whichever copy of the exe it names. The value
+  is `"<exe>" --autostart`, written in that form by the switch, the installer and the repair at start. On points
   the value at this exe and clears Task Manager's switch; off deletes the value. At start, a value naming an exe
-  that no longer exists is pointed at this one; another copy that still exists keeps it (as in the predecessor).
+  that no longer exists is pointed at this one, an older form naming this exe is rewritten, and another copy that
+  still exists keeps it (as in the predecessor).
 - `--profile <name>` moves all of it to `HKCU\Software\LangBlink.<name>`, with its own single-instance name, its own
   log folder `%LOCALAPPDATA%\LangBlink.<name>` and no autostart, neither read nor written, so tests never touch the
   user's settings.
@@ -406,7 +417,8 @@ A second start asks the running instance to open its settings through a register
 Both wait up to 5 s (`Tuning.StartWaitMs`) for the window of an instance that holds the mutex but is still
 starting; a request before the first instance even created its mutex finds none.
 `--help`, `-h` or `/?` shows the usage in a message box, an unknown argument too.
-Not in the user documentation: `--restarted` (wait for the old process; not built yet, step 12),
+Not in the user documentation: `--autostart` (the `Run` value's start: no welcome, and a second start with it
+opens nothing), `--restarted` (wait for the old process; not built yet, step 12),
 `--profile <name>`, `--update-url <url>` (https or loopback, with a profile only; not built yet, step 12),
 `--simulate <locales> [--every <ms>] [--count <n>]`, `--dump <folder>`.
 

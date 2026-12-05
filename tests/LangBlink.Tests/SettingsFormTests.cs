@@ -169,12 +169,12 @@ public class SettingsFormTests
     }
 
     [Fact]
-    public void AHintTakesTwoLinesUnderItsRowAndPushesTheNextGroupDown()
+    public void AHintTakesThreeLinesUnderItsRowAndPushesTheNextGroupDown()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         int tray = Array.FindIndex(lines, l => l.Row?.Name == "TrayStyle");
-        Assert.Equal(Strings.HintTrayHidden, lines[tray].Row!.Hint);
-        Assert.Equal(23 + 4 + 32, lines[tray].Height);
+        Assert.Equal(Strings.HintTrayIcon, lines[tray].Row!.Hint);
+        Assert.Equal(23 + 4 + 48, lines[tray].Height);
         // the next group's title, a group gap below the hint
         Assert.Null(lines[tray + 1].Row);
         Assert.Equal(lines[tray].Y + lines[tray].Height + 12, lines[tray + 1].Y);
@@ -198,5 +198,24 @@ public class SettingsFormTests
         Assert.Null(SettingsForm.Pressed(SettingsForm.IdButtonFirst + index - 1, 0));
         Assert.Null(SettingsForm.Pressed(SettingsForm.IdFirst + index, 0));
         Assert.Null(SettingsForm.Pressed(SettingsForm.IdButtonFirst + Schema.Rows.Length, 0));
+    }
+
+    [Fact]
+    public void TheTrayIconsHintLinksToTheTaskbarSettings()
+    {
+        SettingRow tray = Row("TrayStyle");
+        int index = Array.IndexOf(Schema.Rows, tray);
+        Assert.True(tray.HintLinks);
+        Assert.Contains("<a>Open taskbar settings</a>", tray.Hint);
+        Assert.NotNull(tray.Press);
+        Assert.Single(Schema.Rows, r => r.HintLinks);
+        // NM_CLICK, for a click and for Enter
+        const uint Click = unchecked((uint)-2), Return = unchecked((uint)-4);
+        Assert.Same(tray, SettingsForm.Linked(SettingsForm.IdButtonFirst + index, Click));
+        Assert.Null(SettingsForm.Linked(SettingsForm.IdButtonFirst + index, Return));
+        Assert.Null(SettingsForm.Linked(SettingsForm.IdButtonFirst + index + 1, Click));
+        Assert.Null(SettingsForm.Linked(SettingsForm.IdFirst + index, Click));
+        // a button's row is pressed through Pressed, not as a link
+        Assert.Null(SettingsForm.Pressed(SettingsForm.IdButtonFirst + index, 0));
     }
 }

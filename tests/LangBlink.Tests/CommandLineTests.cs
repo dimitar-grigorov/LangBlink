@@ -16,6 +16,7 @@ public class CommandLineTests
             CommandLine.Parse(["--log", "--settings", "--profile", "test"]), strict: true);
         Assert.Equivalent(new CommandLine { Action = CommandAction.Exit, Log = true, LogPath = @"C:\temp\lb.log" },
             CommandLine.Parse(["--log", @"C:\temp\lb.log", "--exit"]), strict: true);
+        Assert.Equivalent(new CommandLine { Autostart = true }, CommandLine.Parse(["--autostart"]), strict: true);
     }
 
     [Theory]

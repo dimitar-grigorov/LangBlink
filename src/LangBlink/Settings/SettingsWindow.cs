@@ -37,6 +37,8 @@ internal sealed unsafe class SettingsWindow : Window
     HBRUSH pageBrush;
     COLORREF pageText;
     SettingsForm? form;
+    // Only while the welcome shows.
+    WelcomeBar? welcome;
     Settings current = new();
     Func<Settings, Settings>? apply;
     HICON bigIcon, smallIcon;
@@ -54,14 +56,18 @@ internal sealed unsafe class SettingsWindow : Window
     public static Point RowsCorner(Point page, uint dpi) =>
         new(page.X + Dpi.Scale(PagePadding, dpi), page.Y + Dpi.Scale(PagePadding, dpi));
 
-    public static Rectangle ResetBounds(Size tabs, uint dpi)
+    // A margin down, and below the welcome while it shows; welcomeHeight is in pixels.
+    public static int TabsTop(int welcomeHeight, uint dpi) =>
+        Dpi.Scale(Margin, dpi) + (welcomeHeight > 0 ? welcomeHeight + Dpi.Scale(Margin, dpi) : 0);
+
+    public static Rectangle ResetBounds(Size tabs, int top, uint dpi)
     {
         int margin = Dpi.Scale(Margin, dpi);
-        return new Rectangle(margin, 2 * margin + tabs.Height, Dpi.Scale(ButtonWidth, dpi), Dpi.Scale(ButtonHeight, dpi));
+        return new Rectangle(margin, top + tabs.Height + margin, Dpi.Scale(ButtonWidth, dpi), Dpi.Scale(ButtonHeight, dpi));
     }
 
-    public static Size ClientSize(Size tabs, uint dpi) =>
-        new(tabs.Width + 2 * Dpi.Scale(Margin, dpi), ResetBounds(tabs, dpi).Bottom + Dpi.Scale(Margin, dpi));
+    public static Size ClientSize(Size tabs, int top, uint dpi) =>
+        new(tabs.Width + 2 * Dpi.Scale(Margin, dpi), ResetBounds(tabs, top, dpi).Bottom + Dpi.Scale(Margin, dpi));
 
     // A window larger than the work area starts at its corner, so the title bar stays in reach.
     public static Point Centre(RECT work, Size window) =>
@@ -79,8 +85,8 @@ internal sealed unsafe class SettingsWindow : Window
         (int)((colour & 0xFF) * 299 + (colour >> 8 & 0xFF) * 587 + (colour >> 16 & 0xFF) * 114);
 
     // On the pointer's monitor. autostart: whether "Start with Windows" has a row; apply takes the settings after each
-    // change and returns the ones then in force.
-    public bool Open(Settings settings, bool autostart, Func<Settings, Settings> apply)
+    // change and returns the ones then in force; welcome: with the bar of the first start on top.
+    public bool Open(Settings settings, bool autostart, Func<Settings, Settings> apply, bool welcome = false)
     {
         if (IsOpen)
         {
@@ -94,7 +100,7 @@ internal sealed unsafe class SettingsWindow : Window
         {
             dwSize = (uint)sizeof(INITCOMMONCONTROLSEX),
             dwICC = INITCOMMONCONTROLSEX_ICC.ICC_TAB_CLASSES | INITCOMMONCONTROLSEX_ICC.ICC_STANDARD_CLASSES
-                | INITCOMMONCONTROLSEX_ICC.ICC_UPDOWN_CLASS,
+                | INITCOMMONCONTROLSEX_ICC.ICC_UPDOWN_CLASS | INITCOMMONCONTROLSEX_ICC.ICC_LINK_CLASS,
         };
         if (!InitCommonControlsEx(in classes))
             Log.Line("settings window: the common controls did not start");
@@ -120,6 +126,11 @@ internal sealed unsafe class SettingsWindow : Window
         ReadColours();
         current = settings;
         this.apply = apply;
+        if (welcome)
+        {
+            this.welcome = new WelcomeBar(Hwnd);
+            focus = this.welcome.Ok;
+        }
         form = new SettingsForm(Hwnd, autostart, Strings.ButtonReset);
         reset = CreateWindowEx(0, "BUTTON", Strings.ButtonReset, WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE
             | WINDOW_STYLE.WS_TABSTOP, 0, 0, 0, 0, Hwnd, (HMENU)(nint)IdReset, Module, null);
@@ -142,7 +153,7 @@ internal sealed unsafe class SettingsWindow : Window
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         ShowWindow(Hwnd, SHOW_WINDOW_CMD.SW_SHOW);
         SetForegroundWindow(Hwnd);
-        Log.Line($"settings window opened at {at.X},{at.Y}, {size.Width}x{size.Height}, {dpi} dpi");
+        Log.Line($"settings window opened{(welcome ? " with the welcome" : "")} at {at.X},{at.Y}, {size.Width}x{size.Height}, {dpi} dpi");
         return true;
     }
 
@@ -202,6 +213,17 @@ internal sealed unsafe class SettingsWindow : Window
         RedrawWindow(Hwnd, null, default, REDRAW_WINDOW_FLAGS.RDW_INVALIDATE | REDRAW_WINDOW_FLAGS.RDW_ERASE
             | REDRAW_WINDOW_FLAGS.RDW_ALLCHILDREN);
         Log.Line($"settings window: {dpi} dpi, {size.Width}x{size.Height}");
+    }
+
+    // The window shrinks by the bar and keeps its corner; the focus leaves the bar before it is hidden.
+    void CloseWelcome()
+    {
+        focus = tabs;
+        SetFocus(tabs);
+        welcome!.Hide();
+        welcome = null;
+        Log.Line("settings window: welcome closed");
+        Restyle(null);
     }
 
     // The page is drawn and read back: the style's fill colour property names another colour (244 for 249, Windows 11).
@@ -265,6 +287,7 @@ internal sealed unsafe class SettingsWindow : Window
              child = GetWindow(child, GET_WINDOW_CMD.GW_HWNDNEXT))
             SendMessage(child, WM_SETFONT, (nuint)next.Value, 0);
         form?.SetTitleFont(nextTitle);
+        welcome?.SetTitleFont(nextTitle);
         if (!font.IsNull)
             DeleteObject(font);
         if (!titleFont.IsNull)
@@ -282,13 +305,15 @@ internal sealed unsafe class SettingsWindow : Window
         var around = new RECT { right = page.Width, bottom = page.Height };
         SendMessage(tabs, TCM_ADJUSTRECT, 1, (nint)(&around));
         var tabsSize = new Size(around.right - around.left, around.bottom - around.top);
-        SetWindowPos(tabs, default, margin, margin, tabsSize.Width, tabsSize.Height,
+        // the welcome as wide as the tabs, its text wrapped to that
+        int top = TabsTop(welcome?.Layout(new Point(margin, margin), tabsSize.Width, dpi, font, titleFont) ?? 0, dpi);
+        SetWindowPos(tabs, default, margin, top, tabsSize.Width, tabsSize.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        form.Layout(dpi, RowsCorner(new Point(margin - around.left, margin - around.top), dpi));
-        Rectangle button = ResetBounds(tabsSize, dpi);
+        form.Layout(dpi, RowsCorner(new Point(margin - around.left, top - around.top), dpi));
+        Rectangle button = ResetBounds(tabsSize, top, dpi);
         SetWindowPos(reset, default, button.X, button.Y, button.Width, button.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        Size client = ClientSize(tabsSize, dpi);
+        Size client = ClientSize(tabsSize, top, dpi);
         var frame = new RECT { right = client.Width, bottom = client.Height };
         AdjustWindowRectExForDpi(ref frame, Style, false, ExStyle, dpi);
         return new Size(frame.right - frame.left, frame.bottom - frame.top);
@@ -300,6 +325,13 @@ internal sealed unsafe class SettingsWindow : Window
         {
             case WM_COMMAND when (wp.Value & 0xFFFF) == IdCancel:
                 DestroyWindow(Hwnd);
+                return default;
+            case WM_COMMAND when welcome is not null && (wp.Value >> 16 & 0xFFFF) == BN_CLICKED
+                && (wp.Value & 0xFFFF) is WelcomeBar.IdTaskbar or WelcomeBar.IdOk:
+                if ((wp.Value & 0xFFFF) == WelcomeBar.IdTaskbar)
+                    Shell.OpenTaskbarSettings();
+                else
+                    CloseWelcome();
                 return default;
             case WM_COMMAND when form is not null && apply is not null:
                 int id = (int)(wp.Value & 0xFFFF);
@@ -322,8 +354,18 @@ internal sealed unsafe class SettingsWindow : Window
                 SetBkMode((HDC)(nint)wp.Value, BACKGROUND_MODE.TRANSPARENT);
                 SetTextColor((HDC)(nint)wp.Value, pageText);
                 return (LRESULT)(nint)pageBrush.Value;
+            // the welcome lies on the window's colour, where a contrast theme may make the window text unreadable
+            case WM_CTLCOLORSTATIC when welcome is not null && welcome.Owns((HWND)lp.Value):
+                uint face = GetSysColor(SYS_COLOR_INDEX.COLOR_BTNFACE);
+                SetBkMode((HDC)(nint)wp.Value, BACKGROUND_MODE.TRANSPARENT);
+                SetTextColor((HDC)(nint)wp.Value, new COLORREF(TextOn(face, GetSysColor(SYS_COLOR_INDEX.COLOR_WINDOWTEXT),
+                    GetSysColor(SYS_COLOR_INDEX.COLOR_BTNTEXT))));
+                return (LRESULT)(nint)GetSysColorBrush(SYS_COLOR_INDEX.COLOR_BTNFACE).Value;
             case WM_NOTIFY when ((NMHDR*)lp.Value)->hwndFrom == tabs && ((NMHDR*)lp.Value)->code == TCN_SELCHANGE:
                 TabChanged();
+                return default;
+            case WM_NOTIFY when SettingsForm.Linked((int)((NMHDR*)lp.Value)->idFrom, ((NMHDR*)lp.Value)->code) is SettingRow linked:
+                linked.Press?.Invoke();
                 return default;
             // a plain window does not give the focus back to its control as a dialog does
             case WM_ACTIVATE when (wp.Value & 0xFFFF) == WA_INACTIVE:
@@ -368,6 +410,7 @@ internal sealed unsafe class SettingsWindow : Window
                 bigIcon = smallIcon = default;
                 tabs = reset = focus = default;
                 form = null;
+                welcome = null;
                 apply = null;
                 Log.Line("settings window closed");
                 // each open leaves about 12 KB of garbage in fresh pages; left alone the GC first runs after 2.6 MB

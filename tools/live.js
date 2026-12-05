@@ -1,12 +1,15 @@
 // Runs a live check of bin\LangBlink.exe under a test profile: a copy in a scratch folder, one instance driven by
 // WinTest and read by measure.js, always closed and its settings key deleted at the end, also after a failure.
 //   node tools/live.js --profile <name> [--series] <check>...
-// The checks run in the given order on the one instance:
+// The checks run in the given order on the one instance, started with --autostart as at sign-in on a fresh profile:
 //   start       a reading after the start
 //   settings    opens the settings window: a reading, both tabs' screenshots, Opacity and Content changed, Reset,
 //               a reading, close, a reading
 //   cycle [n]   opens and closes the settings window n times (10), a reading after each close
 //   bubbles     on its own: three simulated layout changes from the start, a reading after them
+//   welcome     on its own: a start without --autostart opens the settings window with the welcome (a reading, a
+//               screenshot, OK, close); a second start shows nothing; a start with --autostart on a fresh profile
+//               shows nothing (a reading)
 // --series reads at several times after each state instead of once, to see when the numbers settle.
 // Needs bin\LangBlink.exe ("build") and WinTest ("dotnet build tools/WinTest").
 const fs = require("fs"), os = require("os"), path = require("path"), { execFileSync, spawn } = require("child_process");
@@ -15,6 +18,8 @@ const { sampleProcess, hasSecurityDll, MB } = require("./measure.js");
 const root = path.join(__dirname, "..");
 const winTestExe = path.join(__dirname, "WinTest", "bin", "Debug", "net11.0-windows", "WinTest.exe");
 const Settings = "LangBlink.Settings";
+// WelcomeBar.IdOk in the exe
+const WELCOME_OK = "103";
 // Seconds after a state is reached: flat from 1 s on; idle threads that end 10 to 60 s later take off up to 0.06 MB.
 const SETTLE = { start: 3, open: 3, closed: 3 };
 const SERIES = { start: [1, 3, 5, 10, 30, 60], open: [1, 3, 10, 30], closed: [3, 10, 20, 30, 45, 60] };
@@ -31,13 +36,14 @@ function parseArgs(args) {
     if (a === "--profile") o.profile = args[++i];
     else if (a === "--series") o.series = true;
     else if (a === "cycle" && /^\d+$/.test(args[i + 1] || "")) o.checks.push({ name: a, count: Number(args[++i]) });
-    else if (["start", "settings", "cycle", "bubbles"].includes(a)) o.checks.push({ name: a, count: 10 });
+    else if (["start", "settings", "cycle", "bubbles", "welcome"].includes(a)) o.checks.push({ name: a, count: 10 });
     else throw new Error(`unknown argument "${a}"`);
   }
   // the user's own settings and instance have no profile
   if (!/^[A-Za-z0-9_-]{1,32}$/.test(o.profile || "")) throw new Error("--profile <name> is required: letters, digits, - and _");
-  if (!o.checks.length) throw new Error("name at least one check: start, settings, cycle [n], bubbles");
-  if (o.checks.some(c => c.name === "bubbles") && o.checks.length > 1) throw new Error("bubbles runs on its own: the simulation starts with the app");
+  if (!o.checks.length) throw new Error("name at least one check: start, settings, cycle [n], bubbles, welcome");
+  for (const alone of ["bubbles", "welcome"])
+    if (o.checks.some(c => c.name === alone) && o.checks.length > 1) throw new Error(`${alone} runs on its own: it starts the app itself`);
   return o;
 }
 
@@ -89,18 +95,30 @@ async function main() {
   };
   process.on("SIGINT", () => { cleanup(); process.exit(130); });
 
+  // without --autostart the first start of a profile opens the settings window with the welcome
+  const launch = (...args) => {
+    const child = spawn(copy, ["--profile", o.profile, "--log", log, ...args], { detached: true, stdio: "ignore" });
+    child.unref();
+    pid = child.pid;
+    console.log(`process ${pid} from ${dir}${args.length ? " with " + args.join(" ") : ""}`);
+    return Date.now();
+  };
+  const stop = () => {
+    app("--exit");
+    if (alive(pid, 5000)) throw new Error(`process ${pid} did not exit`);
+  };
+  const windowShown = () => { try { winTest("wait", Settings, "0.5"); return true; } catch { return false; } };
+  const welcomeShown = () => { try { return /WelcomeShown\s+REG_DWORD\s+0x1/.test(run("reg", ["query", `${key}\\State`, "/v", "WelcomeShown"])); } catch { return false; } };
+
   const t0 = Date.now();
   fs.copyFileSync(exe, copy);
   try {
     try { app("--exit"); console.log(`closed an instance of profile ${o.profile} left from before`); } catch { }
+    try { run("reg", ["delete", key, "/f"]); } catch { }
     fs.rmSync(log, { force: true });
     const bubbles = o.checks[0].name === "bubbles" && bubblesCanShow();
     const extra = bubbles ? ["--simulate", "bg-BG,en-US", "--count", "3"] : [];
-    const child = spawn(copy, ["--profile", o.profile, "--log", log, ...extra], { detached: true, stdio: "ignore" });
-    child.unref();
-    pid = child.pid;
-    const started = Date.now();
-    console.log(`process ${pid} from ${dir}`);
+    const started = o.checks[0].name === "welcome" ? 0 : launch("--autostart", ...extra);
 
     for (const c of o.checks) {
       if (c.name === "start") {
@@ -134,6 +152,32 @@ async function main() {
         await readings("after 3 bubbles", "closed");
         const lines = fs.readFileSync(log, "utf8").split(/\r?\n/);
         console.log(`log: ${lines.filter(l => l.includes(" change ")).length} changes, ${lines.filter(l => l.includes("no bubble")).length} without a bubble`);
+      } else if (c.name === "welcome") {
+        // the window opens with the start, so the wait for no input comes before it
+        console.log(`bubbles can show: ${bubblesCanShow()}`);
+        winTest("idle", "10");
+        let at = launch();
+        winTest("wait", Settings, "5");
+        await readings("welcome open", "open", at);
+        winTest("shot", Settings, path.join(dir, "settings-welcome.png"));
+        console.log(`screenshot ${path.join(dir, "settings-welcome.png")}; WelcomeShown recorded: ${welcomeShown()}`);
+        winTest("click", Settings, WELCOME_OK);
+        if (!new RegExp(`^\\s*${WELCOME_OK} .* hidden\\r?$`, "m").test(winTest("list", Settings))) throw new Error("OK did not hide the welcome");
+        winTest("shot", Settings, path.join(dir, "settings-welcome-ok.png"));
+        winTest("close", Settings, "5");
+        stop();
+        winTest("idle", "10");
+        at = launch();
+        await readings("second start", "start", at);
+        if (windowShown()) throw new Error("the second start opened the settings window");
+        stop();
+        run("reg", ["delete", key, "/f"]);
+        at = launch("--autostart");
+        await readings("start with --autostart", "start", at);
+        if (windowShown()) throw new Error("the start with --autostart opened the settings window");
+        if (welcomeShown()) throw new Error("the start with --autostart recorded the welcome");
+        for (const line of fs.readFileSync(log, "utf8").split(/\r?\n/).filter(l => /welcome|settings window opened|requested|preview| start /.test(l)))
+          console.log(`log: ${line}`);
       }
     }
     console.log(`security DLL loaded: ${hasSecurityDll("LangBlink", pid)}`);

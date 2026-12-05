@@ -77,7 +77,9 @@ internal sealed unsafe class App(string appName) : Window
             StartRetries();
         Schedule();
         NoticeUpdate();
-        if (cmd.Action == CommandAction.OpenSettings)
+        if (Welcome.Due(cmd, store.State.TryRead(Welcome.ShownName, out uint shown) && shown != 0))
+            ShowWelcome();
+        else if (cmd.Action == CommandAction.OpenSettings)
             OpenSettings("the command line");
 
         MSG msg;
@@ -168,6 +170,17 @@ internal sealed unsafe class App(string appName) : Window
         tray!.Notify(Strings.UpdatedTitle(BuildInfo.Version), Strings.UpdatedText(last, notes));
     }
 
+    // Recorded as soon as the window is open, so that a crash later does not show it again.
+    void ShowWelcome()
+    {
+        OpenSettings("the first start", welcome: true);
+        if (!settingsWindow.IsOpen)
+            return;
+        if (!store.State.Write(Welcome.ShownName, 1))
+            Log.Line(@$"welcome not recorded in HKCU\{store.StateKey}");
+        Preview();
+    }
+
     void LoadSettings(string? profile)
     {
         settings = store.Load(notes);
@@ -182,8 +195,8 @@ internal sealed unsafe class App(string appName) : Window
             return;
         settings.Autostart = autostart.Enabled ? 1 : 0;
         Log.Line(settings.Autostart != 0 ? "autostart is on" : "autostart is off");
-        if (settings.Autostart != 0)
-            autostart.Repair();
+        // also while Task Manager has it disabled, so that turning it on there starts with --autostart
+        autostart.Repair();
     }
 
     // Task Manager and the installer switch autostart too, so it is read again before it is shown.
@@ -233,11 +246,14 @@ internal sealed unsafe class App(string appName) : Window
     Settings.Settings EditSettings(Settings.Settings next)
     {
         if (ApplySettings(next))
-        {
-            InputLayout layout = LayoutNames.For(watcher!.Current);
-            OnLayoutChanged(new LayoutChange(layout, layout, ChangeReason.Preview));
-        }
+            Preview();
         return settings;
+    }
+
+    void Preview()
+    {
+        InputLayout layout = LayoutNames.For(watcher!.Current);
+        OnLayoutChanged(new LayoutChange(layout, layout, ChangeReason.Preview));
     }
 
     nint Read(ulong now, out nint foreground) =>
@@ -356,12 +372,12 @@ internal sealed unsafe class App(string appName) : Window
     }
 
     // An open window only comes to the front: the tray reports a key press on its icon twice.
-    void OpenSettings(string from)
+    void OpenSettings(string from, bool welcome = false)
     {
         Log.Line(settingsWindow.IsOpen ? $"settings requested by {from}: the open window comes to the front"
             : $"settings requested by {from}");
         RefreshAutostart();
-        if (!settingsWindow.Open(settings, autostart is not null, EditSettings))
+        if (!settingsWindow.Open(settings, autostart is not null, EditSettings, welcome))
             Log.Line($"settings window not created, error {Marshal.GetLastPInvokeError()}");
     }
 
