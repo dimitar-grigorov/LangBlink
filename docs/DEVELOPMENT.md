@@ -69,7 +69,15 @@ bin\LangBlink.exe --profile test --exit                                         
   profile's instance only; `WinTest` without arguments lists the commands. The settings window's control ids: tabs
   100 (`set` 0 or 1), "Reset all to defaults" 101, a setting's row 200 plus its index in `Schema.Rows` (Content 201,
   Opacity 205), a row's button 300 plus that index ("Open log folder" 317). `list <class>` prints the controls in Z order with
-  place and "hidden"; `send <class> <message> [wparam]` sends a message without a pointer.
+  place and "hidden"; `send <class> <message> [wparam]` sends a message without a pointer. `idle <s>` waits until
+  there has been no input for that long; `state` prints the lock and display state and exits 0 only when a bubble
+  can show (unlocked, display on).
+- `node tools/live.js --profile <name> <check>...` runs a live check: a copy of `bin\LangBlink.exe` in
+  `%TEMP%\langblink-live\<profile>` (no security DLLs there), one instance with its own log, a reading of
+  that process 3 s after each state, and always `--exit`, the profile's key deleted and a check that no instance is
+  left. Checks: `start`, `settings` (both tabs' screenshots, a change, Reset, close), `cycle [n]` (open and close
+  n times), `bubbles` (on its own); `--series` reads from 1 to 60 s after each state. About 14 s for `start
+  settings`, against about a minute for the earlier scratch scripts.
 - `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
   http://127.0.0.1:8765/update.json?mode=good` (not built yet, step 12); the modes are in
   [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on a copy outside `bin\`, since the update replaces the exe.
@@ -80,20 +88,26 @@ bin\LangBlink.exe --profile test --exit                                         
 The rules for tests come from real incidents with security software. In practice:
 
 - A bubble is `WS_EX_NOACTIVATE`, so it never takes the focus. The settings window takes the foreground, so a test
-  that opens it first waits with `layout-trigger --dry-run --min-idle 10`.
+  that opens it first waits with `WinTest idle 10`.
 - The idle time grows while the session is locked or the display is off too, when LangBlink polls nothing and
-  shows no bubble: a test that needs a bubble or a screenshot checks that the session is unlocked and the display
-  on as well.
+  shows no bubble: a test that needs a bubble checks `WinTest state`. `PrintWindow` screenshots of the settings
+  window work while the session is locked and the display off (2026-12-05).
 
 ## Measuring memory
 
 ```
 node tools/measure.js LangBlink                                         one reading
 node tools/measure.js LangBlink --every 60 --for 3600 --csv bin\idle.csv   a series
+node tools/measure.js --pid <n>                                         that process only
 ```
 
 It reads "Working Set - Private" and "Private Bytes" (commit) through `typeperf` and says whether the security
-product's DLL is loaded in the process.
+product's DLL is loaded in the process. A name sums every process of that name; `--pid` reads
+one.
+
+Readings are final within 0.05 MB from 1 s after a state is reached (start, window open, window closed; three runs
+each, 2026-12-05). Idle threads ending 10 to 60 s later take off up to 0.06 MB working set and 0.12 MB commit, so a
+reading at 3 s errs high by at most that much.
 
 **The security product changes the numbers.** It injects five DLLs into processes started from some
 folders (such as `%TEMP%\langblink-measure`) and not from others (a scratch folder). That adds about 2.2 MB private working set and 4.3 MB commit, none of it the app's
@@ -117,7 +131,7 @@ Windows 11 26100, 2026-12-04, both apps started from the same folder, MB:
 | LangBlink, step 8 (installer) | 1.6 | | | 1,195 KB |
 | LangBlink, step 7, second sitting (the rows of both tabs) | | 2.0 with the window open, 1.9 30 s after closing it | | 1,223 KB |
 | LangBlink, step 9 (window look, tray menu, high contrast, log switch) | 1.7 | 2.2 with the window open, 2.2 30 s after closing it (read twice; 1.9 in the step's own run) | | 1,254 KB |
-| LangBlink, the fixes from the second review (2026-12-05) | 1.6 / 2.7 | | | 1,257 KB |
+| LangBlink, the fixes from the second review (2026-12-05) | 1.6 / 2.7 | 1.9 / 3.2 with the window open and 3 s after closing it; each open and close adds about 11 KB with no plateau over 150 cycles (1.97 to 3.61), GDI, USER, handle and thread counts flat: a leak | | 1,257 KB |
 
 The hour columns come from a 2.5 hour timeline (2026-12-04, 13:12 to 15:42, a reading a minute) during
 normal use, both apps from one scratch folder without the security DLL. Windows trims the working set over

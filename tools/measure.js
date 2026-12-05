@@ -3,6 +3,7 @@
 // Usage:
 //   node measure.js the predecessor LangBlink                 one-shot table
 //   node measure.js the predecessor LangBlink --every 60 --for 3600 --csv out.csv
+//   node measure.js --pid 1234                        that process only, when several share the name
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 
@@ -19,10 +20,11 @@ function parseCsvLine(line) {
   return out;
 }
 
-// One typeperf sample of both counters for all instances of the given name (name, name#1, ...).
-function sampleProcess(name) {
+// One typeperf sample of both counters for all instances of the given name (name, name#1, ...), or for the one
+// with that process id.
+function sampleProcess(name, pid) {
   const base = stripExe(name);
-  const counters = [`\\Process(${base}*)\\Working Set - Private`, `\\Process(${base}*)\\Private Bytes`];
+  const counters = ['Working Set - Private', 'Private Bytes', 'ID Process'].map(c => `\\Process(${base}*)\\${c}`);
   let text;
   try {
     text = execFileSync('typeperf', [...counters, '-sc', '1'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -33,7 +35,7 @@ function sampleProcess(name) {
   if (lines.length < 2) return { name: base, count: 0, wsPrivate: null, commit: null };
   const head = parseCsvLine(lines[0]).slice(1);
   const vals = parseCsvLine(lines[1]).slice(1);
-  let ws = 0, pb = 0, inst = new Set();
+  const inst = new Map();
   head.forEach((h, i) => {
     const m = /\\Process\(([^)]*)\)\\(.*)$/.exec(h);
     if (!m) return;
@@ -41,18 +43,26 @@ function sampleProcess(name) {
     if (!(m[1] === base || new RegExp('^' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '#\\d+$', 'i').test(m[1]))) return;
     const v = parseFloat(vals[i]);
     if (isNaN(v)) return;
-    inst.add(m[1]);
-    if (m[2] === 'Working Set - Private') ws += v; else if (m[2] === 'Private Bytes') pb += v;
+    if (!inst.has(m[1])) inst.set(m[1], {});
+    inst.get(m[1])[m[2]] = v;
   });
-  if (!inst.size) return { name: base, count: 0, wsPrivate: null, commit: null };
-  return { name: base, count: inst.size, wsPrivate: ws, commit: pb };
+  let ws = 0, pb = 0, count = 0;
+  for (const c of inst.values()) {
+    if (pid != null && c['ID Process'] !== pid) continue;
+    ws += c['Working Set - Private'] || 0;
+    pb += c['Private Bytes'] || 0;
+    count++;
+  }
+  if (!count) return { name: base, count: 0, wsPrivate: null, commit: null };
+  return { name: base, count, wsPrivate: ws, commit: pb };
 }
 
 // "yes", "no" or "k of n" for the instances that have the security product's DLL loaded, "not running" when none runs.
 // tasklist /m prints the same "no tasks" line for a process without the DLL as for no process, so count both lists.
-function hasSecurityDll(name) {
+function hasSecurityDll(name, pid) {
   const img = stripExe(name) + '.exe';
-  const rows = extra => execFileSync('tasklist', [...extra, '/fi', `imagename eq ${img}`, '/fo', 'csv', '/nh'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  const filter = pid != null ? `pid eq ${pid}` : `imagename eq ${img}`;
+  const rows = extra => execFileSync('tasklist', [...extra, '/fi', filter, '/fo', 'csv', '/nh'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
     .split(/\r?\n/).filter(l => l.toLowerCase().startsWith(`"${img.toLowerCase()}"`)).length;
   try {
     const running = rows([]);
@@ -62,8 +72,15 @@ function hasSecurityDll(name) {
   } catch { return '?'; }
 }
 
-function snapshot(names) {
-  return names.map(n => ({ ...sampleProcess(n), securityDll: hasSecurityDll(n) }));
+function snapshot(names, pid) {
+  return names.map(n => ({ ...sampleProcess(n, pid), securityDll: hasSecurityDll(n, pid) }));
+}
+
+// The image name of a process id, without .exe; null when no such process runs.
+function processName(pid) {
+  const line = execFileSync('tasklist', ['/fi', `pid eq ${pid}`, '/fo', 'csv', '/nh'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    .split(/\r?\n/).find(l => l.startsWith('"'));
+  return line ? stripExe(parseCsvLine(line)[0]) : null;
 }
 
 const fmt = v => (v == null ? 'n/a' : (v / MB).toFixed(1));
@@ -78,30 +95,37 @@ function table(rows, label) {
   return lines.join('\n');
 }
 
-module.exports = { snapshot, table, sampleProcess, hasSecurityDll, fmt, MB };
+module.exports = { snapshot, table, sampleProcess, hasSecurityDll, processName, fmt, MB };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
   const names = [];
-  const opt = { every: 0, for: 0, csv: null };
+  const opt = { every: 0, for: 0, csv: null, pid: null };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--every') opt.every = Number(args[++i]);
     else if (a === '--for') opt.for = Number(args[++i]);
     else if (a === '--csv') opt.csv = args[++i];
-    else if (a === '-h' || a === '--help') { console.log('node measure.js <proc> [<proc>...] [--every S --for S [--csv file]]'); process.exit(0); }
+    else if (a === '--pid') opt.pid = Number(args[++i]);
+    else if (a === '-h' || a === '--help') { console.log('node measure.js <proc> [<proc>...] | --pid <n>  [--every S --for S [--csv file]]'); process.exit(0); }
     else names.push(a);
+  }
+  if (opt.pid != null) {
+    if (!Number.isInteger(opt.pid) || names.length) { console.error('--pid takes one process id and no names'); process.exit(2); }
+    const name = processName(opt.pid);
+    if (!name) { console.error(`no process with id ${opt.pid}`); process.exit(1); }
+    names.push(name);
   }
   if (!names.length) { console.error('give at least one process name'); process.exit(2); }
 
   if (!opt.every) {
-    console.log(table(snapshot(names)));
+    console.log(table(snapshot(names, opt.pid)));
   } else {
     const csv = opt.csv || `measure-${Date.now()}.csv`;
     if (!fs.existsSync(csv)) fs.writeFileSync(csv, 'time,elapsed_s,process,instances,private_ws_mb,commit_mb,security_dll\n');
     const t0 = Date.now();
     const tick = () => {
-      const rows = snapshot(names);
+      const rows = snapshot(names, opt.pid);
       const el = Math.round((Date.now() - t0) / 1000);
       const iso = new Date().toISOString();
       for (const r of rows) fs.appendFileSync(csv, [iso, el, r.name, r.count, fmt(r.wsPrivate), fmt(r.commit), r.securityDll].join(',') + '\n');
