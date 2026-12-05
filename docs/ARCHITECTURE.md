@@ -484,7 +484,7 @@ behind "Known" are in [DEVELOPMENT.md](DEVELOPMENT.md#measurements).
 | After 40 bubbles, text only | 1.7 (step 4, 2026-12-04) | start + 0.3 |
 | After 40 bubbles with flags (cache filled) | 1.7 (step 6, 2026-12-04) | start + 1.0 |
 | Settings window open | 2.2 after changes (step 9, 2026-12-04) | start + 2.5 |
-| After the settings window closed | 2.2 (step 9, 2026-12-04, 30 s after; 1.9 in the step's own run); about 11 KB more with each open and close (a leak, 2026-12-05) | before opening + 0.5, flat over repeated opens |
+| After the settings window closed | 2.2 (step 9, 2026-12-04, 30 s after; 1.9 in the step's own run); 2.1, flat over 50 opens with a GC at close (2026-12-05) | before opening + 0.5, flat over repeated opens |
 | 30 s after an update check | to measure, step 12 | before + 1.0 |
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
