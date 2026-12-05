@@ -75,18 +75,15 @@ jobs:
           subject-path: |
             dist/LangBlink.exe
             dist/LangBlink-Setup.exe
-      # Draft first, publish after the uploads, so a release never goes out half-filled.
+      # drafted first and published after the uploads so a release never goes out half-filled; a failed run leaves the draft, delete it before re-running
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
-          # a re-run after a failed upload finds the draft it left; a published release stays and fails the create
-          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft --repo "$GITHUB_REPOSITORY" 2>/dev/null)" = true ]; then
-            gh release delete "$TAG" --yes --repo "$GITHUB_REPOSITORY"
-          fi
           gh release create "$TAG" dist/LangBlink.exe dist/LangBlink-Setup.exe dist/update.json \
-            --draft --verify-tag --generate-notes $pre --title "LangBlink ${TAG#v}" --repo "$GITHUB_REPOSITORY"
-          gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+            --draft --verify-tag --generate-notes $pre --title "LangBlink ${TAG#v}"
+          gh release edit "$TAG" --draft=false

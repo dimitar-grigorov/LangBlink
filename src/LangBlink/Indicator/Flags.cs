@@ -3,7 +3,8 @@ using System.Buffers.Binary;
 namespace LangBlink.Indicator;
 
 // Assets/flags.bin, laid out in tools/scripts/flags.js. The build turns it into the byte literal Pack, read in place
-// from the exe's mapped read-only data, so only a scaled flag is memory of ours.
+// from the exe's mapped read-only data, so only a scaled flag is memory of ours. PNGs decoded by WIC would make the
+// exe smaller but cost more memory.
 internal static partial class Flags
 {
     const int Header = 4, Entry = 6;

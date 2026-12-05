@@ -75,6 +75,7 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage, NotifyIc
             Log.Line($"notice waits for the tray icon: {text}");
             return false;
         }
+        // kept until Remove: Windows drops a notification silently when its icon is destroyed right after the call
         if (noticeIcon.IsNull)
             noticeIcon = Window.AppIcon(GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXICON, Dpi.ForSystem()));
         NOTIFYICONDATAW nid = Data();

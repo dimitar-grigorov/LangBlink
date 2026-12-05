@@ -203,7 +203,7 @@ internal static class Strings
     public const string TrayCodeOnColor = "Code on language color";
     public const string TrayCode = "Code only";
     public const string TrayHidden = "Hidden";
-    // <a> marks the link, which opens the taskbar settings.
+    // <a> marks the link to the taskbar settings; only the user can pin the icon, Explorer ignores an app's IsPromoted.
     public const string HintTrayIcon = "Not in view? <a>Taskbar settings › Other system tray icons</a>";
     public const string HintTrayHidden = $"Start {Title} again to open the settings.";
 

@@ -26,7 +26,7 @@ internal static unsafe class LayoutNames
         return read;
     }
 
-    // The layouts in Windows' list, in its order.
+    // Windows' list in its order, what it switches through, even a substituted layout beside its substitute.
     public static InputLayout[] Installed()
     {
         int count = GetKeyboardLayoutList(0, null);
