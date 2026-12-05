@@ -13,16 +13,20 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
-// A row of the Languages tab: a language installed in Windows, or one with settings of its own that is not any more.
-internal sealed class LanguageEntry(InputLayout layout, string layouts, bool installed)
+// A row of the Languages tab: an installed language, one with settings but not installed, or a layout under one.
+internal sealed class LanguageEntry(InputLayout layout, bool installed, string automatic = "", bool isLayout = false)
 {
-    // The language's first layout, or for one not installed a layout made from the tag.
+    // The language's first layout, or for one not installed a layout made from the tag; for a layout's row the layout.
     public InputLayout Layout => layout;
     public string Tag => layout.Tag;
-    // "Bulgarian (Phonetic), Bulgarian"; empty for one not installed.
-    public string Layouts => layouts;
     public bool Installed => installed;
-    public string Name => layout.LanguageName.Length > 0 ? layout.LanguageName : layout.Tag;
+    public bool IsLayout => isLayout;
+    // A layout's short text after the code when it has none of its own, "pho"; empty for a language's row.
+    public string Automatic => automatic;
+    public string Name => isLayout ? (layout.LayoutName.Length > 0 ? layout.LayoutName : layout.Klid)
+        : layout.LanguageName.Length > 0 ? layout.LanguageName : layout.Tag;
+    // What keeps the selection on a row when the list is made again: the tag, and a layout's KLID after it.
+    public string Key => isLayout ? layout.Tag + @"\" + layout.Klid : layout.Tag;
 }
 
 // Where the page's parts go, at 96 DPI: the list takes the height the other parts leave.
@@ -36,8 +40,7 @@ internal sealed class LanguagesLayout(int listHeight, int[] rowY, int noteY, int
     public int ButtonsY => buttonsY;
 }
 
-// The Languages tab: the list of languages, and under it the selected one's own look, its controls made from
-// Schema.LanguageRows as SettingsForm makes the other tabs' from Schema.Rows. Nothing is edited in the list itself.
+// The Languages tab: the list, and under it the selected row's controls, made from Schema.LanguageRows.
 internal sealed unsafe class LanguagesPage
 {
     public static readonly int Tab = Array.IndexOf(Schema.Tabs, Strings.TabLanguages);
@@ -46,9 +49,9 @@ internal sealed unsafe class LanguagesPage
     public const int IdList = 500, IdReset = 501, IdResetAll = 503, IdRowFirst = 510, IdAutoFirst = 520;
 
     // At 96 DPI; the language column takes the rest of the list's width.
-    const int ShowsWidth = 50, FlagWidth = 50, BubbleWidth = 64, ResetWidth = 140;
+    const int ShowsWidth = 64, FlagWidth = 50, ResetWidth = 140;
 
-    // Installed languages in Windows' order, their layouts grouped by tag, then the stored ones not installed by tag.
+    // Installed languages in Windows' order, each with its layouts under it if several, then the rest by tag.
     public static LanguageEntry[] Merge(IReadOnlyList<InputLayout> installed, LanguageSettings[] stored,
         Func<string, InputLayout> forTag)
     {
@@ -57,12 +60,20 @@ internal sealed unsafe class LanguagesPage
         {
             if (Find(entries, installed[i].Tag) >= 0)
                 continue;
-            string layouts = "";
+            var group = new List<InputLayout>();
+            var names = new List<string>();
             for (int j = i; j < installed.Count; j++)
-                if (string.Equals(installed[j].Tag, installed[i].Tag, StringComparison.OrdinalIgnoreCase)
-                    && installed[j].LayoutName.Length > 0)
-                    layouts += (layouts.Length > 0 ? ", " : "") + installed[j].LayoutName;
-            entries.Add(new LanguageEntry(installed[i], layouts, installed: true));
+                if (string.Equals(installed[j].Tag, installed[i].Tag, StringComparison.OrdinalIgnoreCase))
+                {
+                    group.Add(installed[j]);
+                    names.Add(installed[j].LayoutName);
+                }
+            entries.Add(new LanguageEntry(installed[i], installed: true));
+            if (group.Count < 2)
+                continue;
+            string[] automatic = LayoutNames.Abbreviations(installed[i].LanguageName, names);
+            for (int k = 0; k < group.Count; k++)
+                entries.Add(new LanguageEntry(group[k], installed: true, automatic[k], isLayout: true));
         }
         int first = entries.Count;
         foreach (LanguageSettings language in stored)
@@ -72,16 +83,16 @@ internal sealed unsafe class LanguagesPage
             int at = entries.Count;
             while (at > first && string.Compare(entries[at - 1].Tag, language.Tag, StringComparison.OrdinalIgnoreCase) > 0)
                 at--;
-            entries.Insert(at, new LanguageEntry(forTag(language.Tag), "", installed: false));
+            entries.Insert(at, new LanguageEntry(forTag(language.Tag), installed: false));
         }
         return [.. entries];
     }
 
-    // The row of tag after the list was made again, so the selection stays on its language; the first when it is gone.
-    public static int Reselect(LanguageEntry[] entries, string? tag)
+    // So the selection stays on its language or layout when the list is made again; the first row when it is gone.
+    public static int Reselect(LanguageEntry[] entries, string? key)
     {
         for (int i = 0; i < entries.Length; i++)
-            if (string.Equals(entries[i].Tag, tag, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(entries[i].Key, key, StringComparison.OrdinalIgnoreCase))
                 return i;
         return 0;
     }
@@ -105,30 +116,55 @@ internal sealed unsafe class LanguagesPage
         return -1;
     }
 
-    // The list's columns: the language, what the bubble shows in place of the code, the flag's country, and whether the
-    // bubble shows.
+    // A layout's row leaves the flag column to its language.
     public static string[] Texts(LanguageEntry entry, Settings settings)
     {
+        string code = settings.Code(entry.Layout);
+        if (entry.IsLayout)
+        {
+            string variant = Variant(entry, settings);
+            return [entry.Name, variant.Length > 0 ? $"{code} {variant}" : code, ""];
+        }
         string country = settings.Country(entry.Layout);
         return
         [
             entry.Installed ? entry.Name : Strings.NotInstalled(entry.Name),
-            settings.Code(entry.Layout),
+            code,
             Flags.Find(country) >= 0 ? country : Strings.FlagNoneShort,
-            settings.Language(entry.Tag) is { Hide: not 0 } ? Strings.BubbleHidden : Strings.BubbleShown,
         ];
     }
 
-    // The other installed languages of the same color as the selected one; empty when none, or for one not installed.
+    // A layout's row's short text: its own, else the automatic one.
+    static string Variant(LanguageEntry entry, Settings settings) =>
+        settings.Language(entry.Tag)?.Layout(entry.Layout.Klid) is { Text.Length: > 0 } own ? own.Text : entry.Automatic;
+
+    // The other installed languages of the selected row's color; empty for one not installed.
     public static string SameColor(LanguageEntry[] entries, uint[] colors, int selected)
     {
         if (selected < 0 || selected >= entries.Length || !entries[selected].Installed)
             return "";
         string names = "";
         for (int i = 0; i < entries.Length; i++)
-            if (i != selected && entries[i].Installed && colors[i] == colors[selected])
+            if (!entries[i].IsLayout && entries[i].Installed && colors[i] == colors[selected]
+                && !string.Equals(entries[i].Tag, entries[selected].Tag, StringComparison.OrdinalIgnoreCase))
                 names += (names.Length > 0 ? ", " : "") + entries[i].Name;
         return names.Length > 0 ? Strings.SameColor(names) : "";
+    }
+
+    // "Reset this language" for tag, the selected one, and "Reset all languages"; null for another control.
+    public static Func<Settings, Settings>? ResetPressed(int id, uint code, string? tag) =>
+        code != BN_CLICKED ? null
+        : id == IdResetAll ? LanguageSettings.WithoutAny
+        : id == IdReset && tag is not null ? settings => LanguageSettings.Without(settings, tag)
+        : null;
+
+    // The typed text bound to the row it was typed for: the list may be made again before it applies.
+    public static Func<Settings, Settings> TextEdit(LanguageEntry entry, LanguageRow row, string text)
+    {
+        string tag = entry.Tag, klid = entry.Layout.Klid;
+        return entry.IsLayout && row.OfLayout is LayoutRow ofLayout
+            ? settings => LanguageSettings.WithLayout(settings, tag, klid, l => ofLayout.Text(l) = text)
+            : settings => LanguageSettings.With(settings, tag, l => row.Text!(l) = text);
     }
 
     // The flag list: 0 automatic, 1 none, then the countries in the list's order.
@@ -145,26 +181,24 @@ internal sealed unsafe class LanguagesPage
         language.FlagCountry = index >= 2 && index - 2 < countries.Length ? countries[index - 2] : "";
     }
 
-    // From the top: the list, a group's gap, the selected language's rows, the note's line and the buttons' row; the
-    // list is as high as the rest leaves of pageHeight. The selected row names the language, so no title repeats it.
+    // The list takes the height the rows, the note and the buttons leave of pageHeight.
     public static LanguagesLayout Plan(int pageHeight, bool compact)
     {
         SettingsForm.Spacing space = SettingsForm.SpacingFor(compact);
         LanguageRow[] rows = Schema.LanguageRows;
         var rowY = new int[rows.Length];
         int y = 0;
-        bool first = true, lastCheck = false;
+        bool first = true;
         for (int i = 0; i < rows.Length; i++)
         {
             rowY[i] = -1;
             if (rows[i].Label.Length == 0)
                 continue;
-            bool check = rows[i].Kind == SettingKind.Switch;
             if (!first)
-                y += check && lastCheck ? SettingsForm.SwitchGap : space.RowGap;
+                y += space.RowGap;
             rowY[i] = y;
             y += SettingsForm.RowHeight;
-            (first, lastCheck) = (false, check);
+            first = false;
         }
         int noteY = y + space.RowGap, buttonsY = noteY + SettingsForm.TextHeight + space.RowGap;
         int top = pageHeight - buttonsY - SettingsForm.RowHeight;
@@ -175,12 +209,12 @@ internal sealed unsafe class LanguagesPage
     }
 
     readonly HWND parent;
+    readonly Func<InputLayout[]> read;
     readonly HWND list, note, reset, resetAll;
     // Per row of Schema.LanguageRows: its label, input, a color's "Automatic" and a text's hint; null where none.
     readonly HWND[] labels, inputs, autos, hints;
     InputLayout[] installed;
-    // The flag pack's countries and their names in the flag list's order, made once for the process and listed only
-    // when the tab first shows: made at each open they kept growing the process.
+    // Made once per process and listed when the tab first shows: made at each open they kept growing the process.
     static string[]? countries, countryNames;
     bool countriesListed;
     // The selected language's, for the flag list once it has its countries.
@@ -197,11 +231,12 @@ internal sealed unsafe class LanguagesPage
     uint dpi = Dpi.Standard;
     bool loading;
 
-    // others: texts of the whole window, whose mnemonics the labels leave alone. The controls start hidden.
-    public LanguagesPage(HWND parent, string others)
+    // others: the window's other texts, whose mnemonics the labels avoid; the controls start hidden.
+    public LanguagesPage(HWND parent, string others, Func<InputLayout[]> read)
     {
         this.parent = parent;
-        installed = LayoutNames.Installed();
+        this.read = read;
+        installed = read();
         LanguageRow[] rows = Schema.LanguageRows;
         labels = new HWND[rows.Length];
         inputs = new HWND[rows.Length];
@@ -219,7 +254,7 @@ internal sealed unsafe class LanguagesPage
         SetWindowTheme(list, "Explorer", null);
         uint extended = LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
         SendMessage(list, LVM_SETEXTENDEDLISTVIEWSTYLE, extended, (nint)extended);
-        string[] columns = [Strings.ColumnLanguage, Strings.ColumnShows, Strings.ColumnFlag, Strings.ColumnBubble];
+        string[] columns = [Strings.ColumnLanguage, Strings.ColumnShows, Strings.ColumnFlag];
         for (int i = 0; i < columns.Length; i++)
             fixed (char* text = columns[i])
             {
@@ -236,9 +271,6 @@ internal sealed unsafe class LanguagesPage
             int id = IdRowFirst + i;
             switch (row.Kind)
             {
-                case SettingKind.Switch:
-                    inputs[i] = Child("BUTTON", label, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)BS_AUTOCHECKBOX, id);
-                    break;
                 case SettingKind.Color:
                     labels[i] = Child("STATIC", label, 0);
                     inputs[i] = Child("BUTTON", Strings.ButtonChangeColor, WINDOW_STYLE.WS_TABSTOP, id);
@@ -291,8 +323,7 @@ internal sealed unsafe class LanguagesPage
         return codes;
     }
 
-    // As the user's language sorts, which string.Compare cannot under InvariantGlobalization; locale null for the
-    // user's.
+    // As the user's language sorts, which string.Compare cannot under InvariantGlobalization.
     public static int CompareNames(string a, string b, string? locale = null)
     {
         int result;
@@ -302,8 +333,7 @@ internal sealed unsafe class LanguagesPage
         return result == 0 ? string.CompareOrdinal(a, b) : result - 2;
     }
 
-    // GetGeoInfoEx came with Windows 10 1709: bound at run time, so the exe still starts on 1607, where the list shows
-    // the codes.
+    // Bound at run time: GetGeoInfoEx came with 1709, and on 1607 the list shows the codes.
     static readonly delegate* unmanaged[Stdcall]<char*, SYSGEOTYPE, char*, int, int> GetGeoInfoEx = GeoInfoEx();
 
     static delegate* unmanaged[Stdcall]<char*, SYSGEOTYPE, char*, int, int> GeoInfoEx()
@@ -335,7 +365,7 @@ internal sealed unsafe class LanguagesPage
     {
         var labels = new List<string>();
         foreach (LanguageRow row in Schema.LanguageRows)
-            if (row.Label.Length > 0 && row.Kind != SettingKind.Switch)
+            if (row.Label.Length > 0)
                 labels.Add(row.Label);
         columns = new(SettingsForm.LabelColumn(labels, width), SettingsForm.ColorButtonWidth(width));
     }
@@ -348,7 +378,7 @@ internal sealed unsafe class LanguagesPage
         const int AutoWidth = SettingsForm.ChoiceButtonWidth;
         int field = Indent + columns.Label, rest = PageWidth - field;
         Place(list, 0, 0, PageWidth, plan.ListHeight);
-        int[] widths = [0, ShowsWidth, FlagWidth, BubbleWidth];
+        int[] widths = [0, ShowsWidth, FlagWidth];
         int nameColumn = Dpi.Scale(PageWidth, dpi) - 2 * GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXEDGE, dpi)
             - GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXVSCROLL, dpi);
         for (int i = 1; i < widths.Length; i++)
@@ -365,9 +395,6 @@ internal sealed unsafe class LanguagesPage
             Place(labels[i], Indent, y + TextDrop, columns.Label - SettingsForm.LabelGap, TextHeight);
             switch (Schema.LanguageRows[i].Kind)
             {
-                case SettingKind.Switch:
-                    Place(inputs[i], Indent, y, PageWidth - Indent, RowHeight);
-                    break;
                 case SettingKind.Color:
                     int width = SettingsForm.FieldWidth(columns, columns.Field, AutoWidth + Gap);
                     Place(inputs[i], field, y, width, RowHeight);
@@ -423,11 +450,10 @@ internal sealed unsafe class LanguagesPage
             }
     }
 
-    // Windows' layouts read again, as when the window comes to the front; true when they changed, and the next Load
-    // shows them.
+    // True when Windows' layouts changed; the next Load shows them.
     public bool Refresh()
     {
-        InputLayout[] now = LayoutNames.Installed();
+        InputLayout[] now = read();
         if (SameLayouts(now, installed))
             return false;
         installed = now;
@@ -439,19 +465,21 @@ internal sealed unsafe class LanguagesPage
     {
         loading = true;
         LanguageEntry[] merged = Merge(installed, settings.Languages, LayoutNames.ForTag);
-        if (!SameTags(merged, entries))
+        if (!SameKeys(merged, entries))
         {
-            string? tag = Selected?.Tag;
+            string? key = Selected?.Key;
             entries = merged;
             texts = new string[entries.Length][];
             SendMessage(list, LVM_DELETEALLITEMS, 0, 0);
-            selected = Reselect(entries, tag);
+            selected = Reselect(entries, key);
             for (int i = 0; i < entries.Length; i++)
             {
                 fixed (char* empty = "")
                 {
-                    var item = new LVITEMW { mask = LIST_VIEW_ITEM_FLAGS.LVIF_TEXT | LIST_VIEW_ITEM_FLAGS.LVIF_IMAGE,
-                        iItem = i, iImage = i, pszText = empty };
+                    // a layout's row indented under its language, without a swatch: the color is the language's
+                    var item = new LVITEMW { mask = LIST_VIEW_ITEM_FLAGS.LVIF_TEXT | LIST_VIEW_ITEM_FLAGS.LVIF_IMAGE
+                        | LIST_VIEW_ITEM_FLAGS.LVIF_INDENT, iItem = i, iImage = entries[i].IsLayout ? I_IMAGENONE : i,
+                        iIndent = entries[i].IsLayout ? 1 : 0, pszText = empty };
                     SendMessage(list, LVM_INSERTITEMW, 0, (nint)(&item));
                 }
             }
@@ -486,12 +514,12 @@ internal sealed unsafe class LanguagesPage
         loading = false;
     }
 
-    static bool SameTags(LanguageEntry[] a, LanguageEntry[] b)
+    static bool SameKeys(LanguageEntry[] a, LanguageEntry[] b)
     {
         if (a.Length != b.Length)
             return false;
         for (int i = 0; i < a.Length; i++)
-            if (a[i].Tag != b[i].Tag)
+            if (a[i].Key != b[i].Key)
                 return false;
         return true;
     }
@@ -529,13 +557,15 @@ internal sealed unsafe class LanguagesPage
                     SendMessage(autos[i], BM_SETCHECK, row.IsDefault(language) ? 1u : 0u, 0);
                     break;
                 case SettingKind.Text:
+                    // a layout's row edits the layout's text in this control
+                    string shown = entry.IsLayout && row.OfLayout is LayoutRow ofLayout
+                        ? ofLayout.Text(language.Layout(entry.Layout.Klid) ?? new LayoutSettings(entry.Layout.Klid))
+                        : row.Text!(language);
                     // a space typed after the text stays while the text is the same
-                    if (SettingsForm.Text(input).Trim() != row.Text!(language))
-                        SetText(input, row.Text!(language));
-                    SetText(hints[i], Strings.HintLanguageText(entry.Layout.Code));
-                    break;
-                case SettingKind.Switch:
-                    SendMessage(input, BM_SETCHECK, row.Checked(language) ? 1u : 0u, 0);
+                    if (SettingsForm.Text(input).Trim() != shown)
+                        SetText(input, shown);
+                    SetText(hints[i], entry.IsLayout ? Strings.HintLayoutText(entry.Automatic)
+                        : Strings.HintLanguageText(entry.Layout.Code));
                     break;
                 case SettingKind.Choice:
                     string country = entry.Layout.Country, auto = Flags.Find(country) >= 0
@@ -569,19 +599,16 @@ internal sealed unsafe class LanguagesPage
         !loading && code == EN_CHANGE && id - IdRowFirst is int i && i >= 0 && i < inputs.Length
         && Schema.LanguageRows[i].Kind == SettingKind.Text;
 
-    // The change as a function of the settings in force, as SettingsForm.Edited; null when the message is not the
-    // user's change of the selected language, or the color picker was cancelled.
+    // As SettingsForm.Edited; null for another message or a cancelled color picker.
     public Func<Settings, Settings>? Edited(int id, uint code)
     {
         if (loading)
             return null;
-        if (id == IdResetAll)
-            return code == BN_CLICKED ? LanguageSettings.WithoutAny : null;
+        if (ResetPressed(id, code, Selected?.Tag) is { } reset)
+            return reset;
         if (Selected is not LanguageEntry entry)
             return null;
         string tag = entry.Tag;
-        if (id == IdReset)
-            return code == BN_CLICKED ? settings => LanguageSettings.Without(settings, tag) : null;
         bool auto = id >= IdAutoFirst;
         int i = id - (auto ? IdAutoFirst : IdRowFirst);
         if (i < 0 || i >= inputs.Length || inputs[i].IsNull)
@@ -597,11 +624,7 @@ internal sealed unsafe class LanguagesPage
                 return color is int value ? settings => LanguageSettings.With(settings, tag, l => row.Field!(l) = value)
                     : null;
             case SettingKind.Text when code == EN_CHANGE:
-                string text = SettingsForm.Text(input);
-                return settings => LanguageSettings.With(settings, tag, l => row.Text!(l) = text);
-            case SettingKind.Switch when code == BN_CLICKED:
-                int check = row.FromCheck(SendMessage(input, BM_GETCHECK, 0, 0) != 0);
-                return settings => LanguageSettings.With(settings, tag, l => row.Field!(l) = check);
+                return TextEdit(entry, row, SettingsForm.Text(input));
             case SettingKind.Choice when code == CBN_SELCHANGE:
                 int index = (int)SendMessage(input, CB_GETCURSEL, 0, 0).Value;
                 string[] list = countries ?? [];
@@ -641,8 +664,7 @@ internal sealed unsafe class LanguagesPage
         if (control == note)
             return true;
         for (int i = 0; i < inputs.Length; i++)
-            if (control == labels[i] || control == hints[i] || control == autos[i]
-                || control == inputs[i] && Schema.LanguageRows[i].Kind == SettingKind.Switch)
+            if (control == labels[i] || control == hints[i] || control == autos[i])
                 return true;
         return false;
     }

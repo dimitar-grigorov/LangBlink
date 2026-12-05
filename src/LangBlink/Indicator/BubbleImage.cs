@@ -47,6 +47,9 @@ internal sealed unsafe class BubbleImage : IDisposable
         return bitmap.IsNull ? null : new BubbleImage(dc, bitmap, (uint*)bits, width, height);
     }
 
+    // Out of the DC, as CreateIconIndirect wants a bitmap no DC holds; Dispose does it again harmlessly.
+    public void Deselect() => SelectObject(Dc, previous);
+
     public void Dispose()
     {
         SelectObject(Dc, previous);

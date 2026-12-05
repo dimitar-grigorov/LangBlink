@@ -8,17 +8,18 @@ internal enum BubbleContent
     FlagOnly,
 }
 
-// What one bubble looks like, its colors resolved: 0xRRGGBB, opacities and positions percentages. Settings.Style makes
-// it, so the values have no defaults here; the fixed parts of the GNOME look stay constants.
+// One bubble's look, colors as 0xRRGGBB and the rest in percent; no defaults here, Settings.Style makes it.
 internal sealed class BubbleStyle
 {
-    // In DIPs, as GNOME's "padding: 6px 14px; border-radius: 14px".
+    // GNOME's "padding: 6px 14px; border-radius: 14px" in DIPs; the sides keep this ratio to the Padding setting.
     public const int PaddingX = 14, PaddingY = 6, Radius = 14;
+
+    // The layout's short text: smaller, semibold, and a gap after the code, shares of the text size.
+    public const int VariantSizePercent = 60, VariantWeight = 600, VariantGapPercent = 15;
 
     public const string Font = "Segoe UI";
 
-    // The flag is 4:3, its height this share of the flag size, with corners rounded by FlagRadius DIPs; the gap to the
-    // code is a share of the text size.
+    // A 4:3 flag; FlagRadius in DIPs, the gap to the code a share of the text size.
     public const int FlagHeightPercent = 90, FlagGapPercent = 30, FlagRadius = 2;
 
     // The language's bar, as the predecessor's card has it, in DIPs from the inner edge; its height is a share of the text size.
@@ -49,6 +50,9 @@ internal sealed class BubbleStyle
     public required int FlagSize { get; init; }
     public required int TextSize { get; init; }
 
+    // Above and below the content in DIPs, the sides in proportion (SidePadding).
+    public required int Padding { get; init; }
+
     // In DIPs, 0 for none. It adds to the size, as a CSS border does.
     public required int BorderWidth { get; init; }
     public required int BorderOpacity { get; init; }
@@ -59,6 +63,10 @@ internal sealed class BubbleStyle
 
     public required uint DurationMs { get; init; }
     public required uint FadeOutMs { get; init; }
+
+    // In DIPs: the side padding and the bar's place keep GNOME's proportions to the padding, so 6 gives 14, 10 and 8.
+    public static int SidePadding(int padding) => (padding * PaddingX + PaddingY / 2) / PaddingY;
+    public static int Share(int padding, int dips) => (SidePadding(padding) * dips + PaddingX / 2) / PaddingX;
 
     // White or the light theme's near-black, whichever stands out more.
     public static uint TextOn(uint background) =>

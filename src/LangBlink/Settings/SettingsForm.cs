@@ -34,8 +34,7 @@ internal sealed class FormLine(int tab, int y, int height, string text, SettingR
     public bool IsCheckBox => row?.CheckBox ?? false;
 }
 
-// The rows of the settings window's tabs, built from the schema. Where the lines go and what a control's value means
-// are pure functions; the instance holds the controls.
+// The tabs' rows, built from the schema: the layout and the values are pure functions, the instance holds the controls.
 internal sealed unsafe class SettingsForm
 {
     // Plus the setting's place in Schema.Rows, or the extra's in Extras, which tools/WinTest addresses the controls by.
@@ -49,16 +48,14 @@ internal sealed unsafe class SettingsForm
         new("DiagnosticLog", "", Strings.About(BuildInfo.Version)),
     ];
 
-    // At 96 DPI, for the Languages page too. Compact spacing is for a work area too low for the window, as 1080p at
-    // 175 %.
+    // At 96 DPI; compact spacing is for a work area too low for the window, as 1080p at 175 %.
     public const int RowHeight = 23, SwitchGap = 1, LinksHeight = 18;
     public const int Indent = 12, EditWidth = 64, UnitGap = 6, UnitWidth = 90, PageWidth = 402;
     // TextDrop puts a text beside an edit on its base line; a combo box's height is its open list's.
     public const int TextDrop = 4, TextHeight = 17, ListHeight = 200;
     // A hint is one line; a list's button ("Check now") is narrower than a check box's.
     public const int HintHeight = TextHeight, ButtonWidth = 120, ChoiceButtonWidth = 84;
-    // Windows' layout guidelines put a label 5 relative pixels before its control. Beside the text: a list's arrow and
-    // edges, a check box's box, a button's edges.
+    // Windows' guidelines put a label 5 pixels before its control; the rest is chrome beside a control's text.
     public const int LabelGap = 5, ListChrome = 32, CheckChrome = 24, ButtonPadding = 24;
     // A color button's swatch, a small icon (ColorPicker.SwatchSide) and the gap to the text.
     public const int SwatchWidth = 16 + 4;
@@ -284,13 +281,14 @@ internal sealed unsafe class SettingsForm
             ? Schema.Rows[index] : null;
     }
 
-    // A title has only the label, a check box only the input. A color's input is its swatch button, Auto its
-    // "Automatic" check box.
+    // A title has only the label, a check box only the input; a color's Auto is its "Automatic" check box.
     sealed class Controls
     {
         public HWND Label, Input, Spin, Unit, Button, Hint, Auto;
         public SettingChoice[] Entries = [];
         public Swatch Swatch;
+        // as set, since a link control gives its text back without the markup
+        public string HintText = "";
     }
 
     readonly HWND parent;
@@ -358,8 +356,11 @@ internal sealed unsafe class SettingsForm
                 c.Button = Child("BUTTON", line.Row.Button, WINDOW_STYLE.WS_TABSTOP, IdButtonFirst + line.Index);
             // a link is reached with Tab and pressed with Enter; it has the button's id, as the row has one or the other
             if (line.Row is { Hint.Length: > 0 })
+            {
                 c.Hint = line.Row.HintLinks ? Child(WC_LINK, line.Row.Hint, WINDOW_STYLE.WS_TABSTOP, IdButtonFirst + line.Index)
                     : Child("STATIC", line.Row.Hint, 0);
+                c.HintText = line.Row.Hint;
+            }
         }
     }
 
@@ -480,14 +481,15 @@ internal sealed unsafe class SettingsForm
                 if (!c.Auto.IsNull)
                     SendMessage(c.Auto, BM_SETCHECK, value < 0 ? 1u : 0u, 0);
             }
+            if (!c.Hint.IsNull && row.HintOf(settings) is var hint && hint != c.HintText)
+                SetWindowText(c.Hint, c.HintText = hint);
             bool enabled = Enabled(row, settings);
             Each(c, control => EnableWindow(control, enabled));
         }
         loading = false;
     }
 
-    // The line whose input sent the change of its value: a check box's click, an edit's text, a list's selection, a
-    // color's button or its "Automatic"; -1 for any other message.
+    // The line whose input sent a change of its value; -1 for any other message.
     public static int Changed(FormLine[] lines, int id, uint code)
     {
         for (int i = 0; i < lines.Length; i++)
@@ -524,8 +526,7 @@ internal sealed unsafe class SettingsForm
         return next;
     }
 
-    // The change as a function of the settings in force, which the color picker's modal loop may have changed; null
-    // when the message is not the user's change of a setting, or the control holds no value yet.
+    // A function of the settings in force, which the color picker's modal loop may change; null without a value.
     public Func<Settings, Settings>? Edited(int id, uint code, Settings current)
     {
         int i = loading ? -1 : Changed(lines, id, code);

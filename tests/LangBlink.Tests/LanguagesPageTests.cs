@@ -5,20 +5,26 @@ namespace LangBlink.Tests;
 
 public class LanguagesPageTests
 {
-    static InputLayout Layout(string tag, string name, string layout, string code = "", string country = "") =>
+    static InputLayout Layout(string tag, string name, string layout, string code = "", string country = "",
+        string klid = "") =>
         new(0x0409, code.Length > 0 ? code : tag[..2].ToUpperInvariant(), country.Length > 0 ? country : tag[3..], tag,
-            name, layout);
+            name, layout, klid);
 
     static InputLayout ForTag(string tag) => Layout(tag, "", "");
 
     static readonly InputLayout[] Installed =
     [
         Layout("en-US", "English (United States)", "US"),
-        Layout("bg-BG", "Bulgarian (Bulgaria)", "Bulgarian (Phonetic)"),
+        Layout("bg-BG", "Bulgarian (Bulgaria)", "Bulgarian (Phonetic)", klid: "00020402"),
         Layout("ru-RU", "Russian (Russia)", "Russian"),
-        Layout("BG-bg", "Bulgarian (Bulgaria)", "Bulgarian"),
+        Layout("BG-bg", "Bulgarian (Bulgaria)", "Bulgarian", klid: "00030402"),
         Layout("en-US", "English (United States)", ""),
     ];
+
+    // One layout per language, so no layout rows.
+    static readonly InputLayout[] Single = [Installed[0], Installed[1], Installed[2]];
+
+    static LanguageEntry[] Languages(LanguageEntry[] entries) => [.. entries.Where(e => !e.IsLayout)];
 
     // installed, in Windows' order; stored tags; the rows' tags; which are installed; the layouts of each
     [Theory]
@@ -28,7 +34,8 @@ public class LanguagesPageTests
     [InlineData(new[] { "zz-ZZ", "lcid-2C00" }, "en-US bg-BG ru-RU lcid-2C00 zz-ZZ", "1 1 1 0 0")]
     public void TheListIsTheInstalledLanguagesThenTheStoredOnesNotInstalled(string[] stored, string tags, string installed)
     {
-        LanguageEntry[] entries = LanguagesPage.Merge(Installed, [.. stored.Select(t => new LanguageSettings(t))], ForTag);
+        LanguageEntry[] entries = Languages(LanguagesPage.Merge(Installed, [.. stored.Select(t => new LanguageSettings(t))],
+            ForTag));
         Assert.Equal(tags, string.Join(' ', entries.Select(e => e.Tag)));
         Assert.Equal(installed, string.Join(' ', entries.Select(e => e.Installed ? 1 : 0)));
     }
@@ -36,35 +43,62 @@ public class LanguagesPageTests
     [Fact]
     public void ALanguagesLayoutsAreGroupedByItsTagInWindowsOrder()
     {
-        LanguageEntry[] entries = LanguagesPage.Merge(Installed, [new("de-DE")], ForTag);
-        Assert.Equal(["US", "Bulgarian (Phonetic), Bulgarian", "Russian", ""], entries.Select(e => e.Layouts));
+        LanguageEntry[] entries = Languages(LanguagesPage.Merge(Installed, [new("de-DE")], ForTag));
+        Assert.Equal(["en-US", "bg-BG", "ru-RU", "de-DE"], entries.Select(e => e.Tag));
         // the first layout stands for the language
         Assert.Same(Installed[1], entries[1].Layout);
         Assert.Equal("de-DE", entries[3].Name);
     }
 
     [Fact]
-    public void ThreeLayoutsOfALanguageMakeOneRowInWindowsOrder()
+    public void ThreeLayoutsOfALanguageMakeOneRowWithARowForEachUnderItInWindowsOrder()
     {
         LanguageEntry[] entries = LanguagesPage.Merge(
         [
-            Layout("bg-BG", "Bulgarian (Bulgaria)", "Bulgarian (Phonetic)"),
+            Layout("bg-BG", "Bulgarian (Bulgaria)", "Bulgarian (Phonetic)", klid: "00020402"),
             Layout("en-US", "English (United States)", "US"),
-            Layout("bg-BG", "Bulgarian (Bulgaria)", "Bulgarian"),
-            Layout("bg-bg", "Bulgarian (Bulgaria)", "Bulgarian (Typewriter)"),
+            Layout("bg-BG", "Bulgarian (Bulgaria)", "Bulgarian", klid: "00030402"),
+            Layout("bg-bg", "Bulgarian (Bulgaria)", "Bulgarian (Typewriter)", klid: "00000402"),
         ], [], ForTag);
-        Assert.Equal(["bg-BG", "en-US"], entries.Select(e => e.Tag));
-        Assert.Equal("Bulgarian (Phonetic), Bulgarian, Bulgarian (Typewriter)", entries[0].Layouts);
+        Assert.Equal(["bg-BG", @"bg-BG\00020402", @"bg-BG\00030402", @"bg-bg\00000402", "en-US"], entries.Select(e => e.Key));
+        Assert.Equal([false, true, true, true, false], entries.Select(e => e.IsLayout));
+        Assert.Equal(["Bulgarian (Bulgaria)", "Bulgarian (Phonetic)", "Bulgarian", "Bulgarian (Typewriter)", "English (United States)"],
+            entries.Select(e => e.Name));
+        // the layout named as the language has no short text
+        Assert.Equal(["", "pho", "", "typ", ""], entries.Select(e => e.Automatic));
     }
 
-    // the tag selected before the list was made again; the row selected after
+    // the key selected before the list was made again; the row after (en-US and 2 layouts, bg-BG and 2, ru-RU)
     [Theory]
-    [InlineData("bg-BG", 1)]
-    [InlineData("RU-ru", 2)]
+    [InlineData("bg-BG", 3)]
+    [InlineData(@"bg-BG\00030402", 5)]
+    [InlineData("RU-ru", 6)]
     [InlineData("de-DE", 0)]
+    [InlineData(@"bg-BG\00000402", 0)]
     [InlineData(null, 0)]
-    public void TheSelectionStaysOnItsLanguageWhileItIsThere(string? tag, int row) =>
-        Assert.Equal(row, LanguagesPage.Reselect(LanguagesPage.Merge(Installed, [], ForTag), tag));
+    public void TheSelectionStaysOnItsLanguageOrLayoutWhileItIsThere(string? key, int row) =>
+        Assert.Equal(row, LanguagesPage.Reselect(LanguagesPage.Merge(Installed, [], ForTag), key));
+
+    // A layout added ahead of the one being typed for: its row now holds another layout, the text goes to the first.
+    [Fact]
+    public void ATextTypedBeforeTheListIsMadeAgainGoesToTheLayoutItWasTypedFor()
+    {
+        LanguageRow textRow = Schema.LanguageRows.Single(r => r.Name == "Text");
+        LanguageEntry[] before = LanguagesPage.Merge(Installed, [], ForTag);
+        int typedIn = LanguagesPage.Reselect(before, @"bg-BG\00020402");
+        Func<Settings.Settings, Settings.Settings> edit = LanguagesPage.TextEdit(before[typedIn], textRow, "фон");
+        LanguageEntry[] after = LanguagesPage.Merge(
+            [Installed[0], Layout("bg-BG", "Bulgarian (Bulgaria)", "Bulgarian (Typewriter)", klid: "00000402"), .. Installed[1..]],
+            [], ForTag);
+        Assert.NotEqual(@"bg-BG\00020402", after[typedIn].Key);
+        Settings.Settings next = edit(new Settings.Settings());
+        Assert.Equal("фон", next.Language("bg-BG")!.Layout("00020402")!.Text);
+        Assert.Null(next.Language("bg-BG")!.Layout("00000402"));
+        Assert.Equal("", next.Language("bg-BG")!.Text);
+        // a language's row binds its tag the same way
+        LanguageEntry english = before[LanguagesPage.Reselect(before, "en-US")];
+        Assert.Equal("ЕН", LanguagesPage.TextEdit(english, textRow, "ЕН")(new Settings.Settings()).Language("en-US")!.Text);
+    }
 
     [Fact]
     public void ALayoutAddedRemovedOrMovedInWindowsChangesTheList()
@@ -79,26 +113,43 @@ public class LanguagesPageTests
 
     // a language's own settings; the columns
     [Theory]
-    [InlineData("", 0, "", 0, "English (United States)|EN|US|shown")]
-    [InlineData("ЕН", 0, "", 0, "English (United States)|ЕН|US|shown")]
-    [InlineData("", FlagChoice.None, "", 1, "English (United States)|EN|none|hidden")]
-    [InlineData("", FlagChoice.Other, "GB", 0, "English (United States)|EN|GB|shown")]
-    public void ARowShowsTheLanguageWhatTheBubbleShowsItsFlagAndWhetherItShows(string text, int flag, string country,
-        int hide, string columns)
+    [InlineData("", 0, "", "English (United States)|EN|US")]
+    [InlineData("ЕН", 0, "", "English (United States)|ЕН|US")]
+    [InlineData("", FlagChoice.None, "", "English (United States)|EN|none")]
+    [InlineData("", FlagChoice.Other, "GB", "English (United States)|EN|GB")]
+    public void ARowShowsTheLanguageWhatTheBubbleShowsAndItsFlag(string text, int flag, string country, string columns)
     {
-        var entry = new LanguageEntry(Installed[0], "US", installed: true);
+        var entry = new LanguageEntry(Installed[0], installed: true);
         var settings = new Settings.Settings
         {
-            Languages = [new("en-US") { Text = text, Flag = flag, FlagCountry = country, Hide = hide }],
+            Languages = [new("en-US") { Text = text, Flag = flag, FlagCountry = country }],
         };
         Assert.Equal(columns, string.Join('|', LanguagesPage.Texts(entry, settings)));
+    }
+
+    // the language's text; the layout's; the columns of the layout's row
+    [Theory]
+    [InlineData("", "", "Bulgarian (Phonetic)|BG pho|")]
+    [InlineData("БГ", "", "Bulgarian (Phonetic)|БГ pho|")]
+    [InlineData("БГ", "фон", "Bulgarian (Phonetic)|БГ фон|")]
+    public void ALayoutsRowShowsItsNameAndTheCodeWithItsShortTextAndLeavesTheFlagToItsLanguage(string text,
+        string layoutText, string columns)
+    {
+        var entry = new LanguageEntry(Installed[1], installed: true, "pho", isLayout: true);
+        var settings = new Settings.Settings
+        {
+            Languages = [new("bg-BG") { Text = text, Layouts = layoutText.Length > 0 ? [new("00020402") { Text = layoutText }] : [] }],
+        };
+        Assert.Equal(columns, string.Join('|', LanguagesPage.Texts(entry, settings)));
+        var plain = new LanguageEntry(Installed[3], installed: true, "", isLayout: true);
+        Assert.Equal("Bulgarian|BG|", string.Join('|', LanguagesPage.Texts(plain, new Settings.Settings())));
     }
 
     [Fact]
     public void ALanguageNotInstalledSaysSoAndARegionHasNoFlag()
     {
-        var entry = new LanguageEntry(Layout("es-419", "Spanish (Latin America)", "", "ES", "419"), "", installed: false);
-        Assert.Equal("Spanish (Latin America) (not installed)|ES|none|shown",
+        var entry = new LanguageEntry(Layout("es-419", "Spanish (Latin America)", "", "ES", "419"), installed: false);
+        Assert.Equal("Spanish (Latin America) (not installed)|ES|none",
             string.Join('|', LanguagesPage.Texts(entry, new Settings.Settings())));
     }
 
@@ -111,8 +162,20 @@ public class LanguagesPageTests
     [InlineData(new uint[] { 1, 2, 3, 2 }, -1, "")]
     public void ANoteNamesTheOtherInstalledLanguagesOfTheSameColor(uint[] colors, int selected, string note)
     {
-        LanguageEntry[] entries = LanguagesPage.Merge(Installed, [new("de-DE")], ForTag);
+        LanguageEntry[] entries = LanguagesPage.Merge(Single, [new("de-DE")], ForTag);
         Assert.Equal(note, LanguagesPage.SameColor(entries, colors, selected));
+    }
+
+    // A layout's row has its language's color and names the same languages, never its own language or layouts.
+    [Fact]
+    public void ALayoutsNoteIsItsLanguages()
+    {
+        LanguageEntry[] entries = LanguagesPage.Merge(Installed, [], ForTag);
+        // en-US, its two layouts, bg-BG, its two layouts, ru-RU
+        uint[] colors = [1, 1, 1, 2, 2, 2, 2];
+        Assert.Equal("Same color as Russian (Russia).", LanguagesPage.SameColor(entries, colors, 4));
+        Assert.Equal("Same color as Russian (Russia).", LanguagesPage.SameColor(entries, colors, 3));
+        Assert.Equal("", LanguagesPage.SameColor(entries, colors, 1));
     }
 
     // flag; country; the list's entry
@@ -154,7 +217,7 @@ public class LanguagesPageTests
     {
         LanguagesLayout plan = LanguagesPage.Plan(pageHeight, compact);
         // a row per language row with a label, in their order; the country goes with the flag's list
-        Assert.Equal(["Color", "Text", "Flag", "Show the bubble for this language"],
+        Assert.Equal(["Color", "Text", "Flag"],
             Schema.LanguageRows.Where(r => r.Label.Length > 0).Select(r => r.Label));
         Assert.Equal(-1, plan.RowY[Array.FindIndex(Schema.LanguageRows, r => r.Name == "FlagCountry")]);
         // no title: the first row a group's gap under the list, the note's line, then the buttons

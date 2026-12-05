@@ -2,8 +2,8 @@ using LangBlink.Platform;
 
 namespace LangBlink.Settings;
 
-// The settings in one key under HKEY_CURRENT_USER, each language's in Languages\<tag> below it. Only values that differ
-// from the defaults are stored, so a default changed by a later version reaches everyone who never set that value.
+// The settings in one key under HKCU, a language's in Languages\<tag>, a layout's in Languages\<tag>\Layouts\<KLID>.
+// Only values off their default are stored, so a later version's new default reaches everyone who never set it.
 internal sealed class SettingsStore(string key)
 {
     // HKCU\Software\LangBlink, or HKCU\Software\LangBlink.<profile> under a profile.
@@ -64,13 +64,30 @@ internal sealed class SettingsStore(string key)
             ISettingsBag values = languages.Child(tag);
             foreach (LanguageRow row in Schema.LanguageRows)
                 row.Read(values, language);
+            language.Layouts = LoadLayouts(values.Child(Schema.LayoutsKey));
             loaded.Add(language);
         }
         return [.. loaded];
     }
 
-    // A stored language that is gone from the list was reset. A key left without values goes; one that keeps a value
-    // of a newer version stays.
+    // A subkey that is not shaped like a KLID stays out, as a language's.
+    static LayoutSettings[] LoadLayouts(ISettingsBag layouts)
+    {
+        var loaded = new List<LayoutSettings>();
+        foreach (string klid in layouts.ChildNames())
+        {
+            if (!LayoutSettings.IsKlid(klid))
+                continue;
+            var layout = new LayoutSettings(klid);
+            ISettingsBag values = layouts.Child(klid);
+            foreach (LayoutRow row in Schema.LayoutRows)
+                row.Read(values, layout);
+            loaded.Add(layout);
+        }
+        return [.. loaded];
+    }
+
+    // A language gone from the list was reset; its key goes unless it keeps a newer version's value.
     public static bool SaveLanguages(ISettingsBag languages, LanguageSettings[] list)
     {
         bool ok = true;
@@ -86,16 +103,52 @@ internal sealed class SettingsStore(string key)
     static bool SaveLanguage(ISettingsBag languages, LanguageSettings language)
     {
         LanguageSettings fixedCopy = language.Copy();
+        fixedCopy.Fix();
         ISettingsBag values = languages.Child(language.Tag);
         bool ok = true;
         foreach (LanguageRow row in Schema.LanguageRows)
-        {
-            row.Fix(fixedCopy);
             ok &= row.Write(values, fixedCopy);
-        }
+        ok &= SaveLayouts(values, fixedCopy.Layouts);
         if (values.Names().Length == 0 && values.ChildNames().Length == 0)
             ok &= languages.DeleteChild(language.Tag);
         return ok;
+    }
+
+    // As the languages: a stored layout gone from the list was reset, and an empty key goes, Layouts too.
+    static bool SaveLayouts(ISettingsBag language, LayoutSettings[] list)
+    {
+        if (list.Length == 0 && Array.IndexOf(language.ChildNames(), Schema.LayoutsKey) < 0)
+            return true;
+        ISettingsBag layouts = language.Child(Schema.LayoutsKey);
+        bool ok = true;
+        foreach (string klid in layouts.ChildNames())
+            if (LayoutSettings.IsKlid(klid) && Find(list, klid) is null)
+                ok &= SaveLayout(layouts, new LayoutSettings(klid));
+        foreach (LayoutSettings layout in list)
+            if (LayoutSettings.IsKlid(layout.Klid))
+                ok &= SaveLayout(layouts, layout);
+        if (layouts.Names().Length == 0 && layouts.ChildNames().Length == 0)
+            ok &= language.DeleteChild(Schema.LayoutsKey);
+        return ok;
+    }
+
+    static bool SaveLayout(ISettingsBag layouts, LayoutSettings layout)
+    {
+        ISettingsBag values = layouts.Child(layout.Klid);
+        bool ok = true;
+        foreach (LayoutRow row in Schema.LayoutRows)
+            ok &= row.Write(values, layout);
+        if (values.Names().Length == 0 && values.ChildNames().Length == 0)
+            ok &= layouts.DeleteChild(layout.Klid);
+        return ok;
+    }
+
+    static LayoutSettings? Find(LayoutSettings[] list, string klid)
+    {
+        foreach (LayoutSettings layout in list)
+            if (string.Equals(layout.Klid, klid, StringComparison.OrdinalIgnoreCase))
+                return layout;
+        return null;
     }
 
     void Migrate(List<string>? notes) =>

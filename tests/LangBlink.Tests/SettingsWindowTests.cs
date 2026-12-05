@@ -1,6 +1,7 @@
 using System.Drawing;
 using LangBlink.Settings;
 using Windows.Win32.Foundation;
+using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Tests;
 
@@ -26,7 +27,6 @@ public class SettingsWindowTests
         int keepWidth, int width, int height)
     {
         var tabs = new Size(Scale(436), 500);
-        Assert.Equal(margin, SettingsWindow.TabsTop(0, dpi));
         Rectangle[] buttons = SettingsWindow.ButtonBounds(tabs, margin, dpi, 110, 120);
         int y = margin + 500 + margin, right = margin + tabs.Width;
         Assert.Equal(new Rectangle(margin, y, resetWidth, height), buttons[0]);
@@ -61,32 +61,6 @@ public class SettingsWindowTests
         Assert.Equal(ticked && after, SettingsWindow.Kept(ticked, after));
     }
 
-    [Theory]
-    [InlineData(96, 8)]
-    [InlineData(144, 12)]
-    public void TheWelcomePushesTheTabsDownAndMakesTheWindowTaller(uint dpi, int margin)
-    {
-        var tabs = new Size(400, 500);
-        int top = SettingsWindow.TabsTop(120, dpi);
-        Assert.Equal(margin + 120 + margin, top);
-        Assert.All(SettingsWindow.ButtonBounds(tabs, top, dpi, 100, 100), b => Assert.Equal(margin + 120 + margin + 500 + margin, b.Y));
-        Assert.Equal(SettingsWindow.ClientSize(tabs, margin, dpi).Height + 120 + margin,
-            SettingsWindow.ClientSize(tabs, top, dpi).Height);
-    }
-
-    [Theory]
-    [InlineData(96, 8, 250, 75, 23)]
-    [InlineData(144, 12, 375, 113, 35)]
-    public void TheWelcomeIsItsTextAndTheButtonsAtTheRightUnderIt(uint dpi, int gap, int taskbarWidth, int okWidth,
-        int height)
-    {
-        Rectangle[] boxes = WelcomeBar.Place(new Point(8, 8), 400, 60, dpi);
-        Assert.Equal(new Rectangle(8, 8, 400, 60), boxes[0]);
-        int y = boxes[0].Bottom + gap;
-        Assert.Equal(new Rectangle(408 - okWidth, y, okWidth, height), boxes[2]);
-        Assert.Equal(new Rectangle(408 - okWidth - gap - taskbarWidth, y, taskbarWidth, height), boxes[1]);
-    }
-
     [Fact]
     public void CancelPutsBackEverySettingFromWhenTheWindowOpened()
     {
@@ -100,22 +74,27 @@ public class SettingsWindowTests
             Schema.Changes(current, back));
     }
 
-    // what the window did to the languages it opened with (bg-BG with a text, ru-RU hidden)
+    // what the window did to the languages it opened with (bg-BG with a text, ru-RU without a flag)
     [Theory]
     [InlineData("text")]
+    [InlineData("layout")]
     [InlineData("add")]
     [InlineData("reset")]
     [InlineData("reset all")]
     public void CancelPutsBackEveryLanguageAsItWas(string edit)
     {
-        var opened = new Settings.Settings { Languages = [new("bg-BG") { Text = "БГ" }, new("ru-RU") { Hide = 1 }] };
+        var opened = new Settings.Settings { Languages = [new("bg-BG") { Text = "БГ" }, new("ru-RU") { Flag = FlagChoice.None }] };
         Settings.Settings current = edit switch
         {
             "text" => LanguageSettings.With(opened, "bg-BG", l => l.Text = "Б"),
+            "layout" => LanguageSettings.WithLayout(opened, "bg-BG", "00040402", l => l.Text = "фон"),
             "add" => LanguageSettings.With(opened, "de-DE", l => l.Color = 0xFF0000),
-            "reset" => LanguageSettings.Without(opened, "ru-RU"),
-            _ => Schema.Reset(opened),
+            // the buttons of the Languages tab as the window applies them
+            "reset" => LanguagesPage.ResetPressed(LanguagesPage.IdReset, BN_CLICKED, "ru-RU")!(opened),
+            _ => LanguagesPage.ResetPressed(LanguagesPage.IdResetAll, BN_CLICKED, "ru-RU")!(opened),
         };
+        if (edit == "reset all")
+            Assert.Empty(current.Languages);
         Assert.NotEqual("", Schema.Changes(opened, current));
         Settings.Settings back = SettingsWindow.Restore(opened, current)!;
         Assert.Equal("", Schema.Changes(opened, back));

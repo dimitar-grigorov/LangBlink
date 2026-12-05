@@ -12,9 +12,8 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
-// The settings window: a plain window, not a dialog. A change applies at once; OK keeps it, Cancel puts back what was
-// there when the window opened. It exists only while open, its fonts and icons with it; the first Open loads the
-// common controls DLL.
+// A plain window, not a dialog: a change applies at once, Cancel puts back what was there at the open. It exists only
+// while open, and the first Open loads the common controls DLL.
 internal sealed unsafe class SettingsWindow : Window
 {
     public const string ClassName = BuildInfo.Name + ".Settings";
@@ -41,8 +40,6 @@ internal sealed unsafe class SettingsWindow : Window
     COLORREF pageText;
     SettingsForm? form;
     LanguagesPage? languages;
-    // Only while the welcome shows.
-    WelcomeBar? welcome;
     Settings current = new(), opened = new();
     Func<Settings, Settings>? apply;
     Action<bool>? preview;
@@ -50,10 +47,13 @@ internal sealed unsafe class SettingsWindow : Window
     uint dpi;
     // The monitor's work area, which the window must fit into.
     RECT work;
-    // The number field whose typing waits for a pause; 0 for none.
+    // The change bound at the last key, so a list made again before the pause cannot move it to another language.
     int pendingEdit;
+    Func<Settings, Settings>? pendingChange;
     // "Keep preview shown" as ticked, and whether the window is on the screen: not minimized, not hidden.
     bool keepTicked, onScreen;
+    // In the move and size loop, whose end moves the kept preview once.
+    bool moving;
     // The reset button's and the check box's width, measured in the window's font, at 96 DPI.
     int resetWidth = ButtonWidth, keepWidth = ButtonWidth;
 
@@ -70,12 +70,11 @@ internal sealed unsafe class SettingsWindow : Window
 
     public static bool Kept(bool ticked, bool onScreen) => ticked && onScreen;
 
-    // What the kept preview does when the window is minimized, restored, hidden or shown: true shows it, false hides
-    // it, null leaves it.
+    // True shows the kept preview, false hides it, null leaves it.
     public static bool? KeptAfter(bool ticked, bool wasOnScreen, bool onScreen) =>
         ticked && wasOnScreen != onScreen ? onScreen : null;
 
-    // The language selected on the Languages tab while that shows, which the preview takes; null for the current one.
+    // The row selected on the Languages tab while it shows; null for the layout in force.
     public InputLayout? Previewed => Tab == LanguagesPage.Tab ? languages?.Selected?.Layout : null;
 
     // rowsHeight is at 96 DPI.
@@ -85,12 +84,7 @@ internal sealed unsafe class SettingsWindow : Window
     public static Point RowsCorner(Point page, uint dpi) =>
         new(page.X + Dpi.Scale(PagePadding, dpi), page.Y + Dpi.Scale(PagePadding, dpi));
 
-    // A margin down, and below the welcome while it shows; welcomeHeight is in pixels.
-    public static int TabsTop(int welcomeHeight, uint dpi) =>
-        Dpi.Scale(Margin, dpi) + (welcomeHeight > 0 ? welcomeHeight + Dpi.Scale(Margin, dpi) : 0);
-
-    // Under the tabs "Restore defaults" and "Keep preview shown" at the left, OK and Cancel at the right; the check box
-    // stops a margin before OK. resetWidth and keepWidth are at 96 DPI.
+    // Restore defaults and Keep preview shown at the left, OK and Cancel at the right; widths in at 96 DPI.
     public static Rectangle[] ButtonBounds(Size tabs, int top, uint dpi, int resetWidth, int keepWidth)
     {
         int margin = Dpi.Scale(Margin, dpi), y = top + tabs.Height + margin, height = Dpi.Scale(ButtonHeight, dpi);
@@ -114,23 +108,20 @@ internal sealed unsafe class SettingsWindow : Window
 
     public static int NextTab(int tab, int count, bool back) => (tab + (back ? count - 1 : 1)) % count;
 
-    // What Cancel applies: the settings from when the window opened, autostart and languages included; null when
-    // nothing differs.
+    // What Cancel applies, autostart and languages included; null when nothing differs.
     public static Settings? Restore(Settings opened, Settings current) =>
         Schema.Changes(current, opened).Length == 0 ? null : opened.Copy();
 
-    // Of the two system text colors the one that stands out more on the page: under a contrast theme it need not be
-    // the window text. Colors are COLORREFs, red in the low byte.
+    // Under a contrast theme the window text need not be the one that stands out on the page; colors are COLORREFs.
     public static uint TextOn(uint page, uint windowText, uint buttonText) =>
         Contrast(page, windowText) >= Contrast(page, buttonText) ? windowText : buttonText;
 
     static double Contrast(uint a, uint b) =>
         BubbleStyle.Contrast(WindowsTheme.SwapRedBlue(a), WindowsTheme.SwapRedBlue(b));
 
-    // On the pointer's monitor. apply takes the settings after each change and returns the ones then in force;
-    // preview(true) shows the preview bubble, kept while KeepPreview is on, and preview(false) hides it.
+    // On the pointer's monitor; apply returns the settings then in force, which the tray may have changed.
     public bool Open(Settings settings, bool autostart, Func<Settings, Settings> apply, Action<bool> preview,
-        bool welcome = false)
+        Func<InputLayout[]> installed)
     {
         if (IsOpen)
         {
@@ -173,21 +164,14 @@ internal sealed unsafe class SettingsWindow : Window
         current = opened = settings;
         this.apply = apply;
         this.preview = preview;
-        if (welcome)
-        {
-            this.welcome = new WelcomeBar(Hwnd);
-            focus = this.welcome.Ok;
-        }
-        const string Others = Strings.ButtonReset + Strings.KeepPreview + Strings.ButtonTaskbarSettings
-            + Strings.ButtonGotIt;
+        const string Others = Strings.ButtonReset + Strings.KeepPreview;
         form = new SettingsForm(Hwnd, autostart, Others);
-        languages = new LanguagesPage(Hwnd, Others);
+        languages = new LanguagesPage(Hwnd, Others, installed);
         reset = Button(Strings.ButtonReset, IdReset, 0);
         keep = Button(Strings.KeepPreview, IdKeepPreview, (WINDOW_STYLE)BS_AUTOCHECKBOX);
         ok = Button(Strings.ButtonOk, IdOk, (WINDOW_STYLE)BS_DEFPUSHBUTTON);
         cancel = Button(Strings.ButtonCancel, IdCancel, 0);
-        // below the rows, which are its siblings, so that it does not paint over them. That makes it the last in the
-        // tab order, and since the order is a ring and the focus starts on it, the rows still follow it.
+        // below its sibling rows so it does not paint over them; last in the tab ring, it still leads to them
         SetWindowPos(tabs, HWND.HWND_BOTTOM, 0, 0, 0, 0, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE
             | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         SetIcons();
@@ -196,14 +180,13 @@ internal sealed unsafe class SettingsWindow : Window
         LoadPages();
         ShowTab();
         Point at = Center(work, size);
-        // on a monitor with another DPI than the one the window was made on this sends WM_DPICHANGED for the DPI
-        // set above, which is then ignored
+        // on another monitor's DPI this sends WM_DPICHANGED for the DPI already set, which is ignored
         SetWindowPos(Hwnd, default, at.X, at.Y, size.Width, size.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         ShowWindow(Hwnd, SHOW_WINDOW_CMD.SW_SHOW);
         SetForegroundWindow(Hwnd);
         SetTimer(Hwnd, TimerLayouts, Tuning.LayoutListCheckMs, null);
-        Log.Line($"settings window opened{(welcome ? " with the welcome" : "")} at {at.X},{at.Y}, {size.Width}x{size.Height}, {dpi} dpi, work area {work.bottom - work.top} high");
+        Log.Line($"settings window opened at {at.X},{at.Y}, {size.Width}x{size.Height}, {dpi} dpi, work area {work.bottom - work.top} high");
         return true;
     }
 
@@ -289,17 +272,6 @@ internal sealed unsafe class SettingsWindow : Window
         RedrawWindow(Hwnd, null, default, REDRAW_WINDOW_FLAGS.RDW_INVALIDATE | REDRAW_WINDOW_FLAGS.RDW_ERASE
             | REDRAW_WINDOW_FLAGS.RDW_ALLCHILDREN);
         Log.Line($"settings window: {dpi} dpi, {size.Width}x{size.Height}");
-    }
-
-    // The window shrinks by the bar and keeps its corner; the focus leaves the bar before it is hidden.
-    void CloseWelcome()
-    {
-        focus = tabs;
-        SetFocus(tabs);
-        welcome!.Hide();
-        welcome = null;
-        Log.Line("settings window: welcome closed");
-        Restyle(null);
     }
 
     // The page is drawn and read back: the style's fill color property names another color (244 for 249, Windows 11).
@@ -402,8 +374,7 @@ internal sealed unsafe class SettingsWindow : Window
         titleFont = nextTitle;
     }
 
-    // The normal spacing, or the compact one when the window would be taller than the work area. The Languages page
-    // fills the height of the tallest other tab.
+    // The compact spacing when the window would be taller than the work area.
     Size Fit()
     {
         Measure();
@@ -448,8 +419,7 @@ internal sealed unsafe class SettingsWindow : Window
         var around = new RECT { right = page.Width, bottom = page.Height };
         SendMessage(tabs, TCM_ADJUSTRECT, 1, (nint)(&around));
         var tabsSize = new Size(around.right - around.left, around.bottom - around.top);
-        // the welcome as wide as the tabs, its text wrapped to that
-        int top = TabsTop(welcome?.Layout(new Point(margin, margin), tabsSize.Width, dpi, font) ?? 0, dpi);
+        int top = margin;
         SetWindowPos(tabs, default, margin, top, tabsSize.Width, tabsSize.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         Point corner = RowsCorner(new Point(margin - around.left, top - around.top), dpi);
@@ -472,9 +442,9 @@ internal sealed unsafe class SettingsWindow : Window
         if (pendingEdit == 0 || form is null || languages is null || apply is null)
             return;
         KillTimer(Hwnd, TimerEdit);
-        int id = pendingEdit;
-        pendingEdit = 0;
-        if ((form.Edited(id, EN_CHANGE, current) ?? languages.Edited(id, EN_CHANGE)) is { } edit)
+        Func<Settings, Settings>? edit = pendingChange;
+        (pendingEdit, pendingChange) = (0, null);
+        if (edit is not null)
         {
             current = apply(edit(current));
             LoadPages();
@@ -489,7 +459,7 @@ internal sealed unsafe class SettingsWindow : Window
         else
         {
             KillTimer(Hwnd, TimerEdit);
-            pendingEdit = 0;
+            (pendingEdit, pendingChange) = (0, null);
         }
         Settings? restore = ok ? null : Restore(opened, current);
         Func<Settings, Settings>? put = apply;
@@ -550,13 +520,6 @@ internal sealed unsafe class SettingsWindow : Window
             case WM_CLOSE:
                 Finish(ok: true);
                 return default;
-            case WM_COMMAND when welcome is not null && (wp.Value >> 16 & 0xFFFF) == BN_CLICKED
-                && (wp.Value & 0xFFFF) is WelcomeBar.IdTaskbar or WelcomeBar.IdOk:
-                if ((wp.Value & 0xFFFF) == WelcomeBar.IdTaskbar)
-                    Shell.OpenTaskbarSettings();
-                else
-                    CloseWelcome();
-                return default;
             case WM_COMMAND when (wp.Value & 0xFFFF) == IdKeepPreview && (wp.Value >> 16 & 0xFFFF) == BN_CLICKED:
                 ApplyPending();
                 keepTicked = SendMessage(keep, BM_GETCHECK, 0, 0) != 0;
@@ -587,6 +550,7 @@ internal sealed unsafe class SettingsWindow : Window
                     if (pendingEdit != id)
                         ApplyPending();
                     pendingEdit = id;
+                    pendingChange = form.Edited(id, code, current) ?? languages.Edited(id, code);
                     SetTimer(Hwnd, TimerEdit, Tuning.EditApplyMs, null);
                     return default;
                 }
@@ -616,8 +580,18 @@ internal sealed unsafe class SettingsWindow : Window
             case WM_TIMER when wp.Value == TimerLayouts:
                 RefreshLanguages();
                 return default;
-            // the kept preview follows the window to where it was dragged
-            case WM_EXITSIZEMOVE when KeepPreview:
+            // the kept preview follows the window once a drag ends, and at once after any other move or DPI change
+            case WM_ENTERSIZEMOVE:
+                moving = true;
+                break;
+            case WM_EXITSIZEMOVE:
+                moving = false;
+                if (KeepPreview)
+                    preview?.Invoke(true);
+                break;
+            case WM_WINDOWPOSCHANGED when !moving && KeepPreview && !IsIconic(Hwnd) && ((WINDOWPOS*)lp.Value)->flags
+                    is var flags && (flags & (SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE))
+                    != (SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE):
                 preview?.Invoke(true);
                 break;
             // an up-down's arrow, by mouse or arrow key, set its edit's text just before: that applies at once
@@ -630,9 +604,8 @@ internal sealed unsafe class SettingsWindow : Window
                 SetBkMode((HDC)(nint)wp.Value, BACKGROUND_MODE.TRANSPARENT);
                 SetTextColor((HDC)(nint)wp.Value, pageText);
                 return (LRESULT)(nint)pageBrush.Value;
-            // the welcome and the check box under the tabs lie on the window's color, where a contrast theme may make
-            // the window text unreadable
-            case WM_CTLCOLORSTATIC when (HWND)lp.Value == keep || welcome is not null && welcome.Owns((HWND)lp.Value):
+            // on the window's color, where a contrast theme may make the window text unreadable
+            case WM_CTLCOLORSTATIC when (HWND)lp.Value == keep:
                 uint face = GetSysColor(SYS_COLOR_INDEX.COLOR_BTNFACE);
                 SetBkMode((HDC)(nint)wp.Value, BACKGROUND_MODE.TRANSPARENT);
                 SetTextColor((HDC)(nint)wp.Value, new COLORREF(TextOn(face, GetSysColor(SYS_COLOR_INDEX.COLOR_WINDOWTEXT),
@@ -698,7 +671,8 @@ internal sealed unsafe class SettingsWindow : Window
             case WM_NCDESTROY:
                 KillTimer(Hwnd, TimerEdit);
                 KillTimer(Hwnd, TimerLayouts);
-                pendingEdit = 0;
+                (pendingEdit, pendingChange) = (0, null);
+                moving = false;
                 // DestroyWindow hides the window first, which took a kept preview with it already
                 bool kept = KeepPreview;
                 keepTicked = onScreen = false;
@@ -719,7 +693,6 @@ internal sealed unsafe class SettingsWindow : Window
                 tabs = reset = keep = ok = cancel = focus = default;
                 form = null;
                 languages = null;
-                welcome = null;
                 apply = null;
                 preview = null;
                 Log.Line("settings window closed");

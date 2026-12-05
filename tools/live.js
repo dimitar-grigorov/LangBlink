@@ -14,8 +14,6 @@ const { sampleProcess, hasDll, MB } = require('./measure.js');
 const root = path.join(__dirname, '..');
 const winTestExe = path.join(__dirname, 'WinTest', 'bin', 'Debug', 'net11.0-windows', 'WinTest.exe');
 const Settings = 'LangBlink.Settings';
-// WelcomeBar.IdOk in the exe, "Got it"
-const WELCOME_OK = '103';
 // SettingsWindow's tabs, Reset, Cancel and "Keep preview shown"; SettingsForm's ids: 200 plus a row's place in Schema.Rows;
 // LanguagesPage's: 510 plus a row's place in Schema.LanguageRows, so 511 the selected language's text.
 const TABS = '100', RESET = '101', CANCEL = '104', CONTENT = '201', OPACITY = '213', KEEP_PREVIEW = '105';
@@ -113,7 +111,7 @@ async function main() {
   };
   process.on('SIGINT', () => { cleanup(); process.exit(130); });
 
-  // without --autostart the first start of a profile opens the settings window with the welcome
+  // without --autostart the first start of a profile shows the bubble and the welcome notification
   const launch = (...args) => {
     const child = spawn(copy, ['--profile', o.profile, '--log', log, ...args], { detached: true, stdio: 'ignore' });
     child.unref();
@@ -243,30 +241,34 @@ async function main() {
         console.log(`log: ${lines.filter(l => l.includes(' change ')).length} changes, ${lines.filter(l => l.includes('no bubble')).length} without a bubble`);
         for (const line of lines.filter(l => /settings in |bubble \S+ at /.test(l))) console.log(`log: ${line}`);
       } else if (c.name === 'welcome') {
-        // the window opens with the start, so the wait for no input comes before it
+        // the first start opens no window: the bubble and a notification, which is the shell's and not shot here
         console.log(`bubbles can show: ${bubblesCanShow()}`);
-        winTest('idle', '10');
         let at = launch();
-        winTest('wait', Settings, '5');
-        await readings('welcome open', 'open', at);
-        winTest('shot', Settings, path.join(root, 'bin', 'settings-welcome.png'));
-        console.log(`screenshot ${path.join(root, 'bin', 'settings-welcome.png')}; WelcomeShown recorded: ${welcomeShown()}`);
-        winTest('click', Settings, WELCOME_OK);
-        if (!new RegExp(`^\\s*${WELCOME_OK} .* hidden\\r?$`, 'm').test(winTest('list', Settings))) throw new Error('Got it did not hide the welcome');
-        winTest('shot', Settings, path.join(dir, 'settings-welcome-ok.png'));
-        winTest('close', Settings, '5');
-        stop();
+        await waitFor(() => /notice (shown|waits|not taken)/.test(logText()), 15000, 'the welcome notification in the log');
+        await readings('first start', 'start', at);
+        if (windowShown()) throw new Error('the first start opened the settings window');
+        if (!/first start: the bubble/.test(logText())) throw new Error('the first start showed no welcome');
+        if (!welcomeShown()) throw new Error('the first start did not record the welcome');
+        console.log(`WelcomeShown recorded: ${welcomeShown()}`);
+        // another start while it runs opens the settings, so the wait for no input comes before it
         winTest('idle', '10');
+        const running = pid;
+        launch();
+        winTest('wait', Settings, '5');
+        winTest('close', Settings, '5');
+        pid = running;
+        stop();
         at = launch();
         await readings('second start', 'start', at);
         if (windowShown()) throw new Error('the second start opened the settings window');
+        if ((logText().match(/first start: the bubble/g) || []).length !== 1) throw new Error('the second start showed the welcome again');
         stop();
         run('reg', ['delete', key, '/f']);
         at = launch('--autostart');
         await readings('start with --autostart', 'start', at);
         if (windowShown()) throw new Error('the start with --autostart opened the settings window');
         if (welcomeShown()) throw new Error('the start with --autostart recorded the welcome');
-        for (const line of fs.readFileSync(log, 'utf8').split(/\r?\n/).filter(l => /welcome|settings window opened|requested|preview| start /.test(l)))
+        for (const line of fs.readFileSync(log, 'utf8').split(/\r?\n/).filter(l => /welcome|first start|notice|settings window opened|requested| start /.test(l)))
           console.log(`log: ${line}`);
       } else if (c.name === 'update') {
         await readings('before the check', 'start', started);

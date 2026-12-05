@@ -41,7 +41,7 @@ internal static unsafe class TrayRenderer
         var style = new BubbleStyle
         {
             Background = look.Background, Text = look.Foreground, Border = look.Foreground,
-            Opacity = look.Kind == TrayKind.Tile ? 100 : 0, Content = BubbleContent.CodeOnly, FlagSize = 0, TextSize = 0,
+            Opacity = look.Kind == TrayKind.Tile ? 100 : 0, Content = BubbleContent.CodeOnly, FlagSize = 0, TextSize = 0, Padding = 0,
             BorderWidth = 0, BorderOpacity = 0, PositionX = 0, PositionY = 0, DurationMs = 0, FadeOutMs = 0,
         };
         BubbleRenderer.Compose(image, style, TrayPlan.TileRadius(side), 0, default, 0, flag, box,
@@ -65,6 +65,7 @@ internal static unsafe class TrayRenderer
             mask = CreateBitmap(side, side, 1, 1, bits);
         if (mask.IsNull)
             return default;
+        image.Deselect();
         var info = new ICONINFO { fIcon = true, hbmMask = mask, hbmColor = image.Bitmap };
         HICON icon = CreateIconIndirect(&info);
         DeleteObject(mask);

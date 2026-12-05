@@ -146,6 +146,102 @@ public class BubbleRendererTests
         Assert.Equal(Background(plain, 144), ringed[ringed.Width / 2, 3 + Dpi.Scale(BubbleStyle.PaddingY, 144) / 2]);
     }
 
+    // dpi; the variant's em for the code's; the gap after the code, 15 % of its em
+    [Theory]
+    [InlineData(96u, 14, 4)]
+    [InlineData(144u, 22, 5)]
+    [InlineData(192u, 29, 7)]
+    public void TheLayoutsShortTextSitsSmallerOnTheCodesBaselineAfterAGap(uint dpi, int variantEm, int gap)
+    {
+        int scale(int dips) => (int)(dips * dpi / 96);
+        BubbleStyle style = Style(new());
+        int em = Dpi.FromPoints(style.TextSize, dpi);
+        Assert.Equal(variantEm, BubbleRenderer.VariantEm(em));
+        var flag = new System.Drawing.Size(scale(19), scale(14));
+        var code = new TextBox(scale(30), scale(32), scale(26));
+        var variant = new TextBox(scale(18), scale(19), scale(15));
+        BubblePlan plan = BubbleRenderer.Plan(style, dpi, flag, code, variant);
+        Assert.Equal(plan.Code.Y + code.Ascent, plan.Variant.Y + variant.Ascent);
+        Assert.Equal(gap, plan.Variant.X - (plan.Code.X + code.Width));
+        // the padding, the flag, its gap to the code, then the code and the short text
+        int padX = Dpi.Scale(BubbleStyle.PaddingX, dpi), padY = Dpi.Scale(BubbleStyle.PaddingY, dpi);
+        Assert.Equal(padX, plan.Flag.left);
+        Assert.Equal(padX + flag.Width + (em * BubbleStyle.FlagGapPercent + 50) / 100, plan.Code.X);
+        Assert.Equal(plan.Variant.X + variant.Width + padX, plan.Width);
+        // the code sets the height, and the short text stays inside it
+        Assert.Equal(code.Height + 2 * padY, plan.Height);
+        Assert.InRange(plan.Variant.Y, padY, padY + code.Height - variant.Height);
+        // without it the bubble is as before: narrower by the text and its gap
+        BubblePlan alone = BubbleRenderer.Plan(style, dpi, flag, code, default);
+        Assert.Equal(plan.Width - gap - variant.Width, alone.Width);
+        Assert.Equal(plan.Height, alone.Height);
+        Assert.Equal(plan.Code, alone.Code);
+    }
+
+    // With the flag alone the short text sets the line, a flag's gap after the flag.
+    [Fact]
+    public void WithoutTheCodeTheShortTextFollowsTheFlag()
+    {
+        BubbleStyle style = Style(new() { Content = ContentChoice.FlagOnly });
+        var flag = new System.Drawing.Size(19, 14);
+        var variant = new TextBox(18, 19, 15);
+        BubblePlan plan = BubbleRenderer.Plan(style, 96, flag, default, variant);
+        Assert.Equal(14 + 19 + (24 * BubbleStyle.FlagGapPercent + 50) / 100, plan.Variant.X);
+        Assert.Equal(6, plan.Variant.Y);
+        Assert.Equal(19 + 12, plan.Height);
+    }
+
+    // padding; the sides; the bar's place and its gap to the flag, in DIPs
+    [Theory]
+    [InlineData(6, 14, 10, 8)]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(3, 7, 5, 4)]
+    [InlineData(12, 28, 20, 16)]
+    [InlineData(20, 47, 34, 27)]
+    public void TheSidesAndTheBarKeepGnomesProportionsToThePadding(int padding, int sides, int barLeft, int barGap)
+    {
+        Assert.Equal(sides, BubbleStyle.SidePadding(padding));
+        Assert.Equal(barLeft, BubbleStyle.Share(padding, BubbleStyle.BarLeft));
+        Assert.Equal(barGap, BubbleStyle.Share(padding, BubbleStyle.BarGap));
+    }
+
+    // the padding setting at each scale: the bubble grows by it on every side
+    [Theory]
+    [InlineData(96u)]
+    [InlineData(144u)]
+    [InlineData(192u)]
+    public void ThePaddingIsTheBackgroundAroundTheContent(uint dpi)
+    {
+        var code = new TextBox(40, 30, 24);
+        BubblePlan normal = BubbleRenderer.Plan(Style(new() { Content = ContentChoice.CodeOnly }), dpi, default, code, default);
+        BubblePlan wide = BubbleRenderer.Plan(Style(new() { Content = ContentChoice.CodeOnly, Padding = 12 }), dpi, default,
+            code, default);
+        BubblePlan none = BubbleRenderer.Plan(Style(new() { Content = ContentChoice.CodeOnly, Padding = 0 }), dpi, default,
+            code, default);
+        Assert.Equal(new System.Drawing.Point(Dpi.Scale(14, dpi), Dpi.Scale(6, dpi)), normal.Code);
+        Assert.Equal(new System.Drawing.Point(Dpi.Scale(28, dpi), Dpi.Scale(12, dpi)), wide.Code);
+        Assert.Equal(new System.Drawing.Point(0, 0), none.Code);
+        Assert.Equal((40, 30), (none.Width, none.Height));
+        Assert.Equal((40 + 2 * Dpi.Scale(28, dpi), 30 + 2 * Dpi.Scale(12, dpi)), (wide.Width, wide.Height));
+    }
+
+    [Fact]
+    public void AShortTextWidensTheDrawnBubbleInEveryContent()
+    {
+        foreach (int content in new[] { ContentChoice.FlagAndCode, ContentChoice.CodeOnly, ContentChoice.FlagOnly })
+        {
+            BubbleStyle style = Style(new() { Content = content });
+            using BubbleImage plain = BubbleRenderer.Render("BG", "BG", style, 144)!,
+                pho = BubbleRenderer.Render("BG", "BG", style, 144, "pho")!;
+            Assert.True(pho.Width > plain.Width + 10, $"{content}: {plain.Width} -> {pho.Width}");
+            // the flag alone may be a little lower than the short text's line
+            if (content == ContentChoice.FlagOnly)
+                Assert.InRange(pho.Height, plain.Height, plain.Height + 2);
+            else
+                Assert.Equal(plain.Height, pho.Height);
+        }
+    }
+
     // the country; on the light colors; whether its flag gets an outline
     [Theory]
     // Japan's white field and Poland's white half merge with the light gray

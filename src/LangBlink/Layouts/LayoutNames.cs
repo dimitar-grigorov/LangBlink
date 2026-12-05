@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Windows.Win32.Foundation;
 using Windows.Win32.System.Registry;
 using Windows.Win32.UI.Input.KeyboardAndMouse;
@@ -43,13 +44,104 @@ internal static unsafe class LayoutNames
     {
         var language = (ushort)hkl;
         string locale = LocaleName(language);
+        string name = LayoutName((uint)hkl, out string klid);
         return new InputLayout(hkl, Code(LocaleInfo(locale, LOCALE_SISO639LANGNAME), language),
             LocaleInfo(locale, LOCALE_SISO3166CTRYNAME), Tag(locale, language),
-            LocaleInfo(locale, LOCALE_SLOCALIZEDDISPLAYNAME), LayoutName((uint)hkl));
+            LocaleInfo(locale, LOCALE_SLOCALIZEDDISPLAYNAME), name, klid);
     }
 
-    // A language that has settings of its own but no layout in Windows any more: no layout name, and the handle is the
-    // language id alone.
+    // The handle Windows would give the layout, for --simulate: a variant's high word carries its Layout Id.
+    public static nint Hkl(ushort language, uint klid)
+    {
+        if ((klid & 0xF0000000) == 0xE0000000)
+            return (int)klid;
+        uint high = klid & 0xFFFF;
+        HKEY key = Open(HKEY.HKEY_LOCAL_MACHINE, LayoutsKey + @"\" + klid.ToString("X8"));
+        if (!key.IsNull)
+        {
+            if (uint.TryParse(Text(key, "Layout Id", mui: false), NumberStyles.AllowHexSpecifier, null, out uint id))
+                high = 0xF000 | id;
+            RegCloseKey(key);
+        }
+        // sign-extended, as Windows hands a handle out on x64
+        return (int)(high << 16 | language);
+    }
+
+    // What a name adds to the language: three letters, the words' initials where two collide, then a digit.
+    public static string[] Abbreviations(string language, IReadOnlyList<string> names)
+    {
+        int cut = language.IndexOf(" (", StringComparison.Ordinal);
+        string bare = cut > 0 ? language[..cut] : language;
+        var words = new List<string>[names.Count];
+        var result = new string[names.Count];
+        for (int i = 0; i < names.Count; i++)
+        {
+            words[i] = Words(Variant(names[i], bare));
+            result[i] = Letters(words[i], Math.Min(words[i].Count, 1));
+        }
+        bool[] clash = Clashes(result);
+        for (int i = 0; i < result.Length; i++)
+            if (clash[i])
+                result[i] = Letters(words[i], Math.Min(words[i].Count, 3));
+        clash = Clashes(result);
+        for (int i = 0, n = 0; i < result.Length; i++)
+            if (clash[i])
+                result[i] = result[i][..Math.Min(result[i].Length, 2)] + (++n % 10);
+        return result;
+    }
+
+    // The part of a layout's name past the language, else in its last parentheses, else all of it.
+    static string Variant(string name, string language)
+    {
+        if (language.Length > 0 && name.StartsWith(language, StringComparison.OrdinalIgnoreCase)
+            && (name.Length == language.Length || !char.IsLetterOrDigit(name[language.Length])))
+            return name[language.Length..];
+        int open = name.LastIndexOf('(');
+        return open >= 0 && name.EndsWith(')') ? name[(open + 1)..^1] : name;
+    }
+
+    static List<string> Words(string text)
+    {
+        var words = new List<string>();
+        int start = -1;
+        for (int i = 0; i <= text.Length; i++)
+        {
+            bool letter = i < text.Length && char.IsLetterOrDigit(text[i]);
+            if (letter && start < 0)
+                start = i;
+            else if (!letter && start >= 0)
+            {
+                words.Add(text[start..i]);
+                start = -1;
+            }
+        }
+        return words;
+    }
+
+    // The initials of the first words, then the letters of the last of them, up to three, in lower case.
+    static string Letters(List<string> words, int initials)
+    {
+        var text = new StringBuilder();
+        for (int i = 0; i < initials - 1; i++)
+            text.Append(words[i][0]);
+        for (int i = Math.Max(initials - 1, 0); initials > 0 && i < words.Count; i++)
+            foreach (char c in words[i])
+                if (text.Length < 3)
+                    text.Append(c);
+        return text.ToString().ToLowerInvariant();
+    }
+
+    static bool[] Clashes(string[] texts)
+    {
+        var clash = new bool[texts.Length];
+        for (int i = 0; i < texts.Length; i++)
+            for (int j = i + 1; j < texts.Length; j++)
+                if (texts[i] == texts[j])
+                    clash[i] = clash[j] = true;
+        return clash;
+    }
+
+    // A language with settings but no layout in Windows any more; the handle is the language id alone.
     public static InputLayout ForTag(string tag)
     {
         bool named = !tag.StartsWith("lcid-", StringComparison.Ordinal);
@@ -67,8 +159,7 @@ internal static unsafe class LayoutNames
     public static string Code(string iso639, ushort language) =>
         iso639.Length == 0 ? language.ToString("X4") : iso639[..Math.Min(iso639.Length, 3)].ToUpperInvariant();
 
-    // The layout's key under Keyboard Layouts: named by the high word, by the whole handle for an IME (0xE...), by the
-    // low word when the high one is 0. Null for a variant (0xFnnn), whose key has "Layout Id" nnn.
+    // By the high word, the whole handle for an IME, the low word when the high is 0; null for a variant (0xFnnn).
     public static string? KeyName(uint hkl)
     {
         uint high = hkl >> 16;
@@ -94,10 +185,11 @@ internal static unsafe class LayoutNames
         return length > 1 ? new string(value[..(length - 1)]) : "";
     }
 
-    // In the language of the Windows interface where the entry has a display name, else its English text.
-    static string LayoutName(uint hkl)
+    // In the Windows interface's language where it can; klid falls back to the handle, unique on this PC at least.
+    static string LayoutName(uint hkl, out string klid)
     {
-        HKEY key = LayoutKey(hkl);
+        HKEY key = LayoutKey(hkl, out string? found);
+        klid = found ?? hkl.ToString("X8");
         if (key.IsNull)
             return "";
         string name = Text(key, "Layout Display Name", mui: true);
@@ -107,9 +199,9 @@ internal static unsafe class LayoutNames
         return name;
     }
 
-    static HKEY LayoutKey(uint hkl)
+    static HKEY LayoutKey(uint hkl, out string? name)
     {
-        string? name = KeyName(hkl);
+        name = KeyName(hkl);
         if (name is not null)
             return Open(HKEY.HKEY_LOCAL_MACHINE, LayoutsKey + @"\" + name);
 
@@ -128,12 +220,16 @@ internal static unsafe class LayoutNames
                 continue;
             if (result != WIN32_ERROR.NO_ERROR)
                 break;
-            HKEY key = Open(layouts, new string(sub, 0, (int)length));
+            string subName = new(sub, 0, (int)length);
+            HKEY key = Open(layouts, subName);
             if (key.IsNull)
                 continue;
             if (uint.TryParse(Text(key, "Layout Id", mui: false), NumberStyles.AllowHexSpecifier, null, out uint id)
                 && id == wanted)
+            {
                 found = key;
+                name = subName;
+            }
             else
                 RegCloseKey(key);
         }

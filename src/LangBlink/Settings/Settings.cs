@@ -37,8 +37,7 @@ internal static class TrayChoice
     public const int AppIcon = 0, Code = 1, Flag = 2, Hidden = 3, CodeOnColor = 4;
 }
 
-// Every field has one row in Schema, which loads, saves, clamps, shows and logs it. Indicator and Tray never see it:
-// they get what Style, Tray, Code, Country and HiddenBecause make of it.
+// One row per field in Schema; the bubble and the tray get only what Style, Tray, Code and the like make of it.
 internal sealed class Settings
 {
     public int Indicator = IndicatorChoice.Center;
@@ -57,7 +56,7 @@ internal sealed class Settings
     public int BackgroundColor = (int)BubbleStyle.DarkBackground;
     public int TextColor = -1;
     // How each language's color shows on the bubble.
-    public int LanguageColor = LanguageColorChoice.Bar;
+    public int LanguageColor = LanguageColorChoice.None;
     // Of the background, in percent.
     public int Opacity = 85;
     // In DIPs, 0 for none.
@@ -65,6 +64,8 @@ internal sealed class Settings
     // In points.
     public int FlagSize = 16;
     public int TextSize = 18;
+    // Above and below the content, in DIPs; the sides get BubbleStyle's share of it.
+    public int Padding = BubbleStyle.PaddingY;
 
     // Mirrors the Run key through Autostart rather than being stored with the rest.
     public int Autostart;
@@ -90,12 +91,10 @@ internal sealed class Settings
     // Null when the language has only defaults.
     public LanguageSettings? Language(string tag) => LanguageSettings.Find(Languages, tag);
 
-    // For the log; null when the bubble shows. A preview shows whatever the settings say, or the settings window could
-    // not show the look. fullScreen: a full-screen app holds every monitor the bubble would go to.
-    public string? HiddenBecause(ChangeReason reason, bool fullScreen, string tag) =>
+    // For the log; null when the bubble shows. A preview always shows, or the settings window could not show the look.
+    public string? HiddenBecause(ChangeReason reason, bool fullScreen) =>
         reason == ChangeReason.Preview ? null
         : Indicator == IndicatorChoice.Never ? "the indicator is off (Indicator)"
-        : Language(tag) is { Hide: not 0 } ? $@"this language is hidden (Languages\{tag} Hide)"
         : reason == ChangeReason.WindowChanged && ShowOnWindowChange == 0
             ? "another window came to the front (ShowOnWindowChange is off)"
         : fullScreen && HideInFullScreen != 0 ? "a full-screen app or a presentation (HideInFullScreen)"
@@ -113,8 +112,7 @@ internal sealed class Settings
     public bool LightColors(bool windowsLight) =>
         Theme == ThemeChoice.Light || Theme == ThemeChoice.MatchWindows && windowsLight;
 
-    // Made at each show, for the language of tag. contrast: the system's colors while a contrast theme is on, which
-    // the bubble then takes, fully opaque and with a 1 DIP border, without the language's color.
+    // Made at each show. Under a contrast theme the bubble takes its colors, opaque, without the language's color.
     public BubbleStyle Style(bool windowsLight, ContrastColors? contrast = null, string tag = "")
     {
         bool light = LightColors(windowsLight);
@@ -148,6 +146,7 @@ internal sealed class Settings
             },
             FlagSize = FlagSize,
             TextSize = TextSize,
+            Padding = Padding,
             BorderWidth = borderWidth,
             BorderOpacity = borderOpacity,
             PositionX = PositionX,
@@ -178,6 +177,30 @@ internal sealed class Settings
     public string Code(InputLayout layout) =>
         Language(layout.Tag) is { Text.Length: > 0 } language ? language.Text : layout.Code;
 
+    // The layout's own short text, else the automatic one; empty while its language has one layout in installed.
+    public string Variant(InputLayout layout, IReadOnlyList<InputLayout> installed) =>
+        Variants(layout, installed, out string automatic) && Language(layout.Tag)?.Layout(layout.Klid) is
+            { Text.Length: > 0 } own ? own.Text : automatic;
+
+    // False, with automatic empty, while the language has fewer than two layouts in installed or layout is not one.
+    public static bool Variants(InputLayout layout, IReadOnlyList<InputLayout> installed, out string automatic)
+    {
+        automatic = "";
+        var names = new List<string>();
+        int at = -1;
+        foreach (InputLayout other in installed)
+            if (string.Equals(other.Tag, layout.Tag, StringComparison.OrdinalIgnoreCase))
+            {
+                if (other.Hkl == layout.Hkl)
+                    at = names.Count;
+                names.Add(other.LayoutName);
+            }
+        if (names.Count < 2 || at < 0)
+            return false;
+        automatic = LayoutNames.Abbreviations(layout.LanguageName, names)[at];
+        return true;
+    }
+
     // The flag's country: the layout's, another the language names, or none, which shows the code instead.
     public string Country(InputLayout layout) => Language(layout.Tag) switch
     {
@@ -186,9 +209,7 @@ internal sealed class Settings
         _ => layout.Country,
     };
 
-    // What the tray icon shows for the layout. installed: the codes of these fit the icon at one size, so a switch does
-    // not resize the text; taskbarLight is Windows' mode for the taskbar. A flag mode language without a flag shows
-    // its code.
+    // All installed codes fit one text size, so that a switch does not resize the text.
     public TrayLook Tray(InputLayout layout, IReadOnlyList<InputLayout> installed, bool taskbarLight, bool windowsLight)
     {
         uint taskbar = taskbarLight ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground;

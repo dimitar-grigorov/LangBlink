@@ -85,6 +85,7 @@ Tests never touch your own settings: run under a profile.
 bin\LangBlink.exe --profile test --log bin\test.log                                 its own settings and instance
 bin\LangBlink.exe --profile test --simulate bg-BG,en-US --every 1200 --count 40     scripted layout changes
 bin\LangBlink.exe --profile test --simulate bg-BG,en-US --count 1 --dump bin\dump   each bubble as a BMP
+bin\LangBlink.exe --profile test --simulate en-US,bg-BG:00040402,bg-BG:00000402    two layouts of one language
 bin\LangBlink.exe --profile test --exit                                             closes that instance
 ```
 
@@ -92,10 +93,13 @@ bin\LangBlink.exe --profile test --exit                                         
   `%LOCALAPPDATA%\LangBlink.<name>`, runs its own instance and never writes the autostart entry.
 - `--simulate` replaces the layout read with a script and produces no input. It takes two or more locales, each
   different from the next; changes come `--every` ms apart (default 1200, at least 200), `--count` of them
-  (default one per locale).
+  (default one per locale). A locale may name a layout by its KLID after a colon, `bg-BG:00040402`; without one it
+  takes the language's own layout. The script's layouts stand in for Windows' list in that run, for the layouts'
+  short texts, the tray icon and the Languages tab.
 - `--dump` writes premultiplied BMPs, which viewers show with dark edges; judge the look on the contact sheet from
-  `dotnet run --project tools/Sheet [-- [languages | tray] [<file>]]`; `tray` draws the tray styles at each icon
-  size, as they are and enlarged.
+  `dotnet run --project tools/Sheet [-- [languages | layouts | tray] [<file>]]`; `layouts` draws two layouts of one
+  language with their short texts (`bin\sheet-layouts.png`), `tray` the tray styles at each icon size, as they are
+  and enlarged.
 - `tools/WinTest` (`dotnet build tools/WinTest`) takes `PrintWindow` screenshots of LangBlink's windows and sends
   them messages, for one profile's instance only. Run it without arguments for its commands. `state` exits 0 only
   when a bubble can show (session unlocked, display on); `idle <s>` waits for that long without input. The control
@@ -205,6 +209,9 @@ Seen on Windows 11; most first in the predecessor, and they hold for LangBlink.
   is the key under `Keyboard Layouts` whose `Layout Id` is `nnn`. Its name is `Layout Display Name`, a reference
   into a system DLL that `RegLoadMUIString` resolves. `LocaleNameToLCID` gives 0x1000 (`LOCALE_CUSTOM_UNSPECIFIED`),
   not 0, for a well-formed name Windows does not know.
+- Windows can list a layout substituted under `Keyboard Layout\Substitutes` beside its substitute: with `Preload`
+  00000402 substituted by 00040402, `GetKeyboardLayoutList` gave both `04020402` (Typewriter) and `F0AF0402`
+  (Phonetic Traditional). That list is what Windows switches through, so LangBlink shows each layout in it.
 - The foreground lock stops a background process from taking the foreground, so an automated tool cannot switch
   the layout of a foreground window. Unattended tests use `--simulate`.
 - GDI is enough for the bubble. `UpdateLayeredWindow` with a premultiplied DIB keeps its own copy of the pixels, so
@@ -219,7 +226,8 @@ Seen on Windows 11; most first in the predecessor, and they hold for LangBlink.
 - Task Manager keeps its own autostart switch beside the `Run` value, under `Explorer\StartupApproved\Run`; the
   first byte is odd while the entry is disabled.
 - Explorer on build 26100 ignores an outside write to `NotifyIconSettings\IsPromoted`, so an app cannot put its own
-  tray icon on the taskbar; the settings link to "Other system tray icons" instead.
+  tray icon on the taskbar; the settings link to "Other system tray icons" instead. Windows 11 never shows an icon
+  from the overflow for a while either, so the first start's notification says where to find it.
 - Up-down controls hide themselves when told their buddy a second time, so a second layout shows them again. A
   `WM_DPICHANGED` sent from another process does not arrive: a scale change is tested only by hand.
 - Inno Setup runs `CurPageChanged` in silent mode too, and `ValueType: none` with `deletevalue` does not delete a

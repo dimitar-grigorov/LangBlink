@@ -34,8 +34,18 @@ public class CommandLineTests
 
     [Fact]
     public void ReadsASimulation() =>
-        Assert.Equivalent(new CommandLine { Simulate = [0x0402, 0x0409], EveryMs = 300, Count = 20 },
+        Assert.Equivalent(new CommandLine { Simulate = [0x0402, 0x0409], SimulateKlids = [0, 0], EveryMs = 300, Count = 20 },
             CommandLine.Parse(["--simulate", "bg-BG,en-US", "--every", "300", "--count", "20"]), strict: true);
+
+    // two layouts of one language are a change, named by their KLIDs
+    [Fact]
+    public void ASimulationMayNameALayoutByItsKlid()
+    {
+        CommandLine cmd = CommandLine.Parse(["--simulate", "en-US,bg-BG:00040402,bg-BG:00000402"]);
+        Assert.Null(cmd.Error);
+        Assert.Equal([0x0409, 0x0402, 0x0402], cmd.Simulate!);
+        Assert.Equal([0u, 0x00040402u, 0x00000402u], cmd.SimulateKlids);
+    }
 
     [Theory]
     // one language cannot change, and each step must be a change
@@ -43,6 +53,10 @@ public class CommandLineTests
     [InlineData("bg-BG,bg-BG")]
     [InlineData("bg-BG,en-US,bg-BG")]
     [InlineData("bg-BG,,en-US")]
+    [InlineData("bg-BG:00040402,bg-BG:00040402")]
+    [InlineData("bg-BG:0004040,en-US")]
+    [InlineData("bg-BG:0004040X,en-US")]
+    [InlineData("bg-BG:,en-US")]
     // a name Windows does not know
     [InlineData("xx-YY,en-US")]
     public void ASimulationNeedsKnownLanguagesThatEachChange(string languages) =>

@@ -40,34 +40,17 @@ public class SettingsTests
         {
             Indicator = indicator, ShowOnWindowChange = showOnWindowChange, HideInFullScreen = hideInFullScreen,
         };
-        Assert.Equal(shows, s.HiddenBecause((ChangeReason)reason, fullScreen, "en-US") is null);
-    }
-
-    // reason, Hide of the language that came up
-    [Theory]
-    [InlineData(Switched, 1, false)]
-    [InlineData(WindowChanged, 1, false)]
-    [InlineData(Switched, 0, true)]
-    // the settings window shows the look of a hidden language too
-    [InlineData(Preview, 1, true)]
-    public void AHiddenLanguageShowsNoBubble(int reason, int hide, bool shows)
-    {
-        var s = new Settings.Settings { Languages = [new("ru-RU") { Hide = hide }] };
-        Assert.Equal(shows, s.HiddenBecause((ChangeReason)reason, false, "ru-RU") is null);
-        // the tag is a registry key name, so its case does not matter
-        Assert.Equal(shows, s.HiddenBecause((ChangeReason)reason, false, "RU-ru") is null);
-        Assert.Null(s.HiddenBecause((ChangeReason)reason, false, "bg-BG"));
+        Assert.Equal(shows, s.HiddenBecause((ChangeReason)reason, fullScreen) is null);
     }
 
     [Fact]
     public void AHiddenBubbleNamesItsSetting()
     {
-        var s = new Settings.Settings { ShowOnWindowChange = 0, Languages = [new("ru-RU") { Hide = 1 }] };
-        Assert.Contains("ShowOnWindowChange", s.HiddenBecause(ChangeReason.WindowChanged, fullScreen: true, ""));
-        Assert.Contains("HideInFullScreen", s.HiddenBecause(ChangeReason.Switched, fullScreen: true, ""));
-        Assert.Contains(@"Languages\ru-RU Hide", s.HiddenBecause(ChangeReason.Switched, fullScreen: true, "ru-RU"));
+        var s = new Settings.Settings { ShowOnWindowChange = 0 };
+        Assert.Contains("ShowOnWindowChange", s.HiddenBecause(ChangeReason.WindowChanged, fullScreen: true));
+        Assert.Contains("HideInFullScreen", s.HiddenBecause(ChangeReason.Switched, fullScreen: true));
         s.Indicator = IndicatorChoice.Never;
-        Assert.Contains("Indicator", s.HiddenBecause(ChangeReason.Switched, fullScreen: true, ""));
+        Assert.Contains("Indicator", s.HiddenBecause(ChangeReason.Switched, fullScreen: true));
     }
 
     // Cancel puts back the copy taken at the window's opening, so it must not share the languages.
@@ -93,7 +76,9 @@ public class SettingsTests
             | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
         Assert.All(typeof(Settings.Settings).GetFields(Fields),
             f => Assert.True(f.FieldType.IsValueType || f.FieldType == typeof(LanguageSettings[]), f.Name));
-        Assert.All(typeof(LanguageSettings).GetFields(Fields),
+        Assert.All(typeof(LanguageSettings).GetFields(Fields), f => Assert.True(f.FieldType.IsValueType
+            || f.FieldType == typeof(string) || f.FieldType == typeof(LayoutSettings[]), f.Name));
+        Assert.All(typeof(LayoutSettings).GetFields(Fields),
             f => Assert.True(f.FieldType.IsValueType || f.FieldType == typeof(string), f.Name));
     }
 
@@ -101,9 +86,9 @@ public class SettingsTests
     public void ChangesNameALanguageAddedOrResetAsTheDefaultsOnTheOtherSide()
     {
         var plain = new Settings.Settings();
-        var hidden = new Settings.Settings { Languages = [new("ru-RU") { Hide = 1 }] };
-        Assert.Equal(@"ru-RU\Hide 0 -> 1", Schema.Changes(plain, hidden));
-        Assert.Equal(@"ru-RU\Hide 1 -> 0", Schema.Changes(hidden, plain));
+        var hidden = new Settings.Settings { Languages = [new("ru-RU") { Flag = FlagChoice.None }] };
+        Assert.Equal(@"ru-RU\Flag 0 -> 1", Schema.Changes(plain, hidden));
+        Assert.Equal(@"ru-RU\Flag 1 -> 0", Schema.Changes(hidden, plain));
         // a language with only defaults is no change
         Assert.Equal("", Schema.Changes(plain, new Settings.Settings { Languages = [new("ru-RU")] }));
     }
@@ -111,7 +96,7 @@ public class SettingsTests
     [Fact]
     public void ResetClearsTheLanguages()
     {
-        var s = new Settings.Settings { Opacity = 25, Languages = [new("ru-RU") { Hide = 1 }] };
+        var s = new Settings.Settings { Opacity = 25, Languages = [new("ru-RU") { Flag = FlagChoice.None }] };
         Settings.Settings reset = Schema.Reset(s);
         Assert.Empty(reset.Languages);
         Assert.Equal("defaults", Schema.Describe(reset));
@@ -138,10 +123,42 @@ public class SettingsTests
     [Fact]
     public void ALanguagesOwnTextTakesThePlaceOfTheCode()
     {
-        var s = new Settings.Settings { Languages = [new("bg-BG") { Text = "БГ" }, new("ru-RU") { Hide = 1 }] };
+        var s = new Settings.Settings { Languages = [new("bg-BG") { Text = "БГ" }, new("ru-RU") { Flag = FlagChoice.None }] };
         Assert.Equal("БГ", s.Code(Layout("bg-BG", "BG", "BG")));
         Assert.Equal("RU", s.Code(Layout("ru-RU", "RU", "RU")));
         Assert.Equal("EN", s.Code(Layout("en-US", "EN", "US")));
+    }
+
+    static InputLayout Bulgarian(uint hkl, string name, string klid) =>
+        new((int)hkl, "BG", "BG", "bg-BG", "Bulgarian (Bulgaria)", name, klid);
+
+    static readonly InputLayout Phonetic = Bulgarian(0xF0AF0402, "Bulgarian (Phonetic Traditional)", "00040402"),
+        Typewriter = Bulgarian(0x04020402, "Bulgarian (Typewriter)", "00000402"),
+        English = new(0x04090409, "EN", "US", "en-US", "English (United States)", "US", "00000409");
+
+    [Fact]
+    public void ALanguageWithTwoLayoutsShowsEachOnesShortText()
+    {
+        var s = new Settings.Settings();
+        InputLayout[] installed = [English, Phonetic, Typewriter];
+        Assert.Equal("pho", s.Variant(Phonetic, installed));
+        Assert.Equal("typ", s.Variant(Typewriter, installed));
+        Assert.Equal("", s.Variant(English, installed));
+        // with one layout the bubble looks as before, and a layout not in the list has none
+        Assert.Equal("", s.Variant(Phonetic, [English, Phonetic]));
+        Assert.Equal("", s.Variant(Bulgarian(0xF0A30402, "Bulgarian (Phonetic)", "00020402"), installed));
+    }
+
+    [Fact]
+    public void ALayoutsOwnTextTakesThePlaceOfTheShortOneWhileTheLanguageHasSeveral()
+    {
+        Settings.Settings s = LanguageSettings.WithLayout(new Settings.Settings(), "bg-BG", "00040402", l => l.Text = "фон");
+        s = LanguageSettings.With(s, "bg-BG", l => l.Text = "БГ");
+        Assert.Equal("фон", s.Variant(Phonetic, [Phonetic, Typewriter]));
+        Assert.Equal("typ", s.Variant(Typewriter, [Phonetic, Typewriter]));
+        // the language's own text stays in place of the code
+        Assert.Equal("БГ", s.Code(Phonetic));
+        Assert.Equal("", s.Variant(Phonetic, [Phonetic]));
     }
 
     [Fact]

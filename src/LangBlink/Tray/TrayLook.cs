@@ -39,25 +39,22 @@ internal sealed class TrayLook(TrayKind kind, string text, string country, uint 
 // The icon's geometry for its side in pixels, the small icon size at the taskbar's DPI.
 internal static class TrayPlan
 {
-    // As the predecessor's tile: 6 of 32.
-    public static int TileRadius(int side) => (side * 6 + 16) / 32;
+    public static int TileRadius(int side) => (side * Tuning.TrayTileRadiusOf32 + 16) / 32;
 
-    // 4:3 across the whole width, centered; the bubble's 2 DIPs of corner at 16 px are too round.
+    // 4:3 across the whole width, centered.
     public static RECT FlagBox(int side)
     {
         int height = (side * 3 + 2) / 4, top = (side - height) / 2;
         return new RECT { left = 0, top = top, right = side, bottom = top + height };
     }
 
-    public static int FlagRadius(int side) => Math.Max(1, side / 12);
+    public static int FlagRadius(int side) => Math.Max(1, side / Tuning.TrayFlagRadiusEvery);
 
-    // The tile keeps a pixel free on each side at 16 px. Both may pass by the spacing after the last letter, which is
-    // not ink.
+    // The spacing after the last letter is not ink, so the text may pass by it.
     public static int TextWidth(TrayKind kind, int side) =>
         (kind == TrayKind.Tile ? side - 2 * Math.Max(1, side / 16) : side) + LetterSpacing(side);
 
-    // As the predecessor's: at 16 px bold letters touch without it.
-    public static int LetterSpacing(int side) => side / 16;
+    public static int LetterSpacing(int side) => side / Tuning.TrayLetterSpacingEvery;
 
     public static int MaxEm(TrayKind kind, int side) => kind == TrayKind.Tile ? side * 3 / 4 : side;
 
@@ -70,8 +67,7 @@ internal static class TrayPlan
         return 1;
     }
 
-    // The box of the pixels at least half covered by text, so faint antialiasing does not pull it; the whole icon when
-    // there is none. pixels are GDI's white text on black, side by side.
+    // Pixels at least half covered, so faint antialiasing does not pull the box; the whole icon when there is none.
     public static RECT InkBounds(ReadOnlySpan<uint> pixels, int side)
     {
         var ink = new RECT { left = side, top = side, right = 0, bottom = 0 };
@@ -87,8 +83,7 @@ internal static class TrayPlan
         return ink.right > ink.left ? ink : new RECT { right = side, bottom = side };
     }
 
-    // How far to move the text so that its ink sits in the middle: side bearings pull it off. An odd gap leaves half a
-    // pixel, which goes below, where it looks centered to the eye.
+    // Side bearings pull the ink off center; an odd half pixel goes below, which looks centered to the eye.
     public static Point Center(RECT ink, int side) =>
         new((int)MathF.Floor((side - ink.right - ink.left) / 2f + 0.5f), (int)MathF.Floor((side - ink.bottom - ink.top) / 2f));
 

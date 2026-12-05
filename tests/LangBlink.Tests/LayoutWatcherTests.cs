@@ -23,6 +23,21 @@ public class LayoutWatcherTests
         Assert.False(w.Observe(W1, L2, 1100));
     }
 
+    // Ctrl+Shift between two Bulgarian layouts: the language stays, the handle differs.
+    [Fact]
+    public void AnotherLayoutOfTheSameLanguageIsAChange()
+    {
+        nint typewriter = 0x04020402, phonetic = unchecked((int)0xF0AF0402);
+        var w = new LayoutWatcher(W1, typewriter, 0);
+        Assert.False(w.Observe(W1, phonetic, 1000));
+        Assert.True(w.Observe(W1, phonetic, 1050));
+        Assert.Equal((ushort)typewriter, (ushort)w.Current);
+        Assert.Equal(phonetic, w.Current);
+        Assert.Equal(ChangeReason.Switched, w.Reason);
+        Assert.False(w.Observe(W1, typewriter, 1100));
+        Assert.True(w.Observe(W1, typewriter, 1150));
+    }
+
     [Fact]
     public void IgnoresFlicker()
     {

@@ -45,8 +45,11 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
     bool logAsked;
     string? logAskedPath;
     UpdateController? updates;
-    // The tray's last notice was about a version, so a click on it opens the question.
-    bool updateNotice;
+    // What a click on the tray's last notice opens: the update question, or the settings after the first start.
+    bool updateNotice, welcomeNotice;
+    // The layouts the tray look was last made with, and when the list was last read: the codes all fit one text size.
+    InputLayout[] trayLayouts = [];
+    ulong layoutsReadAt;
 
     public int Run(CommandLine cmd)
     {
@@ -73,7 +76,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
             Log.Line($"bubble window not created, error {Marshal.GetLastPInvokeError()}");
         if (cmd.Simulate is not null)
         {
-            script = new ScriptedLayouts(cmd.Simulate, cmd.EveryMs, cmd.Count);
+            script = new ScriptedLayouts(cmd.Simulate, cmd.EveryMs, cmd.Count, cmd.SimulateKlids);
             Log.Line($"scripted layouts in place of the real ones: {script.Count} switches, every {script.EveryMs} ms");
         }
         StartWatching();
@@ -91,7 +94,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         updates.Start();
         if (Welcome.Due(cmd, store.State.TryRead(Welcome.ShownName, out uint shown) && shown != 0))
             ShowWelcome();
-        else if (cmd.Action == CommandAction.OpenSettings)
+        if (cmd.Action == CommandAction.OpenSettings)
             OpenSettings("the command line");
 
         MSG msg;
@@ -134,8 +137,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
             case WM_APP_UPDATE or WM_APP_PROGRESS or WM_APP_DIALOG:
                 updates!.OnMessage(msg, wp.Value);
                 return default;
-            // The Restart Manager asks with ENDSESSION_CLOSEAPP and closes with WM_ENDSESSION, then WM_CLOSE; the
-            // answer stays DefWindowProc's yes, and nothing may swap or restart from here on.
+            // the Restart Manager's question: the answer stays yes, and nothing may swap or restart from here on
             case WM_QUERYENDSESSION:
                 updates?.SessionEnding(true);
                 return DefWindowProc(Hwnd, msg, wp, lp);
@@ -152,10 +154,13 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
                     Preview();
                 ShowTray("after the displays changed");
                 return default;
-            // the tray icon's size follows the primary monitor's scale
+            // the icon's size follows the taskbar's monitor, and a moved taskbar changes the work area
             case WM_DPICHANGED:
                 ShowTray("after the scale changed");
                 return default;
+            case WM_SETTINGCHANGE when wp.Value == (uint)SYSTEM_PARAMETERS_INFO_ACTION.SPI_SETWORKAREA:
+                ShowTray("after the work area changed");
+                return DefWindowProc(Hwnd, msg, wp, lp);
             // the taskbar's light or dark mode, which the code alone follows
             case WM_SETTINGCHANGE when lp.Value != 0
                 && MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)lp.Value).SequenceEqual("ImmersiveColorSet"):
@@ -173,6 +178,11 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
                 {
                     updateNotice = false;
                     updates!.Open();
+                }
+                else if (ev == NIN_BALLOONUSERCLICK && welcomeNotice)
+                {
+                    welcomeNotice = false;
+                    OpenSettings("the first start's notification");
                 }
                 return default;
             case WM_DESTROY:
@@ -225,21 +235,22 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
 
     void IUpdateHost.Notify(string title, string text)
     {
-        updateNotice = true;
+        (updateNotice, welcomeNotice) = (true, false);
         tray!.Notify(title, text);
     }
 
     void IUpdateHost.Quit(string from) => Quit(from);
 
-    // Recorded as soon as the window is open, so that a crash later does not show it again.
+    // Recorded at once, so that a crash later does not show it again.
     void ShowWelcome()
     {
-        OpenSettings("the first start", welcome: true);
-        if (!settingsWindow.IsOpen)
-            return;
+        Log.Line("first start: the bubble and the notification about the tray icon");
+        InputLayout layout = LayoutNames.For(watcher!.Current);
+        OnLayoutChanged(new LayoutChange(layout, layout, ChangeReason.Switched));
+        (updateNotice, welcomeNotice) = (false, true);
+        tray!.Notify(Strings.Title, Strings.WelcomeText);
         if (!store.State.Write(Welcome.ShownName, 1))
             Log.Line(@$"welcome not recorded in HKCU\{store.StateKey}");
-        Preview();
     }
 
     void LoadSettings(string? profile)
@@ -373,20 +384,25 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         if (watcher!.Observe(foreground, hkl, now))
             OnLayoutChanged(new LayoutChange(LayoutNames.For(watcher.Previous), LayoutNames.For(watcher.Current),
                 watcher.Reason));
+        // no message tells of a layout added or removed in Windows
+        else if (now - layoutsReadAt >= Tuning.LayoutListCheckMs)
+        {
+            layoutsReadAt = now;
+            if (!LanguagesPage.SameLayouts(Installed(), trayLayouts))
+                ShowTray("after Windows' layouts changed");
+        }
     }
 
     void OnLayoutChanged(LayoutChange change)
     {
         Log.Line($"change {Describe(change.Previous)} -> {Describe(change.Current)}, {change.ReasonText}");
-        if (settings.HiddenBecause(change.Reason, fullScreen: false, change.Current.Tag) is string why)
+        if (settings.HiddenBecause(change.Reason, fullScreen: false) is string why)
             Log.Line($"no bubble for {change.Current.Code}: {why}");
         else
-            // a preview goes to the settings window's monitor, where the user looks; a kept one, and any bubble while
-            // it is kept, stays beside the window
+            // a preview goes beside the settings window, where the user looks, and so does any bubble while one is kept
             anchors.Request(change, settings.Monitor, targets => ShowBubble(change, targets),
                 change.Reason == ChangeReason.Preview || settingsWindow.KeepPreview ? settingsWindow.Hwnd : default);
-        // after the bubble: Shell_NotifyIcon waits for Explorer, which can take seconds when it hangs. A preview leaves
-        // the tray on the language in force.
+        // after the bubble, since Shell_NotifyIcon waits for a hung Explorer; a preview leaves the tray alone
         if (change.Reason != ChangeReason.Preview)
             ShowTray("again: it was missing when the language changed", change.Current);
     }
@@ -401,8 +417,15 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
             AddTray(when);
     }
 
-    TrayLook LookOf(InputLayout layout) => settings.Tray(layout, LayoutNames.Installed(), WindowsTheme.TaskbarLight(),
-        settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight());
+    TrayLook LookOf(InputLayout layout)
+    {
+        trayLayouts = Installed();
+        return settings.Tray(layout, trayLayouts, WindowsTheme.TaskbarLight(),
+            settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight());
+    }
+
+    // Windows' layouts, or under --simulate the script's, which stand in for them.
+    InputLayout[] Installed() => script?.Installed() ?? LayoutNames.Installed();
 
     void ShowBubble(LayoutChange change, Anchor[] targets)
     {
@@ -411,7 +434,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         QUERY_USER_NOTIFICATION_STATE state = settings.HideInFullScreen != 0 && change.Reason != ChangeReason.Preview
             ? FullScreen.Now(out game) : default;
         Anchor[] shown = FullScreen.Uncovered(targets, state, game);
-        if (settings.HiddenBecause(change.Reason, fullScreen: shown.Length == 0, change.Current.Tag) is string why)
+        if (settings.HiddenBecause(change.Reason, fullScreen: shown.Length == 0) is string why)
         {
             Log.Line($"no bubble for {change.Current.Code}: {why}");
             return;
@@ -424,7 +447,8 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         RECT? beside = null;
         if (settingsWindow.KeepPreview && GetWindowRect(settingsWindow.Hwnd, out RECT window))
             beside = window;
-        bubble!.Show(settings.Code(layout), settings.Country(layout), style, shown, beside);
+        bubble!.Show(settings.Code(layout), settings.Variant(layout, Installed()), settings.Country(layout), style, shown,
+            beside);
     }
 
     // EN US 04090409; the handle's low 32 bits, since Windows sign-extends a variant layout's on x64.
@@ -446,8 +470,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         StartRetries();
     }
 
-    // A busy Explorer sends no TaskbarCreated once it can take the icon, and the lock messages fail until Remote
-    // Desktop Services are up after sign-in: both are tried again on a timer.
+    // A busy Explorer sends no TaskbarCreated later, and the lock messages fail until Remote Desktop Services are up.
     void StartRetries()
     {
         retriesLeft = Tuning.RetryCount;
@@ -480,7 +503,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
     }
 
     // The tray reports a key press on its icon twice, so a second request only brings the open window to the front.
-    void OpenSettings(string from, bool welcome = false)
+    void OpenSettings(string from)
     {
         // one modal window at a time: under the dialog's own loop the settings window would get no Tab and no Escape
         if (updates is { DialogOpen: true })
@@ -492,7 +515,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         Log.Line(settingsWindow.IsOpen ? $"settings requested by {from}: the open window comes to the front"
             : $"settings requested by {from}");
         RefreshAutostart();
-        if (!settingsWindow.Open(settings, autostart is not null, EditSettings, KeepPreview, welcome))
+        if (!settingsWindow.Open(settings, autostart is not null, EditSettings, KeepPreview, Installed))
             Log.Line($"settings window not created, error {Marshal.GetLastPInvokeError()}");
     }
 

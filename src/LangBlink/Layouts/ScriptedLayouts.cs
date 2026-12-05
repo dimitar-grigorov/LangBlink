@@ -11,17 +11,28 @@ internal sealed class ScriptedLayouts
     ulong start;
     bool started;
 
-    // Neighbours in the list differ, the last from the first too, so that each step is a change (CommandLine checks).
-    public ScriptedLayouts(ReadOnlySpan<ushort> languages, uint everyMs, uint count)
+    // CommandLine has checked that each step is a change; a KLID of 0 means the language's own layout.
+    public ScriptedLayouts(ReadOnlySpan<ushort> languages, uint everyMs, uint count, ReadOnlySpan<uint> klids = default)
     {
         layouts = new nint[languages.Length];
         for (int i = 0; i < languages.Length; i++)
-            layouts[i] = LayoutOf(languages[i]);
+            layouts[i] = i < klids.Length && klids[i] != 0 ? LayoutNames.Hkl(languages[i], klids[i])
+                : LayoutOf(languages[i]);
         EveryMs = everyMs == 0 ? Tuning.ScriptEveryMs : everyMs;
         Count = count == 0 ? (uint)languages.Length : count;
     }
 
     public uint EveryMs { get; }
+
+    // The script's layouts once each in their order, which stand in for Windows' list.
+    public InputLayout[] Installed()
+    {
+        var list = new List<InputLayout>();
+        foreach (nint hkl in layouts)
+            if (!list.Exists(layout => layout.Hkl == hkl))
+                list.Add(LayoutNames.For(hkl));
+        return [.. list];
+    }
 
     // Changes in all.
     public uint Count { get; }
@@ -36,8 +47,7 @@ internal sealed class ScriptedLayouts
         return layouts[step == 0 ? layouts.Length - 1 : (int)((step - 1) % (ulong)layouts.Length)];
     }
 
-    // Stands for the time since the user's last input: a step is the script's input, so the run keeps the active pace
-    // while it changes layouts and idles a minute after the last change, as a real session would.
+    // A step counts as input, so the run polls at the active pace and idles a minute after the last change.
     public uint IdleMs(ulong now)
     {
         ulong step = Step(now);

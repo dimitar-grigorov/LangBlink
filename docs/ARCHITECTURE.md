@@ -54,14 +54,15 @@ poll timer (App.Poll)                         settings window (a preview)
                                                        Settings.HiddenBecause(...)?   log it, no bubble
                                                        anchors.Request(change, ShowOn, reply)
                                                          FullScreen.Uncovered(...)    the monitors left
-                                                         Bubble.Show(code, country, style, monitors)
+                                                         Bubble.Show(code, variant, country, style, monitors)
                                                        TrayIcon.Update(layout, look), after the bubble
 ```
 
 `LayoutChange` carries the previous and the new `InputLayout` and the reason: `Switched` in the same window,
 `WindowChanged` when a window with another layout came to the front, or `Preview`. `InputLayout` is immutable: the
-`HKL`, the code (`EN`), the country (`US`), the tag (`en-US`) and the names for the tooltip, read once per `HKL`
-and cached. The tray comes after the bubble because `Shell_NotifyIcon` waits for Explorer, which can hang.
+`HKL`, the code (`EN`), the country (`US`), the tag (`en-US`), the names for the tooltip and the KLID (the layout's
+key under `Keyboard Layouts`, `00040402`), read once per `HKL` and cached. Two layouts of one language differ in
+their `HKL`, so a switch between them is a change like any other. The tray comes after the bubble because `Shell_NotifyIcon` waits for Explorer, which can hang.
 
 ## Layout detection (`Layouts/`)
 
@@ -75,10 +76,14 @@ so the app polls.
   thread can report a stale layout. A different layout must be read twice in a row before it counts.
 - `Activity` sets the period: fast while there is input, slower after a minute without it, stopped while the
   session is locked or the display is off. The timer is coalescable, so Windows can batch the wakeups.
-- `LayoutNames` turns an `HKL` into the code, country, tag and names; a variant layout's registry key is found by
-  its `Layout Id`.
+- `LayoutNames` turns an `HKL` into the code, country, tag, names and KLID; a variant layout's registry key is found
+  by its `Layout Id`. `LayoutNames.Abbreviations` is pure and tested: the short texts that tell a language's layouts
+  apart, the first three letters of what each name adds to the language's, the words' initials where two collide,
+  then a digit. `LayoutNames.Installed` is `GetKeyboardLayoutList` as it is, the layouts Windows switches through
+  ([Windows findings](DEVELOPMENT.md#windows-findings)).
 - `ScriptedLayouts` stands in for `LayoutReader` under `--simulate` and feeds the same `Observe`, so everything after
-  the read is the real code path.
+  the read is the real code path. A step may name a layout by its KLID, and the script's layouts stand in for
+  Windows' list in that run.
 
 ## The bubble (`Indicator/`)
 
@@ -87,10 +92,13 @@ for a moment, then faded out. Sizes are in DIPs and points, so they scale with e
 
 ### Rendering
 
-`BubbleRenderer.Render(code, country, style, dpi)` is a pure function that returns a premultiplied 32-bit image
-(`BubbleImage`, a DIB section in its own memory DC), so tests and the contact sheet tool call it without a window.
-GDI draws the text white on black to get each pixel's coverage. One pass then lays the text, the flag and the
-language's color bar over the border over the rounded background.
+`BubbleRenderer.Render(code, country, style, dpi, variant)` is a pure function that returns a premultiplied 32-bit
+image (`BubbleImage`, a DIB section in its own memory DC), so tests and the contact sheet tool call it without a
+window. It measures the texts, and `BubbleRenderer.Plan` places the parts from those measures alone, so its tests
+need no GDI: the padding (the Padding setting above and below, the sides and the bar in GNOME's proportion to it),
+the bar, the flag, the code, and the layout's short text (`variant`) in a smaller semibold font on the code's
+baseline after a gap. GDI draws the text white on black to get each pixel's coverage. One pass then lays the text,
+the flag and the language's color bar over the border over the rounded background.
 
 `Settings.Style` resolves the colors once and `BubbleStyle` carries them: the theme's colors, then the language's
 color as a bar, a tint or a border, with a contrast theme over both. `LanguageColors.For` is the one rule for a
@@ -123,8 +131,8 @@ center at the position percentages and clamps it to the monitor, and `Beside` pu
 settings window, never over it. `anchors.Request(change, choice, reply, window)` is the seam the monitors come
 from: `CenterAnchor` answers at once on the UI thread, a caret source would answer later from its own thread.
 
-`Settings.HiddenBecause` holds the rule: the indicator is off, the language is hidden, or a window change brought the
-new layout and that setting is off. `FullScreen` asks `SHQueryUserNotificationState` only when its answer matters.
+`Settings.HiddenBecause` holds the rule: the indicator is off, or a window change brought the new layout and that
+setting is off. `FullScreen` asks `SHQueryUserNotificationState` only when its answer matters.
 A full-screen Direct3D game keeps the bubble off its own monitor, presentation mode off all of them. A window that
 merely covers the monitor, such as a browser in F11, still gets the bubble.
 
@@ -133,21 +141,26 @@ merely covers the monitor, such as a browser in F11, still gets the bubble.
 `TrayIcon` wraps `Shell_NotifyIcon`, which a test can replace. Its tooltip names the current language, and the icon
 is the way to the settings (left click) and the menu (right click, `TrayMenu`). `Settings.Tray` decides what the icon
 shows as a `TrayLook`: the app icon, the flag, the code on the language's color, or the code alone in the taskbar's
-text color. `TrayRenderer` draws a look at the small icon size for the primary monitor's DPI with the bubble's font
+text color. `TrayRenderer` draws a look at the small icon size for the DPI of the taskbar's monitor with the bubble's font
 and `BubbleRenderer.Compose`, and `TrayPlan` holds its geometry as pure functions.
 
 - Only the icon on show exists. `TrayIcon` draws a new one when the look or the size changed, and destroys the old
-  one after Explorer took the new. A preview leaves the icon on the language in force.
+  one after Explorer took the new; a look it could not draw is tried again next time, and a call that would change
+  neither the icon nor the tooltip is not made. A preview leaves the icon on the language in force.
 - `App` asks again after a layout change, a settings change, `WM_SETTINGCHANGE` "ImmersiveColorSet" (the taskbar's
-  light or dark mode), a DPI or display change and `TaskbarCreated`.
+  light or dark mode) or a new work area (a moved taskbar), a DPI or display change, `TaskbarCreated`, and when
+  Windows' list of layouts changed, which the poll reads once a second.
 - The code takes the largest size at which the codes of all installed languages fit, so a switch does not resize it.
 
 - Explorer forgets the icon when it restarts, so `App` adds it again on `TaskbarCreated`, and retries on a timer
   because a busy Explorer at sign-in refuses the add and sends no broadcast later.
-- The icon can be hidden; a second start of LangBlink then opens the settings.
-- Windows 11 hides a new tray icon and no app can promote its own
-  ([Windows findings](DEVELOPMENT.md#windows-findings)), so the first start opens the settings window with a welcome
-  bar that links to the taskbar settings.
+- The icon can be hidden; a second start of LangBlink then opens the settings, as the App tab's hint says.
+- Windows 11 hides a new tray icon and no app can promote its own, nor does Windows show it from the overflow by
+  itself ([Windows findings](DEVELOPMENT.md#windows-findings)). So the first start the user makes (`Welcome.Due`)
+  shows the bubble as on a switch and one notification through `TrayIcon.Notify`, as the update announcement does,
+  that the icon may be under ^; a click on it opens the settings. No window opens by itself, and `WelcomeShown` in
+  `State` records it.
+- The icon shows the code or the flag only, never a layout's short text; the tooltip names the layout.
 
 ## Settings (`Settings/`)
 
@@ -162,11 +175,15 @@ and `BubbleRenderer.Compose`, and `TrayPlan` holds its geometry as pure function
   not offer loads as the default.
 - A language's settings are a `LanguageSettings` with its rows in `Schema.LanguageRows`, under `Languages\<tag>`.
   Keyed by the tag, they survive a new layout or a move to another PC.
+- A layout's settings (its short text) are a `LayoutSettings` with its rows in `Schema.LayoutRows`, under
+  `Languages\<tag>\Layouts\<KLID>`: within the language, since one layout can serve two (US under English and
+  under Bulgarian), and by the KLID, which is the same on every PC, unlike the `HKL` of a variant. A language's Text
+  row points at the layout's (`LanguageRow.OfLayout`), so one control edits either.
 - Records that are not settings (the last update check, the last version that ran) live in the `State` subkey.
   "Start with Windows" is not stored: it mirrors the `Run` value and Task Manager's switch. `--profile` moves it all
   to a key of its own ([running for tests](DEVELOPMENT.md#running-for-tests)).
 - `Indicator` and `Tray` never see `Settings`: `Settings` turns its values into what they take (`Style`, `Tray`,
-  `Code`, `Country`, `HiddenBecause`), and `App` reads the current settings each time it acts. `App.ApplySettings` clamps,
+  `Code`, `Variant`, `Country`, `HiddenBecause`), and `App` reads the current settings each time it acts. `App.ApplySettings` clamps,
   carries out what `SettingsEffects.Of` says the change needs (autostart, the log, the tray icon), then saves.
 
 ### Versions and migration
@@ -185,9 +202,9 @@ and `BubbleRenderer.Compose`, and `TrayPlan` holds its geometry as pure function
 
 Plain Win32: a tab control with the Indicator, Appearance, Languages and App tabs. `SettingsForm` builds a tab's
 rows from the schema, with `FormExtra` entries for the lines of links. `LanguagesPage` is a list view of
-the languages with the selected one's rows from `Schema.LanguageRows` below it; it reads Windows' layouts again when
-the window comes to the front and once a second while it is open, since no message tells of a change to the list. `ColorPicker` wraps Windows'
-color dialog, and `WelcomeBar` is the first start's note.
+the languages, each layout of a language with several in an indented row under it, with the selected one's rows from
+`Schema.LanguageRows` below it; it reads Windows' layouts again when the window comes to the front and once a second
+while it is open, since no message tells of a change to the list. `ColorPicker` wraps Windows' color dialog.
 
 - Every change applies at once and shows a preview bubble. The window reaches the app through one call,
   `App.EditSettings`, which applies, previews and returns the settings in force. Cancel puts back the settings from

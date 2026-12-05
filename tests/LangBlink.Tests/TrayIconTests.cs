@@ -29,7 +29,8 @@ public class TrayIconTests
 
     static TrayIcon Icon(Taskbar taskbar) => new(default, 0x8001, taskbar.Call);
 
-    static readonly InputLayout Bulgarian = new(0x04020402, "BG", "BG", "bg-BG", "Bulgarian (Bulgaria)", "Bulgarian");
+    static readonly InputLayout Bulgarian = new(0x04020402, "BG", "BG", "bg-BG", "Bulgarian (Bulgaria)", "Bulgarian"),
+        English = new(0x04090409, "EN", "US", "en-US", "English (United States)", "US");
 
     static readonly TrayLook Code = new(TrayKind.Code, "BG", "", 0x1E1E1E, 0xFFFFFF, ["EN"]),
         Flag = new(TrayKind.Flag, "", "BG", 0x1E1E1E, 0xFFFFFF, []);
@@ -119,7 +120,26 @@ public class TrayIconTests
         tray.Add();
         Assert.True(tray.Update(Bulgarian, TrayLook.App));
         taskbar.Answer = _ => false;
-        Assert.False(tray.Update(Bulgarian, TrayLook.App));
+        Assert.False(tray.Update(English, TrayLook.App));
+    }
+
+    // Shell_NotifyIcon waits for Explorer, which can hang for seconds
+    [Fact]
+    public void AnUnchangedLookAndTooltipSendNothing()
+    {
+        var taskbar = new Taskbar();
+        TrayIcon tray = Icon(taskbar);
+        tray.Add();
+        tray.Update(Bulgarian, Code);
+        int calls = taskbar.Calls.Count;
+        Assert.True(tray.Update(Bulgarian, new TrayLook(TrayKind.Code, "BG", "", 0x1E1E1E, 0xFFFFFF, ["EN"])));
+        Assert.Equal(calls, taskbar.Calls.Count);
+        // another tooltip with the same icon, or another look, is sent
+        tray.Update(new InputLayout(0x04020402, "BG", "BG", "bg-BG", "Bulgarian (Bulgaria)", "Bulgarian (Phonetic)"), Code);
+        Assert.Equal(calls + 1, taskbar.Calls.Count);
+        tray.Update(Bulgarian, Flag);
+        Assert.Equal(calls + 2, taskbar.Calls.Count);
+        tray.Remove();
     }
 
     [Fact]

@@ -10,9 +10,7 @@ namespace LangBlink.Tray;
 // Shell_NotifyIcon, which a test replaces to drive the tray icon's state.
 internal delegate bool NotifyIconCall(NOTIFY_ICON_MESSAGE message, in NOTIFYICONDATAW data);
 
-// Explorer forgets the icon when it restarts, so App adds it again on TaskbarCreated and on a timer. The icon handles
-// live as long as the tray icon: Windows drops a notification whose icon is gone. A new look or size replaces the
-// icon, and the old one goes once Explorer has its copy of the new.
+// The icons live as long as the tray icon: Windows drops a notification whose icon is gone.
 internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage, NotifyIconCall? notifyIcon = null)
 {
     readonly NotifyIconCall shell = notifyIcon ?? ((NOTIFY_ICON_MESSAGE message, in NOTIFYICONDATAW data) =>
@@ -96,17 +94,21 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage, NotifyIc
         return shown;
     }
 
-    // The language in the tooltip and the look of the icon. False when the icon was never added or Explorer lost it
-    // without a TaskbarCreated; the next Add shows both.
+    // False when the icon was never added or Explorer lost it without a TaskbarCreated; the next Add shows both.
     public bool Update(InputLayout layout, TrayLook next)
     {
-        tip = Strings.Tooltip(layout.Code, layout.LanguageName, layout.LayoutName);
-        look = next;
+        string nextTip = Strings.Tooltip(layout.Code, layout.LanguageName, layout.LayoutName);
+        bool newTip = nextTip != tip;
+        (tip, look) = (nextTip, next);
         if (hidden)
             return true;
         if (icon.IsNull)
             return false;
+        HICON before = icon;
         HICON old = Draw();
+        // Shell_NotifyIcon waits for Explorer, so a call that would change nothing is not made
+        if (!newTip && icon == before)
+            return true;
         bool sent = Send(NOTIFY_ICON_MESSAGE.NIM_MODIFY);
         Free(old);
         return sent;
@@ -138,21 +140,22 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage, NotifyIc
         return shell(message, in nid);
     }
 
-    // The icon for the look at the small icon size of the taskbar's DPI, made only when either changed; returns the
-    // replaced icon for the caller to free after Explorer took the new one. A look GDI cannot draw shows the app icon.
+    // Made only when the look or the size changed; the caller owns the returned old icon and frees it after the send.
     HICON Draw()
     {
-        int side = GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXSMICON, Dpi.ForPrimary());
+        int side = GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXSMICON, Dpi.ForTaskbar());
         if (!icon.IsNull && side == drawnSide && look.Same(drawn))
             return default;
         HICON old = ownIcon ? icon : default;
-        (drawn, drawnSide) = (look, side);
         icon = TrayRenderer.Icon(look, side);
         if (!icon.IsNull)
         {
+            (drawn, drawnSide) = (look, side);
             ownIcon = true;
             return old;
         }
+        // the app icon stands in for a look GDI could not draw, which the next call tries again
+        (drawn, drawnSide) = (TrayLook.App, look.Kind == TrayKind.App ? side : 0);
         icon = Window.AppIcon(side);
         ownIcon = !icon.IsNull;
         StandIn = !ownIcon;

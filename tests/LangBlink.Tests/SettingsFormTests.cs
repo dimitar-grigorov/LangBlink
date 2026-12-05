@@ -7,7 +7,7 @@ public class SettingsFormTests
 {
     static SettingRow Row(string name) => Schema.Rows.Single(r => r.Name == name);
 
-    const string Others = Strings.ButtonReset + Strings.KeepPreview + Strings.ButtonTaskbarSettings + Strings.ButtonGotIt;
+    const string Others = Strings.ButtonReset + Strings.KeepPreview;
 
     [Fact]
     public void TheLinesAreTheSchemaRowsInOrderUnderTheirGroupTitles()
@@ -36,7 +36,7 @@ public class SettingsFormTests
         Assert.Equal(["Indicator", "Content", "ShowOn", "PositionX", "PositionY", "DurationMs", "FadeOutMs",
             "ShowOnWindowChange", "HideInFullScreen"], Names(0));
         Assert.Equal(["Theme", "BackgroundColor", "TextColor", "LanguageColor", "Opacity", "BorderWidth", "FlagSize",
-            "TextSize"], Names(1));
+            "TextSize", "Padding"], Names(1));
         // the Languages tab is LanguagesPage's, with no schema rows
         Assert.Equal(2, LanguagesPage.Tab);
         Assert.DoesNotContain(lines, l => l.Tab == 2);
@@ -68,7 +68,7 @@ public class SettingsFormTests
         FormLine problem = lines.Single(l => l.Extra?.Text == Strings.ProblemLinks);
         FormLine about = lines.Single(l => l.Extra is not null && l.Extra.Text.Contains("GPL-3.0"));
         // "Keep preview shown" is the window's, under the tabs: Appearance ends with its last setting
-        Assert.Equal("TextSize", lines.Last(l => l.Tab == 1).Row!.Name);
+        Assert.Equal("Padding", lines.Last(l => l.Tab == 1).Row!.Name);
         Assert.Equal(2, lines.Count(l => l.Extra is not null));
         // the problem links under the log, the version line last on App
         int log = Array.FindIndex(lines, l => l.Row?.Name == "DiagnosticLog");
@@ -130,14 +130,24 @@ public class SettingsFormTests
     [Fact]
     public void ATabsListsAndColorButtonsShareTheWidthOfTheWidestEntry()
     {
-        SettingsForm.Columns[] columns = SettingsForm.Measure(SettingsForm.Plan(autostart: true, Others), Narrow);
-        Assert.Equal(6 * Strings.ShowOnActiveWindow.Length + 32, columns[0].Field);
-        Assert.Equal(6 * Strings.ThemeFollowWindows.Length + 32, columns[1].Field);
-        Assert.Equal(6 * Strings.TrayCodeOnColor.Length + 32, columns[3].Field);
+        foreach (Func<string, int> width in new[] { Narrow, Wide })
+        {
+            SettingsForm.Columns[] columns = SettingsForm.Measure(SettingsForm.Plan(autostart: true, Others), width);
+            for (int tab = 0; tab < Schema.Tabs.Length; tab++)
+            {
+                SettingRow[] rows = [.. Schema.Rows.Where(r => r.Tab == Schema.Tabs[tab] && !r.CheckBox)];
+                // each list holds its widest entry, and the color button its text beside the swatch
+                foreach (SettingRow row in rows.Where(r => r.Kind == SettingKind.Choice))
+                    Assert.True(SettingsForm.ListWidth(row, width) > row.Choices.Max(c => width(c.Label)));
+                // the tab's fields share the width of the widest
+                int widest = rows.Select(r => r.Kind == SettingKind.Choice ? SettingsForm.ListWidth(r, width)
+                    : r.Kind == SettingKind.Color ? SettingsForm.ColorButtonWidth(width) : 0).DefaultIfEmpty(0).Max();
+                Assert.Equal(widest, columns[tab].Field);
+            }
+            Assert.True(SettingsForm.ColorButtonWidth(width) > width(Strings.ButtonChangeColor));
+        }
         // a number the list names only when it holds it counts too
-        Assert.Equal(6 * "Every 60 days".Length + 32, SettingsForm.ListWidth(Row("UpdateCheckDays"), Narrow));
-        Assert.Equal(20 + 6 * Strings.ButtonChangeColor.Length + 24, SettingsForm.ColorButtonWidth(Narrow));
-        Assert.True(columns[1].Field >= SettingsForm.ColorButtonWidth(Narrow));
+        Assert.True(SettingsForm.ListWidth(Row("UpdateCheckDays"), Narrow) > Narrow("Every 60 days"));
     }
 
     [Fact]
@@ -181,8 +191,7 @@ public class SettingsFormTests
                 Assert.All(labels, l => Assert.Single(l, c => c == '&'));
                 string[] buttons = [.. lines.Where(l => l.Tab == tab && l.Row is { Button.Length: > 0 }).Select(l => l.Row!.Button)];
                 char[] letters = [.. labels.Concat(buttons).Append(Strings.ButtonReset).Append(Strings.KeepPreview)
-                    .Append(Strings.ButtonTaskbarSettings)
-                    .Append(Strings.ButtonGotIt).Select(l => char.ToUpperInvariant(l[l.IndexOf('&') + 1]))];
+                    .Select(l => char.ToUpperInvariant(l[l.IndexOf('&') + 1]))];
                 Assert.Equal(letters.Length, letters.Distinct().Count());
             }
             Assert.All(lines.Where(l => l.Row is not null), l => Assert.Equal(l.Row!.Label, l.Text.Replace("&", "")));
@@ -225,7 +234,7 @@ public class SettingsFormTests
     {
         Assert.Equal(["Dark", "Light", "Follow Windows", "Custom"],
             SettingsForm.Entries(Row("Theme"), ThemeChoice.Custom).Select(e => e.Label));
-        Assert.Equal(["None", "Accent bar", "Tint", "Border"],
+        Assert.Equal(["Off", "Side bar", "Tinted background", "Colored border"],
             SettingsForm.Entries(Row("LanguageColor"), 0).Select(e => e.Label));
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         int theme = Array.FindIndex(lines, l => l.Row?.Name == "Theme");
@@ -342,6 +351,21 @@ public class SettingsFormTests
         Assert.Null(lines[tray + 1].Row);
         Assert.Equal(lines[tray].Y + lines[tray].Height + 12, lines[tray + 1].Y);
         Assert.All(lines.Where(l => l.Row is not null && l.Row.Hint.Length == 0), l => Assert.Equal(23, l.Height));
+    }
+
+    // a hidden icon is reached by starting the app again; the others by the taskbar settings' link
+    [Theory]
+    [InlineData(TrayChoice.Hidden, Strings.HintTrayHidden)]
+    [InlineData(TrayChoice.Flag, Strings.HintTrayIcon)]
+    [InlineData(TrayChoice.Code, Strings.HintTrayIcon)]
+    public void TheTrayHintFollowsTheTrayStyle(int style, string hint)
+    {
+        SettingRow tray = Row("TrayStyle");
+        Assert.Equal(hint, tray.HintOf(new Settings.Settings { TrayStyle = style }));
+        // the control starts as a link, so that the link works once it shows
+        Assert.True(tray.HintLinks);
+        Assert.DoesNotContain("<a>", Strings.HintTrayHidden);
+        Assert.Equal("Start LangBlink again to open the settings.", Strings.HintTrayHidden);
     }
 
     [Fact]

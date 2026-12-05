@@ -1,3 +1,4 @@
+using System.Drawing;
 using LangBlink.Platform;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -5,90 +6,139 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Indicator;
 
+// A measured text in pixels: its extent and how far its baseline lies under its top; all 0 for none.
+internal readonly struct TextBox(int width, int height, int ascent)
+{
+    public int Width => width;
+    public int Height => height;
+    public int Ascent => ascent;
+}
+
+// Where a bubble's parts go, in pixels; code and variant are the texts' top-left corners.
+internal sealed class BubblePlan(int width, int height, RECT bar, RECT flag, Point code, Point variant)
+{
+    public int Width => width;
+    public int Height => height;
+    public RECT Bar => bar;
+    public RECT Flag => flag;
+    public Point Code => code;
+    public Point Variant => variant;
+}
+
 // Without a window, so the tests and tools/Sheet get exactly what the bubble shows. GDI draws the text white on black
 // for each pixel's coverage; one pass then lays text and flag over the border over the rounded background.
 internal static unsafe class BubbleRenderer
 {
-    // Null when GDI is out of resources.
-    public static BubbleImage? Render(string code, string country, BubbleStyle style, uint dpi)
+    // Null when GDI is out of resources. The variant shows in every content: it alone tells a language's layouts apart.
+    public static BubbleImage? Render(string code, string country, BubbleStyle style, uint dpi, string variant = "")
     {
         HDC dc = CreateCompatibleDC(default);
         if (dc.IsNull)
             return null;
-        RECT flag = default, bar = default;
+        var flagSize = new Size();
         uint[]? flagPixels = null;
         if (style.Content != BubbleContent.CodeOnly)
         {
-            flag.bottom = (Dpi.FromPoints(style.FlagSize, dpi) * BubbleStyle.FlagHeightPercent + 50) / 100;
-            flag.right = (flag.bottom * 4 + 1) / 3;
-            flagPixels = Flags.Get(country, flag.right, flag.bottom);
+            flagSize.Height = (Dpi.FromPoints(style.FlagSize, dpi) * BubbleStyle.FlagHeightPercent + 50) / 100;
+            flagSize.Width = (flagSize.Height * 4 + 1) / 3;
+            flagPixels = Flags.Get(country, flagSize.Width, flagSize.Height);
         }
-        bool outline = flagPixels is not null && NeedsOutline(flagPixels, flag.right, flag.bottom, style.Background);
+        if (flagPixels is null)
+            flagSize = default;
+        bool outline = flagPixels is not null
+            && NeedsOutline(flagPixels, flagSize.Width, flagSize.Height, style.Background);
         string text = flagPixels is null || style.Content != BubbleContent.FlagOnly ? code : "";
-        int padX = Dpi.Scale(BubbleStyle.PaddingX, dpi), padY = Dpi.Scale(BubbleStyle.PaddingY, dpi);
-        int border = Dpi.Scale(style.BorderWidth, dpi);
         int emHeight = Dpi.FromPoints(style.TextSize, dpi);
-        HFONT font = Font(emHeight);
+        HFONT font = Font(emHeight), small = Font(VariantEm(emHeight), BubbleStyle.VariantWeight);
         HGDIOBJ oldFont = SelectObject(dc, font);
-        BubbleImage? image;
-        fixed (char* p = text)
+        TextBox codeBox = Measure(dc, text);
+        SelectObject(dc, small);
+        TextBox variantBox = Measure(dc, variant);
+        BubblePlan plan = Plan(style, dpi, flagSize, codeBox, variantBox);
+        BubbleImage? image = BubbleImage.Create(dc, plan.Width, plan.Height);
+        if (image is not null)
         {
-            var extent = new SIZE();
-            if (text.Length > 0)
-                GetTextExtentPoint32W(dc, p, text.Length, &extent);
-            int inX = padX + border, inY = padY + border, left = inX;
-            if (style.Bar is not null)
-            {
-                bar.left = border + Dpi.Scale(BubbleStyle.BarLeft, dpi);
-                bar.right = bar.left + Dpi.Scale(BubbleStyle.BarWidth, dpi);
-                left = bar.right + Dpi.Scale(BubbleStyle.BarGap, dpi);
-            }
-            int textLeft = left;
-            if (flagPixels is null)
-                flag = default;
-            else
-                textLeft += flag.right + (text.Length > 0 ? (emHeight * BubbleStyle.FlagGapPercent + 50) / 100 : 0);
-            int inHeight = Math.Max(extent.cy, flag.bottom);
-            image = BubbleImage.Create(dc, textLeft + extent.cx + inX, inHeight + 2 * inY);
-            if (image is not null)
-            {
-                flag.left = left;
-                flag.right += left;
-                flag.top = inY + (inHeight - flag.bottom) / 2;
-                flag.bottom += flag.top;
-                int barHeight = (emHeight * BubbleStyle.BarHeightPercent + 50) / 100;
-                bar.top = inY + (inHeight - barHeight) / 2;
-                bar.bottom = bar.top + barHeight;
-                SetTextColor(dc, new COLORREF(0xFFFFFF));
-                SetBkMode(dc, BACKGROUND_MODE.TRANSPARENT);
-                int textTop = inY + (inHeight - extent.cy) / 2;
-                var box = new RECT { left = textLeft, top = textTop, right = image.Width - inX, bottom = textTop + extent.cy };
-                DrawText(dc, p, text.Length, &box,
-                    DRAW_TEXT_FORMAT.DT_SINGLELINE | DRAW_TEXT_FORMAT.DT_NOPREFIX | DRAW_TEXT_FORMAT.DT_NOCLIP);
-                GdiFlush();
-            }
+            SetTextColor(dc, new COLORREF(0xFFFFFF));
+            SetBkMode(dc, BACKGROUND_MODE.TRANSPARENT);
+            Draw(dc, variant, plan.Variant);
+            SelectObject(dc, font);
+            Draw(dc, text, plan.Code);
+            GdiFlush();
         }
         SelectObject(dc, oldFont);
         DeleteObject(font);
+        DeleteObject(small);
         if (image is null)
         {
             DeleteDC(dc);
             return null;
         }
-        Compose(image, style, Dpi.Scale(BubbleStyle.Radius, dpi), border, bar, Dpi.Scale(BubbleStyle.BarRadius, dpi),
-            flagPixels, flag, Dpi.Scale(BubbleStyle.FlagRadius, dpi), outline ? Math.Max(1, Dpi.Scale(1, dpi)) : 0);
+        Compose(image, style, Dpi.Scale(BubbleStyle.Radius, dpi), Dpi.Scale(style.BorderWidth, dpi), plan.Bar,
+            Dpi.Scale(BubbleStyle.BarRadius, dpi), flagPixels, plan.Flag, Dpi.Scale(BubbleStyle.FlagRadius, dpi),
+            outline ? Math.Max(1, Dpi.Scale(1, dpi)) : 0);
         return image;
     }
 
-    // The bubble's font, also the tray's. A negative height is the em, as Pango sizes GNOME's text in points; 700 is
-    // FW_BOLD.
-    public static HFONT Font(int emHeight) => CreateFont(-emHeight, 0, 0, 0, 700, 0, 0, 0, FONT_CHARSET.DEFAULT_CHARSET,
-        FONT_OUTPUT_PRECISION.OUT_TT_PRECIS, FONT_CLIP_PRECISION.CLIP_DEFAULT_PRECIS, FONT_QUALITY.ANTIALIASED_QUALITY, 0,
-        BubbleStyle.Font);
+    public static int VariantEm(int emHeight) => (emHeight * BubbleStyle.VariantSizePercent + 50) / 100;
 
-    // A flag whose edge is at least a quarter as light or as dark as the background, as Japan's white field on the
-    // light colors or Germany's black stripe on the dark ones, gets a thin outline in the text color. flag is
-    // premultiplied 0xAARRGGBB, background 0xRRGGBB; a transparent pixel shows the background, not the flag.
+    // From the measures alone: the variant sits on the code's baseline, all centered on the tallest part.
+    public static BubblePlan Plan(BubbleStyle style, uint dpi, Size flag, TextBox code, TextBox variant)
+    {
+        int padX = Dpi.Scale(BubbleStyle.SidePadding(style.Padding), dpi), padY = Dpi.Scale(style.Padding, dpi);
+        int border = Dpi.Scale(style.BorderWidth, dpi);
+        int emHeight = Dpi.FromPoints(style.TextSize, dpi);
+        int inX = padX + border, inY = padY + border, left = inX;
+        RECT bar = default;
+        if (style.Bar is not null)
+        {
+            bar.left = border + Dpi.Scale(BubbleStyle.Share(style.Padding, BubbleStyle.BarLeft), dpi);
+            bar.right = bar.left + Dpi.Scale(BubbleStyle.BarWidth, dpi);
+            left = bar.right + Dpi.Scale(BubbleStyle.Share(style.Padding, BubbleStyle.BarGap), dpi);
+        }
+        bool texts = code.Width > 0 || variant.Width > 0;
+        int textLeft = left + (flag.Width > 0
+            ? flag.Width + (texts ? (emHeight * BubbleStyle.FlagGapPercent + 50) / 100 : 0) : 0);
+        int gap = code.Width > 0 && variant.Width > 0 ? (emHeight * BubbleStyle.VariantGapPercent + 50) / 100 : 0;
+        // without the code the variant sets the line
+        TextBox line = code.Width > 0 ? code : variant;
+        int inHeight = Math.Max(line.Height, flag.Height);
+        int barHeight = (emHeight * BubbleStyle.BarHeightPercent + 50) / 100;
+        bar.top = inY + (inHeight - barHeight) / 2;
+        bar.bottom = bar.top + barHeight;
+        int flagTop = inY + (inHeight - flag.Height) / 2, lineTop = inY + (inHeight - line.Height) / 2;
+        int baseline = lineTop + line.Ascent;
+        return new BubblePlan(textLeft + code.Width + gap + variant.Width + inX, inHeight + 2 * inY, bar,
+            new RECT { left = left, top = flagTop, right = left + flag.Width, bottom = flagTop + flag.Height },
+            new Point(textLeft, baseline - code.Ascent), new Point(textLeft + code.Width + gap, baseline - variant.Ascent));
+    }
+
+    static TextBox Measure(HDC dc, string text)
+    {
+        if (text.Length == 0)
+            return default;
+        var extent = new SIZE();
+        fixed (char* p = text)
+            GetTextExtentPoint32W(dc, p, text.Length, &extent);
+        GetTextMetrics(dc, out TEXTMETRICW metrics);
+        return new TextBox(extent.cx, extent.cy, metrics.tmAscent);
+    }
+
+    static void Draw(HDC dc, string text, Point at)
+    {
+        if (text.Length == 0)
+            return;
+        var box = new RECT { left = at.X, top = at.Y, right = at.X, bottom = at.Y };
+        fixed (char* p = text)
+            DrawText(dc, p, text.Length, &box,
+                DRAW_TEXT_FORMAT.DT_SINGLELINE | DRAW_TEXT_FORMAT.DT_NOPREFIX | DRAW_TEXT_FORMAT.DT_NOCLIP);
+    }
+
+    // Also the tray's. A negative height is the em, as Pango sizes GNOME's text; 700 is FW_BOLD.
+    public static HFONT Font(int emHeight, int weight = 700) => CreateFont(-emHeight, 0, 0, 0, weight, 0, 0, 0,
+        FONT_CHARSET.DEFAULT_CHARSET, FONT_OUTPUT_PRECISION.OUT_TT_PRECIS, FONT_CLIP_PRECISION.CLIP_DEFAULT_PRECIS,
+        FONT_QUALITY.ANTIALIASED_QUALITY, 0, BubbleStyle.Font);
+
+    // An edge close to the background, as Japan's white on light or Germany's black on dark, gets an outline.
     public static bool NeedsOutline(ReadOnlySpan<uint> flag, int width, int height, uint background)
     {
         if (width < 2 || height < 2)
@@ -114,9 +164,7 @@ internal static unsafe class BubbleRenderer
 
     static int Luma(uint rgb) => (int)(((rgb >> 16) & 0xFF) * 299 + ((rgb >> 8) & 0xFF) * 587 + (rgb & 0xFF) * 114) / 1000;
 
-    // Premultiplied BGRA, the background, the border ring, the bar, the rounded flag with its outline and the text in
-    // that order. Channels are 0 to 255, alpha 0 to 1; flag is premultiplied and fills flagBox; outline is in pixels, 0
-    // for none. The tray icon is composed here too.
+    // Background, border, bar, flag and text in that order, premultiplied; the tray icon is composed here too.
     internal static void Compose(BubbleImage image, BubbleStyle style, int radius, int border, RECT barBox, int barRadius,
         uint[]? flag, RECT flagBox, int flagRadius, int outline)
     {
@@ -185,8 +233,7 @@ internal static unsafe class BubbleRenderer
 
     static float Channel(uint rgb, int shift) => (rgb >> shift) & 0xFF;
 
-    // How much of the pixel centered at (x, y) the rounded rectangle covers, from the signed distance of that center to
-    // its edge: exact for the straight edges, close for the corners.
+    // From the signed distance to the edge: exact on the straight edges, close in the corners.
     static float Coverage(float x, float y, float left, float top, float right, float bottom, float radius)
     {
         // past the rectangle shrunk by the radius, which the rounded one surrounds at that distance

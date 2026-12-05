@@ -46,9 +46,9 @@ internal sealed unsafe class Bubble(string? dumpFolder)
         windows.Clear();
     }
 
-    // A bubble still on screen is drawn again and held from the start. beside: a window to stay next to, without the
-    // hold and the fade, until Hide.
-    public void Show(string code, string country, BubbleStyle style, Anchor[] anchors, RECT? beside = null)
+    // A bubble on screen is held from the start again; beside: a window to stay next to until Hide, without a fade.
+    public void Show(string code, string variant, string country, BubbleStyle style, Anchor[] anchors,
+        RECT? beside = null)
     {
         if (windows.Count == 0)
             return;
@@ -64,7 +64,7 @@ internal sealed unsafe class Bubble(string? dumpFolder)
             while (anchors[first].Dpi != anchor.Dpi)
                 first++;
             if (first == i)
-                images[i] = Render(code, country, style, anchor.Dpi);
+                images[i] = Render(code, variant, country, style, anchor.Dpi);
             if (images[first] is not BubbleImage image)
                 continue;
             if (count == windows.Count && !Add())
@@ -97,9 +97,9 @@ internal sealed unsafe class Bubble(string? dumpFolder)
             SetTimer(Timers, TimerHold, style.DurationMs, null);
     }
 
-    BubbleImage? Render(string code, string country, BubbleStyle style, uint dpi)
+    BubbleImage? Render(string code, string variant, string country, BubbleStyle style, uint dpi)
     {
-        BubbleImage? image = BubbleRenderer.Render(code, country, style, dpi);
+        BubbleImage? image = BubbleRenderer.Render(code, country, style, dpi, variant);
         if (image is null)
         {
             Log.Line($"bubble {code} not drawn at {dpi} dpi: GDI is out of resources");
@@ -107,7 +107,7 @@ internal sealed unsafe class Bubble(string? dumpFolder)
         }
         drawn++;
         if (dumpFolder is not null)
-            Dump(image, code);
+            Dump(image, variant.Length > 0 ? code + "-" + variant : code);
         return image;
     }
 

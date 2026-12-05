@@ -63,8 +63,7 @@ internal static class Strings
     public const string SwapFailed = "The new version could not be put in place of the running one.";
     public const string ButtonCheckNow = "Check &now";
 
-    // --profile, --simulate, --every, --count and --dump are left out on purpose: they are for tests; --autostart is
-    // for the Run value.
+    // The test options and --autostart, which is for the Run value, are left out on purpose.
     public const string Usage =
         $"{Title} shows the keyboard language for a moment when it changes.\n\n" +
         $"{Title}.exe [--settings | --exit] [--log [file]]\n\n" +
@@ -101,13 +100,9 @@ internal static class Strings
         "Restore all settings to their defaults, languages included?\n\n" +
         "Start with Windows stays as it is.";
 
-    // The bar on top of the settings window at the first start the user makes.
+    // The notification at the first start the user makes; a click on it opens the settings.
     public const string WelcomeText =
-        $"{Title} shows your keyboard language when you switch. Its icon sits by the clock; if it is hidden under ^, " +
-        "drag it onto the taskbar.";
-    // Where it leads: Windows has no link to the section itself, only to the taskbar page.
-    public const string ButtonTaskbarSettings = "&Taskbar settings › Other system tray icons";
-    public const string ButtonGotIt = "&Got it";
+        $"{Title} is running. Its icon may be under ^ by the clock: drag it onto the taskbar to keep it in view.";
 
     // The settings: tabs, groups, then each setting with its choices. Schema.cs puts them in order.
     public const string TabIndicator = "Indicator";
@@ -177,14 +172,15 @@ internal static class Strings
     public const string ColorAutomatic = "Automatic";
 
     public const string LabelLanguageColor = "Language color";
-    public const string LanguageColorNone = "None";
-    public const string LanguageColorBar = "Accent bar";
-    public const string LanguageColorTint = "Tint";
-    public const string LanguageColorBorder = "Border";
+    public const string LanguageColorNone = "Off";
+    public const string LanguageColorBar = "Side bar";
+    public const string LanguageColorTint = "Tinted background";
+    public const string LanguageColorBorder = "Colored border";
 
     public const string LabelOpacity = "Background opacity";
     public const string LabelFlagSize = "Flag size";
     public const string LabelTextSize = "Text size";
+    public const string LabelPadding = "Padding";
     public const string LabelBorderWidth = "Border";
     public const string LabelAutostart = "Start with Windows";
 
@@ -209,29 +205,29 @@ internal static class Strings
     public const string TrayHidden = "Hidden";
     // <a> marks the link, which opens the taskbar settings.
     public const string HintTrayIcon = "Not in view? <a>Taskbar settings › Other system tray icons</a>";
+    public const string HintTrayHidden = $"Start {Title} again to open the settings.";
 
     public const string LabelUpdateAutomatically = "Install updates without asking";
     public const string LabelDiagnosticLog = "Write a diagnostic log";
     public const string ButtonOpenLogFolder = "&Open log folder";
 
-    // The Languages tab: the list, then the selected language's own look.
+    // The Languages tab: the list, then the selected language's or layout's own look.
     public const string ColumnLanguage = "Language";
     public const string ColumnShows = "Shows";
     public const string ColumnFlag = "Flag";
-    public const string ColumnBubble = "Bubble";
     // A language with settings of its own that is no longer installed in Windows.
     public static string NotInstalled(string language) => $"{language} (not installed)";
     public const string FlagNoneShort = "none";
-    public const string BubbleShown = "shown";
-    public const string BubbleHidden = "hidden";
     public const string LabelLanguageOwnColor = "Color";
     public const string LabelLanguageText = "Text";
     public static string HintLanguageText(string code) => $"Leave empty to show {code}";
+    // For a layout of a language with several; automatic is its short name, empty for a layout named as the language.
+    public static string HintLayoutText(string automatic) =>
+        automatic.Length > 0 ? $"Leave empty for {automatic}" : "Leave empty for none";
     public const string LabelFlag = "Flag";
     public static string FlagAutomatic(string country) => $"Automatic ({country})";
     public const string FlagAutomaticNone = "Automatic (no flag)";
     public const string FlagNone = "None";
-    public const string LabelShowBubble = "Show the bubble for this language";
     public const string ButtonResetLanguage = "Reset this &language";
     public const string ButtonResetAllLanguages = "Reset &all languages";
     public static string SameColor(string languages) => $"Same color as {languages}.";

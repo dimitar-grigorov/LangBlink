@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AppUpdate;
 using static Windows.Win32.PInvoke;
@@ -20,6 +21,8 @@ internal sealed class CommandLine
     public string? Profile { get; init; }
     // --simulate: the language ids that scripted readings go through in place of the real layouts; null without it.
     public ushort[]? Simulate { get; init; }
+    // The KLID of each of them, as bg-BG:00040402 names it; 0 for the language's own layout. Empty without --simulate.
+    public uint[] SimulateKlids { get; init; } = [];
     // --every: the time between scripted changes; 0 for the default.
     public uint EveryMs { get; init; }
     // --count: the number of scripted changes; 0 for one per language.
@@ -40,6 +43,7 @@ internal sealed class CommandLine
         bool log = false, autostart = false, restarted = false;
         string? logPath = null, profile = null, dump = null, updateUrl = null, error = null;
         ushort[]? simulate = null;
+        uint[] klids = [];
         uint every = 0, count = 0;
         for (int i = 0; i < args.Length && error is null; i++)
         {
@@ -67,7 +71,7 @@ internal sealed class CommandLine
                 case "--profile" when hasValue && IsProfileName(args[i + 1]):
                     profile = args[++i];
                     break;
-                case "--simulate" when hasValue && TryLanguages(args[i + 1], out simulate):
+                case "--simulate" when hasValue && TryLanguages(args[i + 1], out simulate, out klids):
                     i++;
                     break;
                 case "--every" when hasValue && uint.TryParse(args[i + 1], out every) && every >= Tuning.ScriptMinEveryMs:
@@ -98,7 +102,8 @@ internal sealed class CommandLine
             error = "--update-url";
         return new()
         {
-            Action = action, Autostart = autostart, Log = log, LogPath = logPath, Profile = profile, Simulate = simulate, EveryMs = every,
+            Action = action, Autostart = autostart, Log = log, LogPath = logPath, Profile = profile, Simulate = simulate,
+            SimulateKlids = klids, EveryMs = every,
             Count = count, Dump = dump, Restarted = restarted, UpdateUrl = updateUrl, Error = error,
         };
     }
@@ -120,8 +125,7 @@ internal sealed class CommandLine
         return text.Append(" --restarted").ToString();
     }
 
-    // One argument as CommandLineToArgvW and the runtime read it back: in quotes, a quote and the backslashes before
-    // a quote or the closing one doubled.
+    // As CommandLineToArgvW reads it back: quoted, with backslashes before a quote doubled.
     internal static string Quote(string argument)
     {
         var text = new StringBuilder("\"");
@@ -150,27 +154,42 @@ internal sealed class CommandLine
         return true;
     }
 
-    // Locale names such as bg-BG,en-US: at least two that Windows knows, each different from the next and the last
-    // from the first, so that every scripted step is a change.
-    static bool TryLanguages(string list, out ushort[]? languages)
+    // bg-BG,en-US or bg-BG:00040402, each unlike the next and the last unlike the first, so every step is a change.
+    static bool TryLanguages(string list, out ushort[]? languages, out uint[] klids)
     {
         languages = null;
+        klids = [];
         string[] names = list.Split(',');
         if (names.Length < 2)
             return false;
         var ids = new ushort[names.Length];
+        var layouts = new uint[names.Length];
         for (int i = 0; i < names.Length; i++)
         {
+            string name = names[i];
+            int colon = name.IndexOf(':');
+            if (colon >= 0)
+            {
+                string klid = name[(colon + 1)..];
+                if (klid.Length != 8 || !uint.TryParse(klid, NumberStyles.AllowHexSpecifier, null, out layouts[i])
+                    || layouts[i] == 0)
+                    return false;
+                name = name[..colon];
+            }
             // a name Windows does not know gives one of the custom locale ids
-            uint lcid = names[i].Length == 0 ? 0 : LocaleNameToLCID(names[i], 0);
+            uint lcid = name.Length == 0 ? 0 : LocaleNameToLCID(name, 0);
             if (lcid is 0 or LOCALE_CUSTOM_DEFAULT or LOCALE_CUSTOM_UNSPECIFIED)
                 return false;
             ids[i] = (ushort)lcid;
         }
         for (int i = 0; i < ids.Length; i++)
-            if (ids[i] == ids[(i + 1) % ids.Length])
+        {
+            int next = (i + 1) % ids.Length;
+            if (ids[i] == ids[next] && layouts[i] == layouts[next])
                 return false;
+        }
         languages = ids;
+        klids = layouts;
         return true;
     }
 }

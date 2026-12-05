@@ -158,7 +158,7 @@ public sealed class SettingsStoreTests : IDisposable
         LanguageSettings[] list =
         [
             new("bg-BG") { Color = 0x33AA55, Text = "БГ", Flag = FlagChoice.Other, FlagCountry = "EU" },
-            new("ru-RU") { Hide = 1 },
+            new("ru-RU") { Flag = FlagChoice.None },
             // only defaults: no key
             new("de-DE"),
         ];
@@ -167,10 +167,10 @@ public sealed class SettingsStoreTests : IDisposable
         MemoryBag bulgarian = languages.Children["bg-BG"];
         Assert.Equal(new Dictionary<string, uint> { ["Color"] = 0x33AA55, ["Flag"] = FlagChoice.Other }, bulgarian.Values);
         Assert.Equal(new Dictionary<string, string> { ["Text"] = "БГ", ["FlagCountry"] = "EU" }, bulgarian.Texts);
-        Assert.Equal(new Dictionary<string, uint> { ["Hide"] = 1 }, languages.Children["ru-RU"].Values);
+        Assert.Equal(new Dictionary<string, uint> { ["Flag"] = FlagChoice.None }, languages.Children["ru-RU"].Values);
 
         LanguageSettings[] loaded = SettingsStore.LoadLanguages(languages);
-        Assert.Equal(@"bg-BG\Color=#33AA55 bg-BG\Text=""БГ"" bg-BG\Flag=2 bg-BG\FlagCountry=""EU"" ru-RU\Hide=1",
+        Assert.Equal(@"bg-BG\Color=#33AA55 bg-BG\Text=""БГ"" bg-BG\Flag=2 bg-BG\FlagCountry=""EU"" ru-RU\Flag=1",
             Schema.Describe(new Settings.Settings { Languages = loaded }));
     }
 
@@ -178,7 +178,7 @@ public sealed class SettingsStoreTests : IDisposable
     public void ALanguageBackToItsDefaultsLosesItsKeyUnlessANewerVersionKeepsAValueThere()
     {
         var languages = new MemoryBag();
-        Assert.True(SettingsStore.SaveLanguages(languages, [new("bg-BG") { Text = "БГ" }, new("ru-RU") { Hide = 1 }]));
+        Assert.True(SettingsStore.SaveLanguages(languages, [new("bg-BG") { Text = "БГ" }, new("ru-RU") { Flag = FlagChoice.None }]));
         languages.Children["ru-RU"].Write("FromTheFuture", 7);
         // ru-RU left the list, as Reset all does; bg-BG is back to its defaults
         Assert.True(SettingsStore.SaveLanguages(languages, [new("bg-BG")]));
@@ -195,7 +195,7 @@ public sealed class SettingsStoreTests : IDisposable
         languages.Child(@"bg-BG\x").Write("Hide", 1);
         ISettingsBag russian = languages.Child("ru-RU"), bulgarian = languages.Child("bg-BG");
         // of the wrong type, so missing
-        russian.WriteText("Hide", "1");
+        russian.WriteText("Flag", "1");
         russian.Write("Text", 5);
         russian.WriteText("FlagCountry", "rus");
         bulgarian.Write("Color", 0xFFFFFFFF);
@@ -207,12 +207,60 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(@"bg-BG\Color=#FFFFFF bg-BG\Text=""Bulgar""", Schema.Describe(settings));
     }
 
+    // A layout's text under Layouts\<KLID> in its language's key, which it keeps even with no value of its own.
+    [Fact]
+    public void ALayoutsTextGoesUnderItsLanguageByItsKlid()
+    {
+        var languages = new MemoryBag();
+        LanguageSettings[] list =
+        [
+            new("bg-BG") { Layouts = [new("00040402") { Text = "фон" }, new("00000402")] },
+            new("en-US") { Text = "АН", Layouts = [new("00000409") { Text = "us" }] },
+        ];
+        Assert.True(SettingsStore.SaveLanguages(languages, list));
+        MemoryBag bulgarian = languages.Children["bg-BG"];
+        Assert.Empty(bulgarian.Values);
+        Assert.Empty(bulgarian.Texts);
+        Assert.Equal([Schema.LayoutsKey], bulgarian.ChildNames());
+        Assert.Equal(["00040402"], bulgarian.Children[Schema.LayoutsKey].ChildNames());
+        Assert.Equal(new Dictionary<string, string> { ["Text"] = "фон" },
+            bulgarian.Children[Schema.LayoutsKey].Children["00040402"].Texts);
+        LanguageSettings[] loaded = SettingsStore.LoadLanguages(languages);
+        Assert.Equal(@"bg-BG\Layouts\00040402\Text=""фон"" en-US\Text=""АН"" en-US\Layouts\00000409\Text=""us""",
+            Schema.Describe(new Settings.Settings { Languages = [.. loaded.OrderBy(l => l.Tag, StringComparer.Ordinal)] }));
+
+        // the layout's text cleared: its key goes, then Layouts, then the language's key that held nothing else
+        Assert.True(SettingsStore.SaveLanguages(languages, [list[1]]));
+        Assert.Equal(["en-US"], languages.ChildNames());
+        list[1].Layouts = [];
+        Assert.True(SettingsStore.SaveLanguages(languages, [list[1]]));
+        Assert.Empty(languages.Children["en-US"].ChildNames());
+    }
+
+    [Fact]
+    public void LoadIgnoresALayoutsKeyThatIsNoKlid()
+    {
+        var languages = new MemoryBag();
+        ISettingsBag layouts = languages.Child("bg-BG").Child(Schema.LayoutsKey);
+        layouts.Child("not a klid").WriteText("Text", "x");
+        layouts.Child("00040402").Write("Text", 5);
+        layouts.Child("00000402").WriteText("Text", "  typewriter ");
+        var settings = new Settings.Settings { Languages = SettingsStore.LoadLanguages(languages) };
+        Schema.Clamp(settings);
+        Assert.Equal(@"bg-BG\Layouts\00000402\Text=""typewr""", Schema.Describe(settings));
+    }
+
     [Fact]
     public void LanguagesRoundTripThroughTheRegistry()
     {
-        var s = new Settings.Settings { Opacity = 25, Languages = [new("bg-BG") { Text = "БГ", Color = 0x33AA55 }] };
+        var s = new Settings.Settings
+        {
+            Opacity = 25,
+            Languages = [new("bg-BG") { Text = "БГ", Color = 0x33AA55, Layouts = [new("00040402") { Text = "фон" }] }],
+        };
         Assert.True(store.Save(s));
         Assert.Equal(["Color", "Text"], scratch.Names(@"Languages\bg-BG"));
+        Assert.Equal("фон", scratch.Value("Text", @"Languages\bg-BG\Layouts\00040402"));
         Assert.Equal("БГ", scratch.Value("Text", @"Languages\bg-BG"));
         Assert.Equal(0x33AA55, scratch.Value("Color", @"Languages\bg-BG"));
         Settings.Settings loaded = store.Load();

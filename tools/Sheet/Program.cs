@@ -1,12 +1,13 @@
 // Renders the bubble or the tray icon for visual review, on a light and a dark backdrop. Latin American Spanish is in
 // it for a locale with a region, not a country, so no flag.
-// Usage, from the repository root: dotnet run --project tools/Sheet [-- [languages | tray] [<file>]]
+// Usage, from the repository root: dotnet run --project tools/Sheet [-- [languages | layouts | tray] [<file>]]
 //   (none)     each layout in each look, per scale
 //   languages  each language's color in each use, per theme
+//   layouts    two layouts of one language with their short texts beside one layout and English, per look and scale
 //   tray       each tray style for BG and EN at 16, 20, 24 and 32 px, as they are and enlarged, on a light and a dark
 //              taskbar
-//   <file>     .png is written as PNG, any other as BMP; bin\sheet-bubble.bmp, bin\sheet-languages.png or
-//              bin\sheet-tray.png by default
+//   <file>     .png is written as PNG, any other as BMP; bin\sheet-bubble.bmp, bin\sheet-languages.png,
+//              bin\sheet-layouts.png or bin\sheet-tray.png by default
 using System.IO.Compression;
 using System.Text;
 using LangBlink.Indicator;
@@ -18,17 +19,19 @@ using static Windows.Win32.PInvoke;
 
 const int Gap = 16, Margin = 24;
 bool languages = args.Length > 0 && args[0] == "languages", tray = args.Length > 0 && args[0] == "tray";
-string[] rest = languages || tray ? args[1..] : args;
+bool variants = args.Length > 0 && args[0] == "layouts";
+string[] rest = languages || tray || variants ? args[1..] : args;
 string output = rest.Length > 0 ? rest[0]
-    : Path.Combine("bin", languages ? "sheet-languages.png" : tray ? "sheet-tray.png" : "sheet-bubble.bmp");
+    : Path.Combine("bin", languages ? "sheet-languages.png" : tray ? "sheet-tray.png"
+        : variants ? "sheet-layouts.png" : "sheet-bubble.bmp");
 // the labels' ink is the text color of the theme that shows on that backdrop
 (string Name, uint Color, int Ink)[] backdrops =
     [("On white", 0xFFFFFF, ThemeChoice.Light), ("On #202020", 0x202020, ThemeChoice.Dark)];
 
 var made = new List<BubbleImage>();
-BubbleImage Render(string code, string country, BubbleStyle style, uint dpi)
+BubbleImage Render(string code, string country, BubbleStyle style, uint dpi, string variant = "")
 {
-    BubbleImage image = BubbleRenderer.Render(code, country, style, dpi)
+    BubbleImage image = BubbleRenderer.Render(code, country, style, dpi, variant)
         ?? throw new InvalidOperationException($"{code} not drawn");
     made.Add(image);
     return image;
@@ -95,6 +98,38 @@ if (tray)
         Panel(b, $"{(light ? "Light" : "Dark")} taskbar",
             [.. styles.SelectMany(s => layouts.Select(l => $"{s.Name}, {l.Code}"))], columns, cells);
     }
+}
+else if (variants)
+{
+    // as Settings.Variant gives them; a language's own text keeps the short text after it
+    (string Name, string Code, string Country, string Tag, string Variant)[] layouts =
+    [
+        ("BG pho", "BG", "BG", "bg-BG", "pho"), ("BG typ", "BG", "BG", "bg-BG", "typ"), ("one layout", "BG", "BG", "bg-BG", ""),
+        ("EN", "EN", "US", "en-US", ""), ("own text", "БГ", "BG", "bg-BG", "pho"),
+    ];
+    (uint Dpi, string Name)[] scales = [(96, "100 %"), (144, "150 %"), (192, "200 %")];
+    (string Name, Settings Settings)[] looks =
+    [
+        ("Dark, flag and code", new()),
+        ("Dark, code only", new() { Content = ContentChoice.CodeOnly }),
+        ("Dark, flag only", new() { Content = ContentChoice.FlagOnly }),
+        ("Light, flag and code", new() { Theme = ThemeChoice.Light }),
+        ("Light, code only", new() { Theme = ThemeChoice.Light, Content = ContentChoice.CodeOnly }),
+        ("Side bar", new() { LanguageColor = LanguageColorChoice.Bar }),
+        ("Padding 2", new() { Padding = 2 }),
+        ("Padding 12", new() { Padding = 12 }),
+    ];
+    for (int b = 0; b < backdrops.Length; b++)
+        foreach ((uint dpi, string name) in scales)
+        {
+            var cells = new BubbleImage[looks.Length, layouts.Length];
+            for (int l = 0; l < looks.Length; l++)
+                for (int c = 0; c < layouts.Length; c++)
+                    cells[l, c] = Render(layouts[c].Code, layouts[c].Country,
+                        looks[l].Settings.Style(windowsLight: false, null, layouts[c].Tag), dpi, layouts[c].Variant);
+            Panel(b, $"{backdrops[b].Name}, {name}", [.. looks.Select(l => l.Name)], [.. layouts.Select(l => l.Name)],
+                cells);
+        }
 }
 else if (languages)
 {

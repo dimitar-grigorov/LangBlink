@@ -2,7 +2,7 @@ namespace LangBlink.Layouts;
 
 // A keyboard layout as the user sees it, read once per layout by LayoutNames.
 internal sealed class InputLayout(nint hkl, string code, string country, string tag, string languageName,
-    string layoutName)
+    string layoutName, string klid = "")
 {
     // As Windows hands it out: the language id in the low word, the layout in the high one, sign-extended on x64.
     public nint Hkl => hkl;
@@ -23,6 +23,9 @@ internal sealed class InputLayout(nint hkl, string code, string country, string 
 
     // "Bulgarian (Phonetic Traditional)" from the layout's registry entry; empty when it has none.
     public string LayoutName => layoutName;
+
+    // Its key under Keyboard Layouts, 00040402, which keys its settings; empty for a language not installed.
+    public string Klid => klid;
 }
 
 internal enum ChangeReason

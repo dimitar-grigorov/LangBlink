@@ -35,11 +35,13 @@ public class BubbleStyleTests
     }
 
     [Fact]
-    public void TheLanguagesColorIsAnAccentBarByDefault()
+    public void TheLanguagesColorIsOffByDefaultAndASideBarWhenOn()
     {
         BubbleStyle style = new Settings.Settings().Style(windowsLight: false, null, "ru-RU");
-        Assert.Equal(Russian, style.Bar);
+        Assert.Null(style.Bar);
         Assert.Equal(BubbleStyle.DarkBackground, style.Background);
+        style = new Settings.Settings { LanguageColor = LanguageColorChoice.Bar }.Style(windowsLight: false, null, "ru-RU");
+        Assert.Equal(Russian, style.Bar);
     }
 
     // background, text setting; the text drawn

@@ -11,13 +11,23 @@ LangBlink when you sign in to Windows and whether to launch it now.
 LangBlink runs on Windows 10 (version 1607 or later) and Windows 11, 64-bit. It needs no .NET runtime or other
 package.
 
-The first time you start it, the settings window opens with a short note on where the tray icon is.
+The first time you start it, the bubble shows your current language and a notification says that the tray icon
+may be under the ^ arrow by the clock. Click the notification to open the settings. Starting LangBlink again while it
+runs opens the settings.
 
 ## The bubble
 
 When the keyboard layout changes, a bubble with the flag and the language code (EN, BG, DE...) appears, stays for
 under a second and fades out. It never takes the focus, and clicks pass through it. It also appears when you
 switch to a window that uses another language. It stays hidden over full-screen games and in presentation mode.
+
+A switch between two layouts of one language, such as Bulgarian Phonetic and Bulgarian Typewriter, shows the bubble
+too. While a language has two or more layouts in Windows, a small lowercase text after the code tells them apart:
+"BG pho", "BG typ". It is the first three letters of what the layout's name adds to the language's, "Bulgarian
+(Phonetic Traditional)" giving "pho"; two that would read the same take the first letters of their words instead
+("pho" and "ptr" for Phonetic and Phonetic Traditional). A layout named just like the language, such as
+"Bulgarian", shows the code alone. A language with one layout shows the code alone. You can set each layout's text
+on the Languages tab. The tray icon shows the code or the flag only; its tooltip names the layout.
 
 ## The tray icon
 
@@ -67,21 +77,29 @@ on any tab. It hides while the window is minimized and comes back when you resto
 | Setting | Default | Choices |
 |---|---|---|
 | Colors | Dark | Dark, Light, Follow Windows (the Windows app mode), Custom (your own background and text color) |
-| Language color | Accent bar | None, or a color per language as an accent bar, a tint of the background, or the border |
+| Language color | Off | Off, or each language's color as a Side bar before the flag, a Tinted background, or a Colored border |
 | Background opacity | 85 % | 0 to 100 % |
 | Border | 0 px | 0 to 4 px, more on a scaled display |
 | Flag size, Text size | 16 pt, 18 pt | 8 to 48 pt |
+| Padding | 6 px | 0 to 20 px of background above and below the flag and text; the sides get about twice as much |
 
 Under a Windows contrast theme the bubble uses the theme's colors.
 
 ### Languages
 
-One row for each keyboard language installed in Windows, with its color, text, flag and whether it shows. Select
-one to give it its own color, its own text (up to six characters, such as БГ), its flag (automatic, none, or
-another country's), or no bubble at all. The settings follow the language, not the layout's place in the list; a
-language removed from Windows keeps them until you reset it. "Reset this language" clears the selected language's
-own settings, "Reset all languages" every language's; Cancel brings them back. A language you add in Windows while
-the window is open shows in the list at once.
+One row for each keyboard language installed in Windows, with its color, text and flag. Select one to give it its
+own color, its own text (up to six characters, such as БГ) and its flag (automatic, none, or another country's). The
+settings follow the language, not the layout's place in the list; a language removed from Windows keeps them until
+you reset it.
+
+A language with two or more layouts has a row for each of them, indented under it, which shows the code with the
+layout's short text. Select one to set that layout's own short text in Text (up to six characters; empty for the
+automatic one, which the hint names). Color and flag stay the language's. A language's own text, such as БГ, stays
+in place of the code, with the layout's text after it.
+
+"Reset this language" clears the selected language's own settings, its layouts' included, "Reset all languages"
+every language's; Cancel brings them back. A language or layout you add in Windows while the window is open shows
+in the list at once.
 
 Automatic colors are the same for a language everywhere (English is always blue) and readable on every theme.
 
@@ -138,7 +156,8 @@ The options for tests are in [DEVELOPMENT.md](DEVELOPMENT.md#running-for-tests).
 
 ## Where things are kept
 
-- Settings: `HKCU\Software\LangBlink`, each language's under `Languages\<tag>` there. Only values that differ from
+- Settings: `HKCU\Software\LangBlink`, each language's under `Languages\<tag>` there and each of its layouts' under
+  `Languages\<tag>\Layouts\<KLID>`, the layout's id as Windows names it (00040402). Only values that differ from
   the defaults are stored, so a new version's better defaults reach you. Deleting the key while LangBlink is closed
   resets everything.
 - Start with Windows: the `LangBlink` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.

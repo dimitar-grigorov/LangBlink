@@ -16,8 +16,7 @@ internal static class Tuning
     // While the user gives input.
     public const uint ActivePollMs = 50;
 
-    // After IdleAfterMs without input only the time of the last input is read, so the first switch after a pause shows
-    // up to one IdlePollMs late.
+    // After a minute without input the first switch shows up to one IdlePollMs late.
     public const uint IdleAfterMs = 60_000;
     public const uint IdlePollMs = 250;
 
@@ -55,8 +54,7 @@ internal static class Tuning
     // How long a process started by an update waits for the one it replaces (UPDATE-PROTOCOL.md, "Installing").
     public const uint RestartWaitMs = 10_000;
 
-    // The first automatic check comes UpdateFirstMs plus up to UpdateSpreadMs after the start, so that machines started
-    // together do not ask together; then the timer looks once an hour whether one is due.
+    // The spread keeps machines started together from asking together; then an hourly look whether a check is due.
     public const uint UpdateFirstMs = 60_000;
     public const uint UpdateSpreadMs = 240_000;
     public const uint UpdateTickMs = 3_600_000;
@@ -64,12 +62,16 @@ internal static class Tuning
     // How often an update installed without asking looks whether the user is away, and a question whether input paused.
     public const uint UpdateAwayTickMs = 60_000;
 
-    // With the tray icon hidden, the update question opens on its own only after this long without input, so that it
-    // does not catch keys typed for another window.
+    // With the tray icon hidden the update question waits for this long without input, so it catches no keys.
     public const uint UpdateAskIdleMs = 10_000;
 
     // WinHTTP's calls and the hash, nothing deep.
     public const int WorkerStackBytes = 256 * 1024;
+
+    // By the icon's side: the predecessor's tile corner, a flag corner less round than the bubble's, letters that do not touch.
+    public const int TrayTileRadiusOf32 = 6;
+    public const int TrayFlagRadiusEvery = 12;
+    public const int TrayLetterSpacingEvery = 16;
 
     // In the update question; the page has the whole notes.
     public const int NotesShownChars = 600;
