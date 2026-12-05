@@ -21,8 +21,6 @@ Get `LangBlink-Setup.exe` from the [latest release](https://github.com/dimitar-g
 and run it. It installs for the current user and needs no admin rights. `LangBlink.exe` also runs on its own from
 any folder. Windows 10 and 11, 64-bit.
 
-**Not released yet.** This page describes the first release.
-
 ## Features
 
 - The bubble shows on the monitor of the window you work in, never takes the focus, and clicks pass through it.
