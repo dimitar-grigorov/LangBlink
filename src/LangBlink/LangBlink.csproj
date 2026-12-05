@@ -8,6 +8,8 @@
     <ApplicationManifest>Assets\app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Otherwise the SDK appends +<commit hash> to the product version in the exe's version resource -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Windows 10 and later only; a versioned TFM would pull in the WinRT projections -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>

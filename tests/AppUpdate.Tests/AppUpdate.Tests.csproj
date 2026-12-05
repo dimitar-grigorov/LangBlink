@@ -1,18 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <!-- Windows: the registry state's test reads and cleans its scratch key with Microsoft.Win32.Registry -->
     <TargetFramework>net11.0-windows</TargetFramework>
   </PropertyGroup>
-
-  <ItemGroup>
-    <Using Include="Xunit" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="xunit.v3" />
-  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AppUpdate\AppUpdate.csproj" />

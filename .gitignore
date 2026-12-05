@@ -4,4 +4,9 @@ obj/
 .vs/
 *.user
 TestResults/
-node_modules/
+/tools/scripts/node_modules/
+*.log.old
+*.binlog
+*.rsuser
+.idea/
+.vscode/

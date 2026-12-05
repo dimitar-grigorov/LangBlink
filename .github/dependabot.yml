@@ -14,3 +14,10 @@ updates:
     groups:
       nuget:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /tools/scripts
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]

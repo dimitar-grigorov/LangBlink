@@ -12,9 +12,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- The line above covers the compiler, NuGet and ILC; this one also the SDK's and the native linker's warnings -->
     <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
-    <Deterministic>true</Deterministic>
-    <!-- Otherwise the SDK appends +<commit hash> to the product version -->
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
 </Project>

@@ -5,7 +5,7 @@ LangBlink is C# on .NET 11, compiled with NativeAOT into one exe that calls plai
 ## Build and test
 
 Windows x64 with the .NET 11 SDK and the Visual Studio 2022 C++ build tools, which NativeAOT links with (admin
-rights once). Node, Git and `gh` are needed only for the helper scripts and releases.
+rights once). Node 22.2 or newer, Git and `gh` are needed only for the helper scripts and releases.
 
 ```
 winget install --id Microsoft.DotNet.SDK.11

@@ -38,7 +38,7 @@ static unsafe class WindowDriver
     const uint TimeoutMs = 5000;
 
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint Size, Time; }
+    [StructLayout(LayoutKind.Sequential)] internal struct LASTINPUTINFO { public uint Size, Time; }
     [StructLayout(LayoutKind.Sequential)] struct MSG { public nint Hwnd; public uint Message; public nuint WParam; public nint LParam; public uint Time; public int X, Y; }
     [StructLayout(LayoutKind.Sequential)]
     struct WNDCLASSEXW
@@ -78,13 +78,13 @@ static unsafe class WindowDriver
     [DllImport("gdi32.dll")] static extern bool DeleteObject(nint obj);
     [DllImport("gdi32.dll")] static extern bool DeleteDC(nint dc);
     [DllImport("gdi32.dll")] static extern bool GdiFlush();
-    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+    [DllImport("user32.dll")] internal static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
     [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformationW(nint server, int session, int infoClass, out nint buffer, out int bytes);
     [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(nint memory);
     [DllImport("user32.dll")] static extern ushort RegisterClassExW(in WNDCLASSEXW wc);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern nint CreateWindowExW(uint exStyle, string cls, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
-    [DllImport("user32.dll")] static extern bool DestroyWindow(nint hwnd);
+    [DllImport("user32.dll")] internal static extern bool DestroyWindow(nint hwnd);
     [DllImport("user32.dll")] static extern nint DefWindowProcW(nint hwnd, uint msg, nuint wp, nint lp);
     [DllImport("user32.dll")] static extern bool PeekMessageW(out MSG msg, nint hwnd, uint min, uint max, uint remove);
     [DllImport("user32.dll")] static extern nint DispatchMessageW(in MSG msg);

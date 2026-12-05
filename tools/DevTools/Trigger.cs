@@ -5,15 +5,12 @@ using System.Runtime.InteropServices;
 
 static class TriggerNative
 {
-    [StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     [StructLayout(LayoutKind.Sequential)] public struct MSG { public IntPtr hwnd; public uint message; public UIntPtr wParam; public IntPtr lParam; public uint time; public int x, y; }
 
-    [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO p);
     [DllImport("user32.dll")] public static extern int GetKeyboardLayoutList(int n, [Out] IntPtr[]? list);
     [DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(uint thread);
     [DllImport("user32.dll")] public static extern IntPtr ActivateKeyboardLayout(IntPtr hkl, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateWindowExW(uint ex, string cls, string title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
-    [DllImport("user32.dll")] public static extern bool DestroyWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool PeekMessageW(out MSG m, IntPtr h, uint min, uint max, uint remove);
@@ -29,16 +26,16 @@ static class Trigger
 
     static uint IdleMs()
     {
-        var li = new TriggerNative.LASTINPUTINFO { cbSize = 8 };
-        TriggerNative.GetLastInputInfo(ref li);
-        return unchecked((uint)Environment.TickCount - li.dwTime);
+        var li = new LASTINPUTINFO { Size = 8 };
+        WindowDriver.GetLastInputInfo(ref li);
+        return unchecked((uint)Environment.TickCount - li.Time);
     }
 
     static uint LastInputTick()
     {
-        var li = new TriggerNative.LASTINPUTINFO { cbSize = 8 };
-        TriggerNative.GetLastInputInfo(ref li);
-        return li.dwTime;
+        var li = new LASTINPUTINFO { Size = 8 };
+        WindowDriver.GetLastInputInfo(ref li);
+        return li.Time;
     }
 
     // Sleeps while pumping messages so the window stays responsive; false if aborted.
@@ -110,7 +107,7 @@ static class Trigger
         finally
         {
             TriggerNative.ActivateKeyboardLayout(orig, 0);
-            TriggerNative.DestroyWindow(hwnd);
+            WindowDriver.DestroyWindow(hwnd);
             Console.WriteLine($"Restored layout {Hex(TriggerNative.GetKeyboardLayout(0))}.");
         }
     }

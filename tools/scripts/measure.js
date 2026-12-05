@@ -8,6 +8,7 @@
 //                                                         security software injects
 const { execFileSync } = require('child_process');
 const fs = require('fs');
+const path = require('path');
 
 const MB = 1024 * 1024;
 
@@ -126,7 +127,8 @@ if (require.main === module) {
   if (!opt.every) {
     console.log(table(snapshot(names, opt.pid, opt.dll)));
   } else {
-    const csv = opt.csv || `measure-${Date.now()}.csv`;
+    const csv = opt.csv || path.join(__dirname, '..', '..', 'bin', 'measure', `measure-${Date.now()}.csv`);
+    fs.mkdirSync(path.dirname(csv), { recursive: true });
     if (!fs.existsSync(csv)) fs.writeFileSync(csv, 'time,elapsed_s,process,instances,private_ws_mb,commit_mb,dll\n');
     const t0 = Date.now();
     const tick = () => {
