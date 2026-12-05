@@ -454,17 +454,15 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
   `.old` and `.new` leftovers and the folder when empty, and asks "Also delete your LangBlink settings?" (default
   No; only when the settings key or the log folder exists), which removes `HKCU\Software\LangBlink` and the log
   folder.
-- `THIRD-PARTY-NOTICES.txt` is installed beside the exe. The licence is GPL-3.0; the repository has no `LICENSE`
-  file yet, so the installer's line for it stays commented out.
+- `LICENSE.txt` (GPL-3.0) and `THIRD-PARTY-NOTICES.txt` are installed beside the exe.
 
 ## Build, CI and release
 
 - `build`, `build test`, `build setup` and `build smoke` are described in [DEVELOPMENT.md](DEVELOPMENT.md#build),
   with the version's one home and the tag check. Warnings are errors, including trim and AOT warnings.
-- The build, the tests, the setup, the release and CI run on dotnet and MSBuild only, no JavaScript (decided
-  2026-12-05): `Build.proj` holds the steps, `tools/manifest.cs` writes `update.json`, the tests host the fake
-  update server in-process, and Inno Setup's compiler comes from a pinned NuGet package. Node stays for the
-  development helpers. The repository is GPL-3.0.
+- The build, the tests, the setup, the release and CI run on dotnet and MSBuild only, no JavaScript:
+  `Build.proj` holds the steps, `tools/manifest.cs` writes `update.json`, the tests host the fake update server
+  in-process, and Inno Setup's compiler comes from a pinned NuGet package. Node stays for the development helpers.
 - Publish settings measured on the prototype (2026-12-04): size optimisation, invariant globalization, system
   resource keys, workstation non-concurrent GC, `System.GC.HeapHardLimit` 32 MB, `IlcDehydrate=false`, no stack
   trace data, no event source, no debugger support, `ControlFlowGuard=Guard` (its cost is in DEVELOPMENT.md).

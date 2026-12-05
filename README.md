@@ -102,3 +102,7 @@ Windows are in [DEVELOPMENT.md](docs/DEVELOPMENT.md); the design is in [ARCHITEC
 
 C# on .NET 11, compiled ahead of time into one native exe; plain Win32 and GDI. Flags from
 [flag-icons](https://github.com/lipis/flag-icons) (MIT).
+
+## Licence
+
+[GPL-3.0](LICENSE).

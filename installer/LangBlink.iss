@@ -42,8 +42,7 @@ DeleteSettings=Also delete your LangBlink settings?
 [Files]
 Source: "{#Exe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
-; LICENCE: once the licence is chosen, its file goes here:
-; Source: "{#Root}LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "{#Root}LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\LangBlink"; Filename: "{app}\LangBlink.exe"
