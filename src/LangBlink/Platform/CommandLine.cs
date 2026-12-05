@@ -9,6 +9,8 @@ internal enum CommandAction { Run, OpenSettings, Exit, Help }
 internal sealed class CommandLine
 {
     public CommandAction Action { get; init; }
+    // --autostart: the start at sign-in, which the Run value carries; it shows no welcome and opens no window.
+    public bool Autostart { get; init; }
     public bool Log { get; init; }
     // Null for the default place.
     public string? LogPath { get; init; }
@@ -29,7 +31,7 @@ internal sealed class CommandLine
     public static CommandLine Parse(ReadOnlySpan<string> args)
     {
         var action = CommandAction.Run;
-        bool log = false;
+        bool log = false, autostart = false;
         string? logPath = null, profile = null, dump = null, error = null;
         ushort[]? simulate = null;
         uint every = 0, count = 0;
@@ -47,6 +49,9 @@ internal sealed class CommandLine
                     break;
                 case "--help" or "-h" or "/?":
                     action = CommandAction.Help;
+                    break;
+                case "--autostart":
+                    autostart = true;
                     break;
                 case "--log":
                     log = true;
@@ -78,7 +83,7 @@ internal sealed class CommandLine
             error = every != 0 ? "--every" : "--count";
         return new()
         {
-            Action = action, Log = log, LogPath = logPath, Profile = profile, Simulate = simulate, EveryMs = every,
+            Action = action, Autostart = autostart, Log = log, LogPath = logPath, Profile = profile, Simulate = simulate, EveryMs = every,
             Count = count, Dump = dump, Error = error,
         };
     }

@@ -68,7 +68,7 @@ bin\LangBlink.exe --profile test --exit                                         
   <window class> ...` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages, for that
   profile's instance only; `WinTest` without arguments lists the commands. The settings window's control ids: tabs
   100 (`set` 0 or 1), "Reset all to defaults" 101, a setting's row 200 plus its index in `Schema.Rows` (Content 201,
-  Opacity 205), a row's button 300 plus that index ("Open log folder" 317). `list <class>` prints the controls in Z order with
+  Opacity 205), a row's button 300 plus that index ("Open log folder" 317, the tray hint's link 315), the welcome's buttons 102 and 103. `list <class>` prints the controls in Z order with
   place and "hidden"; `send <class> <message> [wparam]` sends a message without a pointer. `idle <s>` waits until
   there has been no input for that long; `state` prints the lock and display state and exits 0 only when a bubble
   can show (unlocked, display on).
@@ -76,7 +76,7 @@ bin\LangBlink.exe --profile test --exit                                         
   `%TEMP%\claude\langblink-live\<profile>` (no security DLLs there), one instance with its own log, a reading of
   that process 3 s after each state, and always `--exit`, the profile's key deleted and a check that no instance is
   left. Checks: `start`, `settings` (both tabs' screenshots, a change, Reset, close), `cycle [n]` (open and close
-  n times), `bubbles` (on its own); `--series` reads from 1 to 60 s after each state. About 14 s for `start
+  n times), `bubbles` and `welcome` (each on its own; the others start with `--autostart`, so no welcome); `--series` reads from 1 to 60 s after each state. About 14 s for `start
   settings`, against about a minute for the earlier scratch scripts.
 - `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
   http://127.0.0.1:8765/update.json?mode=good` (not built yet, step 12); the modes are in

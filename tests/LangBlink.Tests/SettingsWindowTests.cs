@@ -24,9 +24,37 @@ public class SettingsWindowTests
     public void TheButtonSitsBelowTheTabsWithTheSameMarginAround(uint dpi, int margin, int width, int height)
     {
         var tabs = new Size(400, 500);
-        Rectangle button = SettingsWindow.ResetBounds(tabs, dpi);
+        Assert.Equal(margin, SettingsWindow.TabsTop(0, dpi));
+        Rectangle button = SettingsWindow.ResetBounds(tabs, margin, dpi);
         Assert.Equal(new Rectangle(margin, margin + 500 + margin, width, height), button);
-        Assert.Equal(new Size(400 + 2 * margin, button.Bottom + margin), SettingsWindow.ClientSize(tabs, dpi));
+        Assert.Equal(new Size(400 + 2 * margin, button.Bottom + margin), SettingsWindow.ClientSize(tabs, margin, dpi));
+    }
+
+    [Theory]
+    [InlineData(96, 8)]
+    [InlineData(144, 12)]
+    public void TheWelcomePushesTheTabsDownAndMakesTheWindowTaller(uint dpi, int margin)
+    {
+        var tabs = new Size(400, 500);
+        int top = SettingsWindow.TabsTop(120, dpi);
+        Assert.Equal(margin + 120 + margin, top);
+        Assert.Equal(margin + 120 + margin + 500 + margin, SettingsWindow.ResetBounds(tabs, top, dpi).Y);
+        Assert.Equal(SettingsWindow.ClientSize(tabs, margin, dpi).Height + 120 + margin,
+            SettingsWindow.ClientSize(tabs, top, dpi).Height);
+    }
+
+    [Theory]
+    [InlineData(96, 4, 8, 160, 75, 23)]
+    [InlineData(144, 6, 12, 240, 113, 35)]
+    public void TheWelcomeIsItsTitleItsTextAndTheButtonsAtTheRightUnderThem(uint dpi, int textGap, int gap,
+        int taskbarWidth, int okWidth, int height)
+    {
+        Rectangle[] boxes = WelcomeBar.Place(new Point(8, 8), 400, 16, 60, dpi);
+        Assert.Equal(new Rectangle(8, 8, 400, 16), boxes[0]);
+        Assert.Equal(new Rectangle(8, 24 + textGap, 400, 60), boxes[1]);
+        int y = boxes[1].Bottom + gap;
+        Assert.Equal(new Rectangle(408 - okWidth, y, okWidth, height), boxes[3]);
+        Assert.Equal(new Rectangle(408 - okWidth - gap - taskbarWidth, y, taskbarWidth, height), boxes[2]);
     }
 
     [Fact]

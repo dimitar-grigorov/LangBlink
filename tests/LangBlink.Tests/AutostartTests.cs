@@ -40,13 +40,17 @@ public sealed class AutostartTests : IDisposable
         Assert.False(scratch.Exists("Run"));
     }
 
+    // the installer writes and compares the same form
+    const string Command = "\"" + Exe + "\" --autostart";
+
     [Fact]
-    public void OnWritesTheQuotedExe()
+    public void OnWritesTheQuotedExeThatStartsAtSignIn()
     {
         Assert.True(autostart.Set(true));
         Assert.True(autostart.Enabled);
         Assert.True(autostart.PointsHere);
-        Assert.Equal("\"" + Exe + "\"", scratch.Value(Name, "Run"));
+        Assert.Equal(Command, scratch.Value(Name, "Run"));
+        Assert.Equal(Command, autostart.Command);
         using RegistryKey run = scratch.Open("Run");
         Assert.Equal(RegistryValueKind.String, run.GetValueKind(Name));
     }
@@ -109,15 +113,30 @@ public sealed class AutostartTests : IDisposable
         Assert.False(autostart.PointsHere);
         Assert.True(autostart.Repair());
         Assert.True(autostart.PointsHere);
-        Assert.Equal("\"" + Exe + "\"", scratch.Value(Name, "Run"));
+        Assert.Equal(Command, scratch.Value(Name, "Run"));
         Assert.False(autostart.Repair());
     }
 
     [Fact]
     public void TheSameExeInAnotherCaseIsThisOne()
     {
-        Run("\"" + Exe.ToUpperInvariant() + "\"");
+        Run(Command.ToUpperInvariant());
         Assert.True(autostart.PointsHere);
+        Assert.False(autostart.Repair());
+    }
+
+    // values written before the welcome, and one written by hand
+    [Theory]
+    [InlineData("\"" + Exe + "\"")]
+    [InlineData(Exe)]
+    [InlineData("\"" + Exe + "\" --log")]
+    public void ThisExeInAnotherFormGetsTheArgumentAndKeepsTaskManagersSwitch(string command)
+    {
+        Run(command);
+        Approve(3);
+        Assert.True(autostart.Repair());
+        Assert.Equal(Command, scratch.Value(Name, "Run"));
+        Assert.False(autostart.Enabled);
         Assert.False(autostart.Repair());
     }
 

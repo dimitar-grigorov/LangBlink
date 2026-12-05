@@ -215,3 +215,5 @@ SystemParametersInfo
 HIGHCONTRASTW
 GetDriveType
 DRIVE_REMOTE
+WC_LINK
+NM_CLICK

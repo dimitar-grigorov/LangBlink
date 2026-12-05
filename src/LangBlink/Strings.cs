@@ -13,7 +13,8 @@ internal static class Strings
     public const string MenuSettings = "Settings...";
     public const string MenuExit = "Exit";
 
-    // --profile, --simulate, --every, --count and --dump are left out on purpose: they are for tests.
+    // --profile, --simulate, --every, --count and --dump are left out on purpose: they are for tests; --autostart is
+    // for the Run value.
     public const string Usage =
         "LangBlink shows the keyboard language for a moment when it changes.\n\n" +
         "LangBlink.exe [--settings | --exit] [--log [file]]\n\n" +
@@ -44,6 +45,15 @@ internal static class Strings
     public const string SettingsTitle = "LangBlink settings";
     // On every tab; "&" marks its mnemonic, which the labels' automatic ones leave alone.
     public const string ButtonReset = "&Reset all to defaults";
+
+    // The bar on top of the settings window at the first start the user makes; the title is in bold.
+    public const string WelcomeTitle = "LangBlink is running.";
+    public const string WelcomeText =
+        "It shows the keyboard language for a moment when you switch it. Its icon is with the hidden icons: click ^ " +
+        "next to the clock. To keep it in view, drag it onto the taskbar, or turn on LangBlink under Other system tray " +
+        "icons in the taskbar settings.";
+    public const string ButtonTaskbarSettings = "Open taskbar settings";
+    public const string ButtonOk = "OK";
 
     // The settings: tabs, groups, then each setting with its choices. Schema.cs puts them in order.
     public const string TabBasic = "Basic";
@@ -109,8 +119,10 @@ internal static class Strings
     public const string TrayHidden = "Hidden";
     public const string TrayCode = "Language code";
     public const string TrayFlag = "Flag";
-    public const string HintTrayHidden =
-        "To open the settings while the icon is hidden, start LangBlink again from the Start menu.";
+    // <a> marks the link, which opens the taskbar settings.
+    public const string HintTrayIcon =
+        "Can't see the icon? <a>Open taskbar settings</a>\n" +
+        "While it is hidden, start LangBlink again from the Start menu to open the settings.";
 
     public const string LabelUpdateAutomatically = "Install updates without asking";
     public const string LabelDiagnosticLog = "Write a diagnostic log";

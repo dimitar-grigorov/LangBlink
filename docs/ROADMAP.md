@@ -10,8 +10,7 @@ hand and it works (owner check 3). Waiting for the owner: the hand check of step
 the owner asked for (2026-12-04) marked its changes to the plan "review" below. The comment and document pass is
 done (2026-12-04). Next, one agent at a time (the owner): the second review and its fix sitting are done
 (2026-12-05), and so are the faster live checks (`tools/live.js`, 2026-12-05). The settings window's memory growth is
-fixed (2026-12-05). Next: the first-run welcome (step 9, owner's note, the owner
-said yes), then steps 12 to 14. One local commit per verified step, never a push (the owner, 2026-12-04, for
+fixed and the first-run welcome built (2026-12-05). Next: steps 12 to 14. One local commit per verified step, never a push (the owner, 2026-12-04, for
 this session). The owner's goal for the morning of 2026-12-05: a working app with most features done, short and
 well-kept documents, a well-ordered project.
 `reference/gnome/` is the look to copy; the owner removes it later. The design is in
@@ -106,7 +105,7 @@ Done 2026-12-04. The setup is for the owner's machine only until step 12 is done
 
 ### 9. Settings window: look, Advanced tab, the rest of the tray
 
-Done 2026-12-04. Not built: the first-run welcome below.
+Done 2026-12-04, the first-run welcome 2026-12-05.
 
 - **Memory after closing:** 2.2 MB 30 s after closing the window, at the target (1.7 before opening + 0.5;
   DEVELOPMENT.md). Far inside the owner's limits (ARCHITECTURE.md, Memory budget), so the window stays in the
@@ -114,22 +113,16 @@ Done 2026-12-04. Not built: the first-run welcome below.
   fixed with a `GC.Collect()` at close (about 80 µs); flat over 50 opens since (DEVELOPMENT.md).
 - **Not seen at run time:** 125 to 200 % (one monitor at 100 %, and a posted `WM_DPICHANGED` is not delivered), a
   real contrast theme, Ctrl+Tab, the notice's toast. All in owner check 4.
-- **Owner's note (2026-12-04): show that LangBlink started, and help get its icon visible.** Windows 11 puts a
-  new tray icon among the hidden ones (under ^), so after an install nobody sees that LangBlink runs; not at every
-  sign-in; done the way well-made apps do it, no hack. The owner said yes to this proposal as written
-  (2026-12-04, late evening); a small sitting builds it before step 12:
-  - The first start the user makes (the setup's "Launch LangBlink now" or the Start menu; the `Run` value gets an
-    `--autostart` argument to tell them apart, the repair at start adds it to an old value) opens the settings
-    window with a welcome bar on top, once, plus a preview bubble. Text: "LangBlink is running. It shows the keyboard
-    language for a moment when you switch it. Its icon is with the hidden icons: click ^ next to the clock. To keep
-    it in view, drag it onto the taskbar, or turn on LangBlink under Other system tray icons in the taskbar
-    settings." Buttons "Open taskbar settings" (`ms-settings:taskbar`) and "OK". A stored flag records that it
-    was shown. EarTrumpet, Twinkle Tray, Greenshot and PowerToys show a first-run window once in the same way.
-  - The tray icon row on the Advanced tab always carries "Can't see the icon? Open taskbar settings".
-  - No reading or writing of `HKCU\Control Panel\NotifyIconSettings`: Microsoft's notification area guidelines
-    say only the user promotes an icon and a program has no way to do it; a tray balloon is for asynchronous news,
-    is transient on Windows 11 and dropped in quiet time. Greenshot's welcome window has a button that writes
-    `IsPromoted` 1, and its own PR #1551 (October 2026) reports Explorer ignoring that on Insider build 26300.
+- **First-run welcome** (the owner's yes, 2026-12-04; design in ARCHITECTURE.md, Tray): done 2026-12-05 (612
+  tests; exe 1,297,920 bytes, +11 KB; 1.65 MB at start with `--autostart`; screenshot
+  `D:\Open Source\LangBlink\bin\settings-welcome.png`). Not seen: the preview bubble (session locked), keyboard,
+  contrast, other DPIs, the installer run. A copy that never recorded the flag (the owner's) shows it once after
+  the upgrade.
+- **Open:** the tab control is sometimes unpainted in a screenshot of a window opened right at start (2 of 12
+  starts, before the welcome too; all captured while the session was locked, so a real screen may not show it).
+  With the bar the window is 646 px high at 96 DPI; at 175 % on a 1080p screen it would pass the work area and
+  hide "Reset all to defaults" until OK (worked out, not seen): clamp to the work area or put the rows in a
+  scrolling page if owner check 4 shows it.
 
 > **Owner check 4: the settings window.**
 > *What it is about:* the window has two tabs. Basic: where the indicator appears, its content (flag and code,
@@ -170,8 +163,6 @@ the documents brought in line with the code.
 
 - **Not seen at run time:** no bubble since this sitting (the session was locked), the high contrast bubble only
   on the contact sheet. The next live check covers both.
-- **For the first-run welcome:** the setup's `AutostartHere` matches the exact quoted exe; when the `Run` value
-  gets `--autostart`, the setup writes and compares that form too.
 - **README.md** still describes "Check for updates" as built; step 14's README rewrite settles it.
 - **Tests:** the review's list of tests to remove or merge (about 137 of 574 cases, 24 methods, 300 lines) waits
   for the owner: `D:\Open Source\LangBlink\REVIEW-tests.md`. Missing and worth more: `TrayIcon` state, `App`'s

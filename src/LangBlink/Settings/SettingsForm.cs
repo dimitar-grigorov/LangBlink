@@ -35,8 +35,8 @@ internal sealed unsafe class SettingsForm
     const int Indent = 12, LabelWidth = 150, EditWidth = 64, UnitGap = 6, UnitWidth = 90, ChoiceWidth = 210;
     // a text beside an edit starts this much lower to share its base line; a combo box's height is its open list's
     const int TextDrop = 4, TextHeight = 17, ListHeight = 200;
-    // a hint is two lines of text under its row; a row's button ends at the page's right edge
-    const int HintGap = 4, HintHeight = 32, ButtonWidth = 120;
+    // a hint is three lines of text under its row; a row's button ends at the page's right edge
+    const int HintGap = 4, HintHeight = 48, ButtonWidth = 120;
     public const int PageWidth = Indent + LabelWidth + ChoiceWidth;
 
     // In creation order, which is the tab order. others: texts on every tab, whose mnemonics the labels leave alone.
@@ -180,6 +180,14 @@ internal sealed unsafe class SettingsForm
             ? Schema.Rows[index] : null;
     }
 
+    // A link reports a click and Enter alike as NM_CLICK.
+    public static SettingRow? Linked(int id, uint code)
+    {
+        int index = id - IdButtonFirst;
+        return code == NM_CLICK && index >= 0 && index < Schema.Rows.Length && Schema.Rows[index].HintLinks
+            ? Schema.Rows[index] : null;
+    }
+
     // A title has only the label, a check box only the input.
     sealed class Controls
     {
@@ -233,8 +241,10 @@ internal sealed unsafe class SettingsForm
             }
             if (line.Row is { Button.Length: > 0 })
                 c.Button = Child("BUTTON", line.Row.Button, WINDOW_STYLE.WS_TABSTOP, IdButtonFirst + line.Index);
+            // a link is reached with Tab and pressed with Enter; it has the button's id, as the row has one or the other
             if (line.Row is { Hint.Length: > 0 })
-                c.Hint = Child("STATIC", line.Row.Hint, 0);
+                c.Hint = line.Row.HintLinks ? Child(WC_LINK, line.Row.Hint, WINDOW_STYLE.WS_TABSTOP, IdButtonFirst + line.Index)
+                    : Child("STATIC", line.Row.Hint, 0);
         }
     }
 
