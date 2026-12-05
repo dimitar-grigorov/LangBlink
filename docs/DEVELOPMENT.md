@@ -9,8 +9,7 @@ winget install --id Git.Git
 winget install --id Microsoft.DotNet.SDK.11          11.0.100 used; global.json pins it
 winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
                                                       the NativeAOT linker: VC tools and a Windows 11 SDK (17.14 with SDK 26100 used)
-winget install --id OpenJS.NodeJS.LTS                build and test scripts (24.x used)
-winget install --id JRSoftware.InnoSetup             only for "build setup" (6.7.1 used, user scope)
+winget install --id OpenJS.NodeJS.LTS                only the development helpers live.js, measure.js, flags.js (24.x used)
 winget install --id GitHub.cli                       releases, CI logs, "gh attestation verify"
 ```
 
@@ -23,25 +22,37 @@ building LangCue (not on PATH of agent processes).
 Helper scripts are Node `.js`, never `.ps1`: company policy blocks unsigned PowerShell 5.1 scripts.
 Line endings are LF in the repository and the working tree; `*.cmd` is CRLF.
 
-Network use of the tool chain: nuget.org on restore (CsWin32, the ILCompiler pack, xUnit), the npm registry only
-when `tools/flags.js` regenerates the flags, github.com for git and `gh`. The test platform that xUnit v3 brings
-has a telemetry extension; `tools/build.js` turns it and the dotnet CLI's telemetry off
+Network use of the tool chain: nuget.org on restore (CsWin32, the ILCompiler pack, xUnit, Inno Setup), the npm
+registry only when `tools/flags.js` regenerates the flags, github.com for git and `gh`. The test platform that xUnit
+v3 brings has a telemetry extension; `build.cmd` and the workflows turn it and the dotnet CLI's telemetry off
 (`TESTINGPLATFORM_TELEMETRY_OPTOUT`, `DOTNET_CLI_TELEMETRY_OPTOUT`, either one suffices per Microsoft's
 "Microsoft.Testing.Platform telemetry" page, read 2026-12-04). This machine also sets the second for the user.
 
 ## Build
 
-`build.cmd` runs `node tools/build.js` (`.\build test` in PowerShell); the arguments combine:
+`build.cmd` runs `dotnet msbuild Build.proj -restore -t:<targets>` (`.\build test` in PowerShell); the arguments
+combine. The build, the tests, the setup, the release and CI need only the .NET SDK and the C++ build tools: no Node.
 
 ```
-build                  bin\LangBlink.exe and its .pdb: dotnet publish src/LangBlink -c Release -r win-x64, NativeAOT
+build                  bin\LangBlink.exe and its .pdb: dotnet publish src/LangBlink -c Release, NativeAOT for win-x64
 build test             also dotnet test for the test projects of LangBlink.slnx
 build setup            also bin\LangBlink-Setup.exe from installer\LangBlink.iss
+build smoke            also runs the published exe as CI does (three bubbles, so not part of "build test")
+build --version 99.0.0 the exe with that version into bin\99.0.0\, never over bin\LangBlink.exe; not with setup
 ```
 
-Close LangBlink before building: a running `bin\LangBlink.exe` cannot be overwritten, and the script says so.
-Warnings are errors, including the trim and AOT analysers' and the native linker's. The version lives in
-`Directory.Build.props` only; `node tools/version.js --check v1.2.3` fails a tag that differs. The tests reach the
+`Build.proj` has the targets: `Publish`, `Test`, `Smoke`, `Setup`, `Manifest` (`bin\update.json` through
+`tools/manifest.cs`, for the tag in `-p:Tag`), `CheckTag` and `Size`. Close LangBlink before building: a running
+`bin\LangBlink.exe` cannot be overwritten, and the build says so. Warnings are errors, including the trim and AOT
+analysers' and the native linker's. The version lives in `Directory.Build.props` only;
+`dotnet msbuild Build.proj -t:CheckTag -p:Tag=v1.2.3` fails a tag that differs.
+
+`build setup` takes Inno Setup's compiler from the NuGet package `Tools.InnoSetup`, pinned in `Build.proj`: an
+unofficial repack by Václav Slavík whose files are byte for byte those of Inno Setup 6.7.1 as installed from
+jrsoftware.org (checked 2026-12-05). No Inno Setup install is needed. Every other package version is pinned
+in `Directory.Packages.props`, so there are no lock files; the ILCompiler pack follows the SDK.
+`Build.proj` beside the solution means a bare `dotnet build` or `dotnet test` at the root needs the solution named,
+and a file-based app runs with `dotnet run --file`. The tests reach the
 exe's internal code through `InternalsVisibleTo` and run on CoreCLR in Debug, so the exe's publish settings
 (invariant globalization, the heap limit) do not apply to them.
 
@@ -78,9 +89,9 @@ bin\LangBlink.exe --profile test --exit                                         
   left. Checks: `start`, `settings` (both tabs' screenshots, a change, Reset, close), `cycle [n]` (open and close
   n times), `bubbles` and `welcome` (each on its own; the others start with `--autostart`, so no welcome); `--series` reads from 1 to 60 s after each state. About 14 s for `start
   settings`, against about a minute for the earlier scratch scripts.
-- `dotnet run tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
+- `dotnet run --file tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
   http://127.0.0.1:8765/update.json?mode=good` (`--tls` also answers on the next port with a self-signed certificate the app refuses, to
-  measure the TLS stack's memory; `node tools/build.js --version 99.0.0` builds the newer exe into `bin\99.0.0\`); the modes are in
+  measure the TLS stack's memory; `build --version 99.0.0` builds the newer exe into `bin\99.0.0\`); the modes are in
   [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on a copy outside `bin\`, since the update replaces the exe.
 - `tools/layout-trigger` switches the layout of its own window with `ActivateKeyboardLayout` (no simulated
   input). It only works when started by a person from a terminal: the foreground lock keeps a background process
@@ -207,9 +218,13 @@ NativeAOT and CsWin32 findings (2026-12-04):
 ## Release
 
 Set the version in `Directory.Build.props`, commit, then `git tag v1.2.3 && git push origin v1.2.3`. The release
-workflow checks the tag against the version, builds and tests, writes `update.json`, attests `LangBlink.exe` and
-`LangBlink-Setup.exe` and publishes them. A tag with a suffix (`v1.2.3-rc1`) becomes a pre-release, which the
-update check never offers. Check a download with `gh attestation verify LangBlink.exe -R dimitar-grigorov/LangBlink`.
+workflow (`.github/workflows/release.yml`) runs `CheckTag`, then `Publish;Test;Smoke;Setup;Manifest` of
+`Build.proj`, attests `LangBlink.exe` and `LangBlink-Setup.exe` in a job that runs no repository code, and publishes
+them with `update.json`. `LangBlink.pdb`, which turns a crash line's stack offsets into names, stays a workflow
+artifact for 90 days. A tag with a suffix (`v1.2.3-rc1`) becomes a pre-release, which the update check never
+offers. Check a download with `gh attestation verify LangBlink.exe -R dimitar-grigorov/LangBlink`. CI
+(`ci.yml`) runs `Publish;Test;Smoke` on every push to `main` and on pull requests. Dependabot proposes action and
+NuGet updates monthly, one pull request each.
 
 ## Windows findings
 

@@ -357,7 +357,7 @@ function run(file, args) {
 
 // The fake update server with its TLS port, once it serves.
 function startServer(newer, port) {
-  const child = spawn("dotnet", ["run", path.join(__dirname, "fake-update-server.cs"), "--", newer, String(port), "--tls"],
+  const child = spawn("dotnet", ["run", "--file", path.join(__dirname, "fake-update-server.cs"), "--", newer, String(port), "--tls"],
     { cwd: root, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: "1" } });
   let text = "";
   return new Promise((resolve, reject) => {

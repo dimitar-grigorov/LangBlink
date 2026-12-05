@@ -7,7 +7,7 @@ using System.Text.Json;
 // tools/FakeUpdateServer.cs also broken ones; the test project compiles this file too.
 sealed class ManifestWriter
 {
-    public const string Usage = "usage: dotnet run tools/manifest.cs -- --out <update.json> --app <id> --version <x.y.z>" +
+    public const string Usage = "usage: dotnet run --file tools/manifest.cs -- --out <update.json> --app <id> --version <x.y.z>" +
         " [--published <yyyy-MM-ddTHH:mm:ssZ>] [--page <url>] [--notes <text>] --asset <kind> <os> <arch> <file> <url> ...";
 
     static readonly string[] Kinds = ["exe", "setup", "archive"], Systems = ["windows"], Architectures = ["x64", "arm64", "x86"];

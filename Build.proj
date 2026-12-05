@@ -1,0 +1,206 @@
+<!-- The build; build.cmd and the workflows run "dotnet msbuild Build.proj -restore -t:<target>;...":
+       Publish   bin\LangBlink.exe and its .pdb, NativeAOT for win-x64; -p:ExeVersion=99.0.0 builds a newer exe into
+                 bin\99.0.0\ for the fake update server, never over bin\LangBlink.exe
+       Test      the test projects of LangBlink.slnx
+       Smoke     runs the published exe with scripted layout changes; it shows three bubbles
+       Setup     bin\LangBlink-Setup.exe from installer\LangBlink.iss
+       Manifest  bin\update.json for the release -p:Tag=v1.2.3 (default: v and the version)
+       CheckTag  fails unless -p:Tag=v1.2.3 or v1.2.3-rc1 matches the version in Directory.Build.props
+       Size      the size line -->
+<Project DefaultTargets="Publish">
+
+  <!-- Directory.Build.props (the version), Directory.Packages.props and NuGet's restore, for Inno Setup's package -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" />
+
+  <PropertyGroup>
+    <!-- a project without the SDK names the framework of its restore both ways -->
+    <TargetFramework>net11.0</TargetFramework>
+    <TargetFrameworkMoniker>.NETCoreApp,Version=v11.0</TargetFrameworkMoniker>
+    <RestoreProjectStyle>PackageReference</RestoreProjectStyle>
+    <InnoSetupVersion>6.7.1</InnoSetupVersion>
+    <!-- Exec runs in this folder; the inline tasks get full paths -->
+    <Root>$(MSBuildThisFileDirectory)</Root>
+    <ExeDir>bin</ExeDir>
+    <ExeDir Condition="'$(ExeVersion)' != ''">bin\$(ExeVersion)</ExeDir>
+    <Exe>$(ExeDir)\LangBlink.exe</Exe>
+    <DotNet>$(DOTNET_HOST_PATH)</DotNet>
+    <DotNet Condition="'$(DotNet)' == ''">dotnet</DotNet>
+    <ReleaseTag>$(Tag)</ReleaseTag>
+    <ReleaseTag Condition="'$(ReleaseTag)' == ''">v$(Version)</ReleaseTag>
+    <Repository Condition="'$(Repository)' == ''">$(GITHUB_REPOSITORY)</Repository>
+    <Repository Condition="'$(Repository)' == ''">dimitar-grigorov/LangBlink</Repository>
+    <Releases>https://github.com/$(Repository)/releases/</Releases>
+    <!-- the build's only network use is NuGet restore: no telemetry from the dotnet CLI or the test platform -->
+    <NoTelemetry>DOTNET_CLI_TELEMETRY_OPTOUT=1;TESTINGPLATFORM_TELEMETRY_OPTOUT=1</NoTelemetry>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageDownload Include="Tools.InnoSetup" Version="[$(InnoSetupVersion)]" />
+  </ItemGroup>
+
+  <Target Name="Publish">
+    <Error Condition="'$(ExeVersion)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch($(ExeVersion), '^\d+\.\d+\.\d+$'))"
+      Text="ExeVersion (build --version) takes major.minor.patch" />
+    <CheckNotRunning File="$(Root)$(Exe)" />
+    <PropertyGroup>
+      <OtherVersion Condition="'$(ExeVersion)' != ''">-p:Version=$(ExeVersion)</OtherVersion>
+    </PropertyGroup>
+    <!-- win-x64 comes from the csproj -->
+    <Exec Command="&quot;$(DotNet)&quot; publish src\LangBlink\LangBlink.csproj -c Release -o $(ExeDir) -nologo $(OtherVersion)"
+      EnvironmentVariables="$(NoTelemetry)" />
+  </Target>
+
+  <Target Name="Test">
+    <Exec Command="&quot;$(DotNet)&quot; test --solution LangBlink.slnx" EnvironmentVariables="$(NoTelemetry)" />
+  </Target>
+
+  <!-- The unit tests run on CoreCLR; this runs the NativeAOT exe, so a trimmed-away path or a DLL that does not bind
+       fails here. CI runs it; on the owner's machine only "build smoke" does. -->
+  <Target Name="Smoke" DependsOnTargets="Publish">
+    <PropertyGroup>
+      <SmokeLog>bin\ci.log</SmokeLog>
+      <SmokeDump>bin\ci-dump</SmokeDump>
+    </PropertyGroup>
+    <!-- a copy left from an earlier run would take this start's arguments as a second start -->
+    <Exec Command="&quot;$(Exe)&quot; --profile ci --exit" IgnoreExitCode="true" />
+    <Exec Command="reg delete HKCU\Software\LangBlink.ci /f" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+      StandardOutputImportance="low" StandardErrorImportance="low" />
+    <Delete Files="$(SmokeLog)" />
+    <RemoveDir Directories="$(SmokeDump)" />
+    <StartAndWait Exe="$(Root)$(Exe)" Arguments="--profile ci --log &quot;$(Root)$(SmokeLog)&quot; --simulate bg-BG,en-US --count 3 --dump &quot;$(Root)$(SmokeDump)&quot;"
+      LogFile="$(Root)$(SmokeLog)" Dump="$(Root)$(SmokeDump)" Count="3">
+      <Output TaskParameter="Changes" PropertyName="SmokeChanges" />
+      <Output TaskParameter="Bubbles" PropertyName="SmokeBubbles" />
+      <Output TaskParameter="Hindrance" PropertyName="SmokeHindrance" />
+    </StartAndWait>
+    <!-- the counts are judged first, so that a failed run says what the log shows -->
+    <Exec Command="&quot;$(Exe)&quot; --profile ci --exit" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="SmokeExit" />
+    </Exec>
+    <Exec Command="reg delete HKCU\Software\LangBlink.ci /f" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+      StandardOutputImportance="low" StandardErrorImportance="low" />
+    <PropertyGroup>
+      <SmokeWhy Condition="'$(SmokeHindrance)' != ''">; $(SmokeHindrance)</SmokeWhy>
+    </PropertyGroup>
+    <Error Condition="'$(SmokeChanges)' != '3' or '$(SmokeBubbles)' != '3'"
+      Text="smoke: $(SmokeChanges) change lines in $(SmokeLog) and $(SmokeBubbles) bubbles in $(SmokeDump), expected 3 of each$(SmokeWhy)" />
+    <Error Condition="'$(SmokeExit)' != '0'" Text="smoke: --profile ci --exit returned $(SmokeExit), expected 0" />
+    <Message Importance="high" Text="smoke: 3 layout changes, 3 bubbles drawn, closed with --exit" />
+  </Target>
+
+  <Target Name="Setup" DependsOnTargets="Publish">
+    <Error Condition="'$(ExeVersion)' != ''" Text="build setup takes the version of Directory.Build.props, not --version" />
+    <PropertyGroup>
+      <InnoSetupCompiler>$(NuGetPackageRoot)tools.innosetup\$(InnoSetupVersion)\tools\ISCC.exe</InnoSetupCompiler>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(InnoSetupCompiler)')" Text="no $(InnoSetupCompiler): run with -restore" />
+    <Exec Command="&quot;$(InnoSetupCompiler)&quot; /Q installer\LangBlink.iss" />
+    <PropertyGroup>
+      <SetupBuilt>true</SetupBuilt>
+    </PropertyGroup>
+  </Target>
+
+  <!-- update.json names each file's size and SHA-256, at the URLs of this tag (docs/UPDATE-PROTOCOL.md) -->
+  <Target Name="Manifest" DependsOnTargets="Setup">
+    <PropertyGroup>
+      <Download>$(Releases)download/$(ReleaseTag)</Download>
+    </PropertyGroup>
+    <Exec Command="&quot;$(DotNet)&quot; run --file tools/manifest.cs -- --out bin\update.json --app LangBlink --version $(Version) --published $([System.DateTime]::UtcNow.ToString('s'))Z --page $(Releases)tag/$(ReleaseTag) --asset exe windows x64 bin\LangBlink.exe $(Download)/LangBlink.exe --asset setup windows x64 bin\LangBlink-Setup.exe $(Download)/LangBlink-Setup.exe"
+      EnvironmentVariables="$(NoTelemetry)" />
+  </Target>
+
+  <Target Name="CheckTag">
+    <PropertyGroup>
+      <!-- empty when the tag is not v<major.minor.patch>[-suffix] -->
+      <TagVersion>$([System.Text.RegularExpressions.Regex]::Replace($(Tag), '^v(\d+\.\d+\.\d+)(-[0-9A-Za-z.-]+)?$|.+', '$1'))</TagVersion>
+    </PropertyGroup>
+    <Error Condition="'$(Tag)' == ''" Text="CheckTag takes -p:Tag=v1.2.3" />
+    <Error Condition="'$(TagVersion)' != '$(Version)'"
+      Text="tag &quot;$(Tag)&quot; does not match version $(Version) in Directory.Build.props" />
+    <Message Importance="high" Text="tag $(Tag) matches version $(Version)" />
+  </Target>
+
+  <!-- after Setup, the setup's size too; property functions cannot read a file's size, cmd's for can -->
+  <Target Name="Size">
+    <Exec Condition="'$(SetupBuilt)' == 'true'" Command="for %25%25f in (bin\LangBlink-Setup.exe) do @echo %25%25~zf"
+      ConsoleToMSBuild="true" StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="SetupBytes" />
+    </Exec>
+    <Message Condition="'$(SetupBuilt)' == 'true'" Importance="high"
+      Text="bin\LangBlink-Setup.exe $([System.Math]::Round($([MSBuild]::Divide($(SetupBytes), 1024)))) KB" />
+    <Exec Command="for %25%25f in ($(Exe)) do @echo %25%25~zf" ConsoleToMSBuild="true" StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="ExeBytes" />
+    </Exec>
+    <Message Importance="high" Text="$(Exe) $([System.Math]::Round($([MSBuild]::Divide($(ExeBytes), 1024)))) KB" />
+  </Target>
+
+  <!-- Windows does not open a running exe for writing; asking first beats a copy error at the end of a long build -->
+  <UsingTask TaskName="CheckNotRunning" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <File Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Method" Language="cs"><![CDATA[
+        public override bool Execute()
+        {
+            try { new System.IO.FileStream(File, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite).Dispose(); }
+            catch (System.IO.FileNotFoundException) { }
+            catch (System.IO.DirectoryNotFoundException) { }
+            catch (System.IO.IOException) { Log.LogError(File + " is running: close LangBlink, then build again"); }
+            return !Log.HasLoggedErrors;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- Starts the app and waits until it has logged Count changes and drawn Count bubbles, or exited, or 60 s passed -->
+  <UsingTask TaskName="StartAndWait" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Exe Required="true" />
+      <Arguments Required="true" />
+      <LogFile Required="true" />
+      <Dump Required="true" />
+      <Count ParameterType="System.Int32" Required="true" />
+      <Changes ParameterType="System.Int32" Output="true" />
+      <Bubbles ParameterType="System.Int32" Output="true" />
+      <Hindrance Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        // through the shell, so the app inherits none of MSBuild's handles, which would hold the build until it exits
+        var app = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Exe, Arguments) { UseShellExecute = true });
+        var change = new System.Text.RegularExpressions.Regex(@"^\S+ \S+ change ");
+        // why a bubble did not come: the session locked or the display off stops the polling, or Windows refused
+        var hindrance = new System.Text.RegularExpressions.Regex(@"^\S+ \S+ (poll stopped .*|no bubble for .*|bubble \S+ not shown.*|no session lock messages.*|no display state messages.*)$");
+        for (var until = System.DateTime.UtcNow.AddSeconds(60); System.DateTime.UtcNow < until; System.Threading.Thread.Sleep(250))
+        {
+            Changes = 0;
+            Hindrance = "";
+            if (System.IO.File.Exists(LogFile))
+                using (var reader = new System.IO.StreamReader(new System.IO.FileStream(LogFile, System.IO.FileMode.Open,
+                    System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete)))
+                    for (string line; (line = reader.ReadLine()) != null;)
+                    {
+                        Changes += change.IsMatch(line) ? 1 : 0;
+                        var m = hindrance.Match(line);
+                        if (m.Success)
+                            Hindrance = "the log says \"" + m.Groups[1].Value + "\"";
+                        else if (line.Contains(" poll active"))
+                            Hindrance = "";
+                    }
+            Bubbles = System.IO.Directory.Exists(Dump) ? System.IO.Directory.GetFiles(Dump, "*.bmp").Length : 0;
+            if (Changes >= Count && Bubbles >= Count)
+                break;
+            if (app.HasExited)
+            {
+                Hindrance = "the app exited with " + app.ExitCode + (Hindrance == "" ? "" : "; " + Hindrance);
+                break;
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Import Project="$(MSBuildToolsPath)\NuGet.targets" />
+
+</Project>
