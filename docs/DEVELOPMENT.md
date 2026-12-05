@@ -133,7 +133,8 @@ Windows 11 26100, 2026-12-04, both apps started from the same folder, MB:
 | LangBlink, step 8 (installer) | 1.6 | | | 1,195 KB |
 | LangBlink, step 7, second sitting (the rows of both tabs) | | 2.0 with the window open, 1.9 30 s after closing it | | 1,223 KB |
 | LangBlink, step 9 (window look, tray menu, high contrast, log switch) | 1.7 | 2.2 with the window open, 2.2 30 s after closing it (read twice; 1.9 in the step's own run) | | 1,254 KB |
-| LangBlink, the fixes from the second review (2026-12-05) | 1.6 / 2.7 | 1.9 / 3.2 with the window open and 3 s after closing it; each open and close adds about 11 KB with no plateau over 150 cycles (1.97 to 3.61), GDI, USER, handle and thread counts flat: a leak | | 1,257 KB |
+| LangBlink, the fixes from the second review (2026-12-05) | 1.6 / 2.7 | 1.9 / 3.2 with the window open and 3 s after closing it; each open and close added about 11 KB with no plateau over 150 cycles (1.97 to 3.61): uncollected garbage | | 1,257 KB |
+| LangBlink, a GC at the settings window's close (2026-12-05) | 1.66 / 2.72 | 2.10 to 2.14 / 3.33 to 3.47 after closes 11 to 50 of 50, flat | | 1,257 KB |
 
 The hour columns come from a 2.5 hour timeline (2026-12-04, 13:12 to 15:42, a reading a minute) while the owner
 worked normally, both apps from one scratch folder without the security DLL. Windows trims the working set over
@@ -186,6 +187,9 @@ NativeAOT and CsWin32 findings (2026-12-04):
   `flags.bin` becomes a byte literal at build time instead.
 - `Math.Round(double, MidpointRounding)` adds 66,560 bytes (its exception path formats the enum), so `Dpi.Scale`
   rounds with integers; `Math.Clamp(float)` adds nothing (step 4).
+- With the 32 MB heap limit and the workstation GC the first gen0 collection comes after about 2.6 MB of
+  allocation, and garbage until then is fresh pages counted as private working set and commit: the settings
+  window's 12.8 KB per open grew without end, so its close calls `GC.Collect()` (81 µs median, 2026-12-05).
 - Lock and display-off detection (`WTSRegisterSessionNotification`, `RegisterPowerSettingNotification`) leave two
   more threads in the process: about 0.15 MB private working set and 0.3 MB commit (step 3).
 - The update library adds 220,160 bytes for its protocol part (step 10) and 87,552 for transport and install

@@ -370,6 +370,8 @@ internal sealed unsafe class SettingsWindow : Window
                 form = null;
                 apply = null;
                 Log.Line("settings window closed");
+                // each open leaves about 12 KB of garbage in fresh pages; left alone the GC first runs after 2.6 MB
+                GC.Collect();
                 break;
         }
         return DefWindowProc(Hwnd, msg, wp, lp);
