@@ -24,14 +24,14 @@ static class Trigger
 
     static uint IdleMs()
     {
-        var li = new LASTINPUTINFO { Size = 8 };
+        var li = new WindowDriver.LASTINPUTINFO { Size = 8 };
         WindowDriver.GetLastInputInfo(ref li);
         return unchecked((uint)Environment.TickCount - li.Time);
     }
 
     static uint LastInputTick()
     {
-        var li = new LASTINPUTINFO { Size = 8 };
+        var li = new WindowDriver.LASTINPUTINFO { Size = 8 };
         WindowDriver.GetLastInputInfo(ref li);
         return li.Time;
     }
