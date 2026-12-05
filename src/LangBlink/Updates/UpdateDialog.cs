@@ -197,7 +197,7 @@ internal sealed unsafe class UpdateDialog
         catch (Exception e)
         {
             // as in a window procedure: the runtime would end the process without a word
-            string text = $"crash in the update dialog, notification {msg}: {e.GetType()}: {e.Message}";
+            string text = Log.CrashText($"the update dialog, notification {msg}", e);
             Log.Crash(text);
             Environment.FailFast(text, e);
             return default;

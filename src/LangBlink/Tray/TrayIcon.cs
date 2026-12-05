@@ -7,10 +7,15 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Tray;
 
+// Shell_NotifyIcon, which a test replaces to drive the tray icon's state.
+internal delegate bool NotifyIconCall(NOTIFY_ICON_MESSAGE message, in NOTIFYICONDATAW data);
+
 // Explorer forgets the icon when it restarts, so App adds it again on TaskbarCreated and on a timer. The icon handles
 // live as long as the tray icon: Windows drops a notification whose icon is gone.
-internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
+internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage, NotifyIconCall? notifyIcon = null)
 {
+    readonly NotifyIconCall shell = notifyIcon ?? ((NOTIFY_ICON_MESSAGE message, in NOTIFYICONDATAW data) =>
+        Shell_NotifyIcon(message, in data));
     HICON icon, noticeIcon;
     string tip = Strings.Title;
     // A notification that waits for the icon to carry it.
@@ -49,7 +54,7 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
             return false;
         NOTIFYICONDATAW nid = Data();
         nid.Anonymous.uVersion = NOTIFYICON_VERSION_4;
-        Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_SETVERSION, in nid);
+        shell(NOTIFY_ICON_MESSAGE.NIM_SETVERSION, in nid);
         if (noticeTitle is not null)
             Notify(noticeTitle, noticeText!);
         return true;
@@ -76,7 +81,7 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
         // the title holds 63 characters and a null, the text 255
         nid.szInfoTitle = title.AsSpan(0, Math.Min(title.Length, 63));
         nid.szInfo = text.AsSpan(0, Math.Min(text.Length, 255));
-        bool shown = Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_MODIFY, in nid);
+        bool shown = shell(NOTIFY_ICON_MESSAGE.NIM_MODIFY, in nid);
         Log.Line(shown ? $"notice shown: {text}" : $"notice not taken by the taskbar, it waits: {text}");
         if (shown)
             noticeTitle = noticeText = null;
@@ -93,7 +98,7 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
     public void Remove()
     {
         NOTIFYICONDATAW nid = Data();
-        Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_DELETE, in nid);
+        shell(NOTIFY_ICON_MESSAGE.NIM_DELETE, in nid);
         if (FromExe)
             DestroyIcon(icon);
         if (!noticeIcon.IsNull)
@@ -113,7 +118,7 @@ internal sealed unsafe class TrayIcon(HWND owner, uint callbackMessage)
         nid.hIcon = icon;
         // the tip holds 127 characters and a null
         nid.szTip = tip.AsSpan(0, Math.Min(tip.Length, 127));
-        return Shell_NotifyIcon(message, in nid);
+        return shell(message, in nid);
     }
 
     void Load()

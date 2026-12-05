@@ -46,6 +46,21 @@ public class PlacementTests
     }
 
     [Fact]
+    public void ABubbleOnASecondMonitorIsDrawnAtItsDpiAndPlacedOnIt()
+    {
+        // a 150% monitor right of the 100% primary, and the same bubble on the primary
+        var second = new Anchor(new RECT { left = 1920, top = -200, right = 1920 + 2560, bottom = -200 + 1440 }, 144);
+        BubbleStyle style = new Settings.Settings().Style(windowsLight: false);
+        using BubbleImage there = BubbleRenderer.Render("BG", "BG", style, second.Dpi)!,
+            here = BubbleRenderer.Render("BG", "BG", style, 96)!;
+        Assert.InRange(there.Width, here.Width * 3 / 2 - 3, here.Width * 3 / 2 + 3);
+        Point at = Placement.Place(second, there.Width, there.Height, style.PositionX, style.PositionY);
+        // the same place in percent of that monitor
+        Assert.Equal(1920 + 1280 - there.Width / 2, at.X, tolerance: 1);
+        Assert.Equal(-200 + 1008 - there.Height / 2, at.Y, tolerance: 1);
+    }
+
+    [Fact]
     public void ABubbleLargerThanTheMonitorKeepsItsTopLeftCornerOnIt() =>
         Assert.Equal(new Point(0, 0), Placement.Place(Monitor(0, 0, 80, 30), 100, 40, 50, 50));
 }

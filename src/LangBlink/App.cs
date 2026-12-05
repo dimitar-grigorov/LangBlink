@@ -397,6 +397,10 @@ internal sealed unsafe class App(string appName) : Window
         SetTimer(Hwnd, TimerRetry, Tuning.RetryEveryMs, null);
     }
 
+    // Both in place, or the last try made.
+    public static bool RetriesDone(bool trayMissing, bool lockMessages, int retriesLeft) =>
+        !trayMissing && lockMessages || retriesLeft == 0;
+
     void Retry()
     {
         int retry = Tuning.RetryCount - --retriesLeft;
@@ -408,7 +412,7 @@ internal sealed unsafe class App(string appName) : Window
             // the lock state was read again
             Schedule();
         }
-        if ((!tray.Missing && activity.LockMessages) || retriesLeft == 0)
+        if (RetriesDone(tray.Missing, activity.LockMessages, retriesLeft))
         {
             KillTimer(Hwnd, TimerRetry);
             if (tray.Missing)
