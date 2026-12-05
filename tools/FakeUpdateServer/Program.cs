@@ -1,8 +1,4 @@
-// Serves a newer exe as a release on 127.0.0.1, for testing an app's update by hand:
-//   dotnet run --project tools/FakeUpdateServer -- <newer exe> [port] [--tls]
-// then point the app at http://127.0.0.1:8765/update.json?mode=good. The modes are in docs/UPDATE-PROTOCOL.md.
-// --tls also answers TLS handshakes on the next port with a self-signed certificate made at start, which no client
-// trusts: the client's TLS stack loads as against a real host, and the request fails, which is all it is for.
+// Serves a newer exe as a release on 127.0.0.1 for testing an update by hand: <newer exe> [port] [--tls].
 using System.Diagnostics;
 
 bool tls = args.Contains("--tls");

@@ -5,8 +5,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Platform;
 
-// Values of one key under HKEY_CURRENT_USER, DWORD unless a method says otherwise. Each call opens and closes the key,
-// so no handle stays open. machine: under HKEY_LOCAL_MACHINE, for TryRead and TryReadString only.
+// Values of one key under HKCU, DWORD unless stated; each call opens and closes the key; machine: HKLM, reads only.
 internal sealed unsafe class Registry(string key, bool machine = false)
 {
     public string Key => key;
@@ -68,8 +67,7 @@ internal sealed unsafe class Registry(string key, bool machine = false)
         return result == WIN32_ERROR.NO_ERROR;
     }
 
-    // The names of the key's values, of any type; none when the key is missing. A name past the buffer is skipped:
-    // no value of the app is that long.
+    // The names of the key's values; none when the key is missing; a name past the buffer is skipped, none is that long.
     public string[] ValueNames()
     {
         var names = new List<string>();

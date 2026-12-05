@@ -1,6 +1,4 @@
-; Per-user setup without admin rights, into %LOCALAPPDATA%\Programs\LangBlink, a folder the self-update can write.
-; Built by "build setup" from bin\LangBlink.exe, whose version it takes, into bin\LangBlink-Setup.exe.
-; Silent: /VERYSILENT /SUPPRESSMSGBOXES, with /AUTOSTART=0 or 1 to set "start with Windows".
+; Per-user setup into %LOCALAPPDATA%\Programs\LangBlink, a folder self-update can write; silent: /VERYSILENT /AUTOSTART=0|1
 #define Root AddBackslash(SourcePath) + "..\"
 #define Exe Root + "bin\LangBlink.exe"
 #define Version GetStringFileInfo(Exe, "ProductVersion")
@@ -47,8 +45,7 @@ Source: "{#Root}LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: igno
 [Icons]
 Name: "{autoprograms}\LangBlink"; Filename: "{app}\LangBlink.exe"
 
-; No [Run] and no [Tasks]: the two boxes of the finish page and what they do are in the code below, so that a
-; silent setup starts LangBlink only when it closed a running one.
+; No [Run] and no [Tasks]: the finish page boxes are in the code, so a silent setup starts LangBlink only after closing one.
 
 [UninstallDelete]
 Type: files; Name: "{app}\LangBlink.exe.old"

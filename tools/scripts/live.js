@@ -1,22 +1,12 @@
-// Live check of a copy of bin\LangBlink.exe under a test profile, driven by DevTools and read by measure.js; always
-// closed and its settings key deleted at the end. Needs "build" (and "build --version 99.0.0" for update) and
-// "dotnet build tools/DevTools".
-// Usage:
-//   node tools/scripts/live.js --profile <name> [--series] [--show-on <0-3>] start settings cycle [n]
-//   node tools/scripts/live.js --profile <name> bubbles
-//   node tools/scripts/live.js --profile <name> welcome
-//   node tools/scripts/live.js --profile <name> update <server mode|twice|oversettings|repeat|offline> [--times n] [--tls]
-//   node tools/scripts/live.js --profile <name> auto <server mode> [--silent] [--notray]
-//   [--newer bin\99.0.0\LangBlink.exe] [--port 8765]   what the fake update server offers, and where
-//   [--dll <name>]                                     also says whether that DLL was loaded (measure.js --dll)
+// Live check of a copy of bin\LangBlink.exe under --profile <name>; needs "build" (update: "build --version 99.0.0"), DevTools built.
+// Checks: start, settings, cycle [n], bubbles, welcome, update <mode>, auto <mode>; options --series --show-on --newer --port --dll.
 const fs = require('fs'), os = require('os'), path = require('path'), { execFileSync, spawn } = require('child_process');
 const { sampleProcess, hasDll, MB } = require('./measure.js');
 
 const root = path.join(__dirname, '..', '..');
 const devToolsExe = path.join(root, 'tools', 'DevTools', 'bin', 'Debug', 'net11.0-windows', 'DevTools.exe');
 const Settings = 'LangBlink.Settings';
-// SettingsWindow's tabs, Reset, Cancel and "Keep preview shown"; SettingsForm's ids: 200 plus a row's place in Schema.Rows;
-// LanguagesPage's: 510 plus a row's place in Schema.LanguageRows, so 511 the selected language's text.
+// SettingsWindow's tabs, Reset, Cancel and "Keep preview shown"; control ids: 200 + Schema.Rows place, 510 + Schema.LanguageRows.
 const TABS = '100', RESET = '101', CANCEL = '104', CONTENT = '201', OPACITY = '213', KEEP_PREVIEW = '105';
 const LANGUAGES_TAB = '2', LANGUAGE_TEXT = '511';
 // The modes whose download succeeds, and those whose download fails after the question.
@@ -67,8 +57,7 @@ async function main() {
   if (!fs.existsSync(exe)) throw new Error('no bin\\LangBlink.exe: run build first');
   if (!fs.existsSync(devToolsExe)) throw new Error('no DevTools.exe: run dotnet build tools/DevTools first');
 
-  // Security software may inject DLLs into processes started from some folders; compare only runs from one folder.
-  // LANGBLINK_LIVE_DIR moves the copies elsewhere, such as to a folder security software leaves alone
+  // Security software may inject DLLs into processes from some folders, so runs are compared from one; see LANGBLINK_LIVE_DIR.
   const dir = path.join(process.env.LANGBLINK_LIVE_DIR || path.join(fs.realpathSync.native(os.tmpdir()), 'langblink-live'), o.profile);
   fs.mkdirSync(dir, { recursive: true });
   const copy = path.join(dir, 'LangBlink.exe'), log = path.join(dir, 'app.log');
@@ -142,8 +131,7 @@ async function main() {
     fs.rmSync(log, { force: true });
     const bubbles = o.checks[0].name === 'bubbles' && bubblesCanShow();
     const extra = bubbles ? ['--simulate', 'bg-BG,en-US', '--count', '3'] : [];
-    // twice and oversettings are checks of the app, against the server's good mode; repeat against same
-    // offline: no server and no --update-url, so every check is refused without a request
+    // twice and oversettings check the app against the good mode; offline has no server, so every check is refused
     const served = { twice: 'good', oversettings: 'good', repeat: 'same', offline: null };
     const mode = o.checks[0].mode in served ? served[o.checks[0].mode] : o.checks[0].mode;
     if (mode) {
@@ -168,8 +156,7 @@ async function main() {
       } else if (c.name === 'settings') {
         open();
         await readings('settings open', 'open');
-        // PrintWindow draws the window also while the session is locked and the display off, but a shot taken at once
-        // may catch the page half drawn
+        // PrintWindow draws while locked or display off, but a shot taken at once may catch the page half drawn
         for (const [i, tab] of ['indicator', 'appearance', 'languages', 'app'].entries()) {
           devTools('set', Settings, TABS, String(i));
           await sleep(1500);
@@ -211,8 +198,7 @@ async function main() {
         devTools('click', Dialog, '1');
         await readings('settings changed, reset', 'open');
         if (!/settings changed: .*\\Text "XY" -> ""/.test(logText())) throw new Error('Reset left the language text');
-        // Cancel puts back what was there when the window opened: here the defaults again after a change
-        // a pause between the fields, as leaving a field by hand applies it before the next one is typed into
+        // Cancel restores the state at open, here the defaults; the pause lets a field apply before the next is typed
         devTools('set', Settings, OPACITY, '40');
         await sleep(800);
         devTools('set', Settings, LANGUAGE_TEXT, 'QQ');

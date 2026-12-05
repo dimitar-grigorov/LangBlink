@@ -8,12 +8,10 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
-// Windows' color picker, and the swatches that show a color on a button or in the language list. Colors are
-// 0xRRGGBB; the dialog's are COLORREFs, red in the low byte.
+// Windows' color picker and the color swatches; colors are 0xRRGGBB, the dialog's are COLORREFs, red in the low byte.
 internal static unsafe class ColorPicker
 {
-    // The dialog's two rows of custom colors: the language palette, then the latest picks first. Kept while the
-    // app runs, with what the user added in the dialog.
+    // The dialog's two rows of custom colors: the language palette, then the latest picks first; kept while the app runs.
     static readonly uint[] custom = Palette();
 
     public static uint[] Palette()

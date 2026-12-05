@@ -4,8 +4,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Layouts;
 
-// Reads which window is in front and the layout of the thread that owns keyboard focus, nothing else. None of these
-// calls sends a message to the other process, so a hung window cannot block the UI thread.
+// Reads the front window and the focused thread's layout; no call messages the other process, so a hung one cannot block the UI.
 internal static unsafe class LayoutReader
 {
     // 0 when no window is in front, as while the session is locked.
@@ -18,8 +17,7 @@ internal static unsafe class LayoutReader
         uint thread = GetWindowThreadProcessId(window);
         if (IsConsole(window))
         {
-            // a console window reports the thread of its client program; its IME window belongs to conhost, which has
-            // the layout
+            // a console window reports its client's thread; its IME window belongs to conhost, which has the layout
             HWND ime = ImmGetDefaultIMEWnd(window);
             if (!ime.IsNull)
                 thread = GetWindowThreadProcessId(ime);

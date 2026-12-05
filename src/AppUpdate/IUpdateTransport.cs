@@ -3,8 +3,7 @@ namespace AppUpdate;
 // Takes the next part of a reply's body; false stops the transfer with UpdateError.WriteFailed.
 public delegate bool BodySink(ReadOnlySpan<byte> data);
 
-// A GET by the request rules of UPDATE-PROTOCOL.md: https, or plain http to this machine; redirects only to https,
-// or from this machine to plain http on this machine.
+// A GET by UPDATE-PROTOCOL.md: https or http to this machine; redirects only to https, or machine to machine.
 public interface IUpdateTransport
 {
     // The body of url into sink, at most maxBytes of it, all within limit. progress gets the bytes received so far.

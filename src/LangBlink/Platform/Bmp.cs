@@ -11,8 +11,7 @@ internal static unsafe class Bmp
 {
     const int FileHeader = 14, InfoHeader = 40, V5Header = 124;
 
-    // BGRA rows from the top. With alpha a version 5 header marks the fourth byte; without, the classic header that every
-    // viewer reads leaves it unused.
+    // BGRA rows from the top; with alpha a version 5 header marks the fourth byte, the classic header leaves it unused.
     public static bool Write(string path, ReadOnlySpan<uint> pixels, int width, int height, bool alpha)
     {
         int headers = FileHeader + (alpha ? V5Header : InfoHeader), bytes = width * height * 4;

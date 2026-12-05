@@ -2,8 +2,7 @@ using LangBlink.Platform;
 
 namespace LangBlink.Settings;
 
-// The settings in one key under HKCU, a language's in Languages\<tag>, a layout's in Languages\<tag>\Layouts\<KLID>.
-// Only values off their default are stored, so a later version's new default reaches everyone who never set it.
+// Settings in one HKCU key, languages and layouts in subkeys; only non-defaults are stored, so a new default reaches everyone.
 internal sealed class SettingsStore(string key)
 {
     // HKCU\Software\LangBlink, or HKCU\Software\LangBlink.<profile> under a profile.

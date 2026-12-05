@@ -8,9 +8,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
-// A release host on 127.0.0.1 (docs/UPDATE-PROTOCOL.md, "Testing a client"): the mode from ?mode=, else the current one
-// that GET /mode?mode=... switches; the app and the running version from the client's User-Agent, <app>/<version>.
-// Program.cs runs it alone; the client's tests reference this project and run it in-process.
+// A release host on 127.0.0.1 (UPDATE-PROTOCOL.md, "Testing a client"): mode from ?mode=, else the current one.
 sealed class FakeUpdateServer : IDisposable
 {
     // The protocol's table, plus badredirect: a 302 to plain http on another host, which a client must not follow.
@@ -49,8 +47,7 @@ sealed class FakeUpdateServer : IDisposable
     readonly ConcurrentQueue<string> requests = new();
     volatile string mode = "good";
 
-    // file is the newer exe, offered as version under fileName; port 0 takes a free one. tlsPort, 0 for a free one,
-    // also answers TLS handshakes there with a self-signed certificate that no client trusts.
+    // file is the newer exe offered as version; port 0 is a free one; tlsPort also answers TLS with a self-signed certificate.
     public FakeUpdateServer(byte[] file, string fileName, string version, int port = 0, Action<string>? log = null,
         int? tlsPort = null)
     {
@@ -329,8 +326,7 @@ sealed class FakeUpdateServer : IDisposable
         }
     }
 
-    // The file with its Content-Length in 1 KB parts, each at its time within TrickleTime; Sleep's 15 ms steps
-    // would add up over a thousand parts, the schedule does not.
+    // The file in 1 KB parts, each at its time within TrickleTime; Sleep's 15 ms steps would add up over a thousand parts.
     void Trickle(Socket socket, NetworkStream stream)
     {
         socket.NoDelay = true;

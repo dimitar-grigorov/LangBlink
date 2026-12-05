@@ -18,9 +18,7 @@ internal static class FullScreen
         return state;
     }
 
-    // The targets a bubble may still show on. A game in exclusive full screen keeps it off its own monitor only, all
-    // of them when that monitor is unknown; presentation mode is the user's switch for the whole session. "Busy" is
-    // any window that covers the monitor, such as a browser in F11, where the user still wants to see the switch.
+    // Targets a bubble may show on: exclusive full screen blocks its monitor, presentation mode all; "busy" is any cover.
     internal static Anchor[] Uncovered(Anchor[] targets, QUERY_USER_NOTIFICATION_STATE state, HMONITOR game) =>
         state switch
         {

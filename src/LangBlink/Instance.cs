@@ -10,8 +10,7 @@ internal enum InstanceCommand : uint { OpenSettings = 1, Exit = 2, CheckForUpdat
 // What a later start does about the first one's main window: send to it, look again after a pause, or leave.
 internal enum SignalStep { Send, Wait, GiveUp }
 
-// One LangBlink per profile and session: the first start owns a named mutex, a later one hands its request to the
-// first one's main window and leaves.
+// One LangBlink per profile and session: the first start owns a named mutex, a later one hands over its request and leaves.
 internal sealed unsafe class Instance(string appName)
 {
     // A later start finds the main window by its class and by the title, which is the app name.

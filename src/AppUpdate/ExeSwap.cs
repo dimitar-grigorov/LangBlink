@@ -4,8 +4,7 @@ using static Windows.Win32.PInvoke;
 
 namespace AppUpdate;
 
-// Puts a verified download in place of the running exe (UPDATE-PROTOCOL.md, "Installing", step 4): a running exe
-// cannot be overwritten, but it can be renamed, and its replacement then takes the name.
+// Replaces the running exe with a verified download: it cannot be overwritten but can be renamed.
 public static class ExeSwap
 {
     // A scanner may hold a new .new open for a moment: the second rename is tried this often, a second in all.

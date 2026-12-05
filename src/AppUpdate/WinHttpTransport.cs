@@ -4,8 +4,7 @@ using static Windows.Win32.PInvoke;
 
 namespace AppUpdate;
 
-// GET through WinHTTP on the caller's thread, through the system proxy, without cookies. Redirects are followed here:
-// WinHTTP's own policies either refuse plain http altogether or follow it to any host.
+// GET through WinHTTP on the caller's thread, system proxy, no cookies; redirects are followed here, as its policies fail.
 public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
 {
     // as many as WinHTTP follows on its own
@@ -21,8 +20,7 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
             throw new ArgumentException("not a URL the protocol allows: " + url, nameof(url));
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
         long deadline = Environment.TickCount64 + (long)limit.TotalMilliseconds;
-        // One session for all the hops: a session is the costly part. A redirect between this machine and another
-        // host changes the proxy setting, which belongs to the session, so there are at most two.
+        // One session for all hops, as it is the costly part; its proxy setting changes between hosts, so two at most.
         void* direct = null, proxied = null;
         try
         {
@@ -131,8 +129,7 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
             {
                 if ((stopped = Stop(request, deadline, cancel)) is not null)
                     return stopped;
-                // WinHttpReadData waits to fill its buffer while bytes keep coming, past any deadline; this waits only
-                // for the first of them
+                // WinHttpReadData ignores any deadline while bytes keep coming; this waits only for the first.
                 uint ready = 0, got = 0;
                 if (!WinHttpQueryDataAvailable(request, &ready))
                     return Network("WinHttpQueryDataAvailable");
@@ -177,8 +174,7 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
         return null;
     }
 
-    // A 403, 429 or 503 that names a time to wait is a rate limit (UPDATE-PROTOCOL.md, "When to check"); RFC 9110
-    // defines Retry-After for 503.
+    // A 403, 429 or 503 that names a time to wait is a rate limit (UPDATE-PROTOCOL.md); RFC 9110 has Retry-After for 503.
     static TransferResult Refused(void* request, uint status)
     {
         DateTimeOffset? retryAt = status is 403 or 429 or 503
@@ -228,8 +224,7 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
         return target is ['/', ..] ? target.ToString() : "/" + target.ToString();
     }
 
-    // The URL a Location names, read against the URL that answered (RFC 3986, section 5.2); null when it is empty.
-    // Dot segments stay for the server to resolve.
+    // The URL a Location names, against the answering URL (RFC 3986, 5.2); null when empty; dot segments are left alone.
     internal static string? Redirect(string current, string location)
     {
         location = location.Trim();

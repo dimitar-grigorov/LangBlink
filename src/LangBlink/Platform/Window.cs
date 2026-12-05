@@ -7,8 +7,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Platform;
 
-// A window whose messages reach OnMessage. The procedure is one static UnmanagedCallersOnly function, so no delegate
-// is marshalled; the object reaches it as a GC handle through CreateWindowEx, kept in GWLP_USERDATA until WM_NCDESTROY.
+// A window whose messages reach OnMessage: one static UnmanagedCallersOnly procedure, the object a GC handle in GWLP_USERDATA.
 internal abstract unsafe class Window
 {
     public static readonly HINSTANCE Module = (HINSTANCE)GetModuleHandle(default(PCWSTR)).Value;

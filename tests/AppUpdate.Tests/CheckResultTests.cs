@@ -3,8 +3,7 @@ using static AppUpdate.Tests.Manifests;
 
 namespace AppUpdate.Tests;
 
-// The rows of UPDATE-PROTOCOL.md, "What a check decides", with the manifest modes of the fake server's table named
-// where they apply. badhash and badsize are download checks, ratelimit a transport one.
+// The rows of UPDATE-PROTOCOL.md, "What a check decides", with the fake server's manifest modes named where they apply.
 public class CheckResultTests
 {
     static readonly AppVersion Running = new(0, 1, 0);

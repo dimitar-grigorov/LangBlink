@@ -1,26 +1,4 @@
-// Drives the windows of a running LangBlink by messages and saves their pictures, for tests without simulated input.
-// It finds the instance by its main window, as a second start does, and touches only top-level windows of that
-// process, which must be named LangBlink: a window of any other process is refused.
-// Usage, from the repository root: dotnet run --project tools/DevTools -- [--profile <name>] <command>
-//   wait <window class> [seconds]             until one such window is visible (10 s); prints how many there are
-//   shot <window class> <file.png>            the window as it draws itself (PrintWindow), even when covered
-//   click <window class> <control id>         BM_CLICK to a button
-//   set <window class> <control id> <value>   an edit's text, a combo box's entry by its text, a check box's 0 or 1,
-//                                             a tab control's tab by its index; the parent is told as after a click
-//   close <window class> [seconds]            WM_CLOSE, then waits until the window is gone (5 s)
-//   list <window class>                       the window's controls from the top of the Z order down, which is the tab
-//                                             order: id, class, place in the window, "hidden" for one not shown
-//   send <window class> <message> [wparam]    posts a message without a pointer, numbers decimal or 0x hex:
-//                                             WM_THEMECHANGED (0x031A) or WM_SYSCOLORCHANGE (0x15) makes the window
-//                                             read its colors again; Windows does not deliver a posted WM_DPICHANGED
-//   command <n>                               the app's own command message to its main window, as a second start
-//                                             sends it: 3 is "Check now" (InstanceCommand in the exe)
-//   idle <seconds> [max wait seconds]          until there has been no user input for that long (waits up to 600 s)
-//   state                                      lock=locked|unlocked sessionDisplay=0|1|2; exit 0 only when bubbles
-//                                             can show: unlocked, display on
-//   trayrect                                   where Explorer has the tray icon (Shell_NotifyIconGetRect): on the
-//                                             taskbar, or the overflow's place while the icon is among the hidden
-// Exit code 0 when done, 1 when not, 2 for a wrong command line.
+// Drives a running LangBlink's windows by messages, no simulated input; refuses windows of any process not named LangBlink.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -125,8 +103,7 @@ static unsafe class WindowDriver
                     Console.WriteLine($"{rest[1]} sent 0x{Number(rest[2]):X4}");
                     return 0;
                 case "command" when rest.Count == 2:
-                    // the main window is hidden; Instance checks that it is LangBlink's. "LangBlink.Command" is
-                    // Instance.Message in the exe.
+                    // the main window is hidden; Instance checks that it is LangBlink's; "LangBlink.Command" is Instance.Message.
                     if (Instance(app) == 0)
                         throw new InvalidOperationException($"{app} is not running");
                     PostMessageW(FindWindowW(MainClass, app), RegisterWindowMessageW("LangBlink.Command"), Number(rest[1]), 0);

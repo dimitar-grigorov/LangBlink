@@ -7,8 +7,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Layouts;
 
-// The code, country and names of a layout, read from Windows the first time it is seen and kept: the name of a variant
-// layout takes a walk over every key under Keyboard Layouts, about 200, too slow for every switch.
+// Names of a layout, read once and kept: a variant's name walks about 200 registry keys, too slow for every switch.
 internal static unsafe class LayoutNames
 {
     const string LayoutsKey = @"SYSTEM\CurrentControlSet\Control\Keyboard Layouts";

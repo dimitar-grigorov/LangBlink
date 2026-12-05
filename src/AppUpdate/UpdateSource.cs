@@ -22,13 +22,11 @@ public sealed class UpdateSource
     // Any https URL, or plain http to this machine for tests; null for anything else.
     public static UpdateSource? Url(string url) => IsAllowedUrl(url, localHttp: true) ? new(url) : null;
 
-    // The rule for every URL of the protocol: https, and plain http to this machine where localHttp says so, which
-    // is for the app's own URL and for what a manifest on this machine names.
+    // The URL rule of the protocol: https, and plain http to this machine where localHttp says so.
     internal static bool IsAllowedUrl(string? url, bool localHttp) =>
         TryHost(url, out bool https, out ReadOnlySpan<char> host) && (https || (localHttp && IsThisMachine(host)));
 
-    // A redirect goes to plain http only from a URL on this machine: no other host may point the client at a
-    // service of the user's machine.
+    // A redirect goes to plain http only from this machine, so no other host can aim the client at a local service.
     internal static bool IsAllowedRedirect(string from, string to) => IsAllowedUrl(to, IsLocalUrl(from));
 
     internal static bool IsLocalUrl(string url) => TryHost(url, out _, out ReadOnlySpan<char> host) && IsThisMachine(host);
@@ -36,8 +34,7 @@ public sealed class UpdateSource
     static bool IsThisMachine(ReadOnlySpan<char> host) =>
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host is "127.0.0.1" or "[::1]";
 
-    // The host of an http or https URL. Printable ASCII and no user name before the host, so that
-    // "http://127.0.0.1@example.com" cannot pass for this machine and the host a link shows is the one it opens.
+    // The host of an http(s) URL; ASCII and no user name, so "http://127.0.0.1@example.com" is not this machine.
     static bool TryHost(string? url, out bool https, out ReadOnlySpan<char> host)
     {
         https = false;

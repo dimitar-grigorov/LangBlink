@@ -23,8 +23,7 @@ internal interface IUpdateHost
     void Quit(string from);
 }
 
-// Checks for updates, asks and installs; UpdateFlow decides. Check and Download block, so each runs on a worker thread
-// that posts its result back; the swap and the restart happen on the UI thread, so an exit cannot cut them in half.
+// Checks, asks and installs; UpdateFlow decides. Work runs on worker threads; swap and restart on the UI thread, uncut by an exit.
 internal sealed unsafe class UpdateController
 {
     // Offered when a manifest names no page.
@@ -79,8 +78,7 @@ internal sealed unsafe class UpdateController
             : "updates off: a profile without --update-url");
     }
 
-    // The version an update replaced, once, at the first start after it; else null. installedCopy: no profile, so the
-    // uninstall entry may be this copy's.
+    // The version an update replaced, once, at the first start after it, else null; installedCopy: no profile.
     public AppVersion? RecordVersion(bool installedCopy)
     {
         AppVersion? last = state.LastVersion;
@@ -392,8 +390,7 @@ internal sealed unsafe class UpdateController
         silent = false;
     }
 
-    // Puts the new exe in place unless it is, then starts it with --restarted and exits; the new process waits for
-    // this one.
+    // Puts the new exe in place unless it is, then starts it with --restarted and exits; the new process waits for this one.
     void SwapAndRestart()
     {
         string exe = Environment.ProcessPath!;

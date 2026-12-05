@@ -25,8 +25,7 @@ internal sealed class BubblePlan(int width, int height, RECT bar, RECT flag, Poi
     public Point Variant => variant;
 }
 
-// Without a window, so the tests and DevTools sheet get exactly what the bubble shows. GDI draws the text white on black
-// for each pixel's coverage; one pass then lays text and flag over the border over the rounded background.
+// Windowless, so tests and the DevTools sheet get what the bubble shows; GDI text is drawn white on black for coverage.
 internal static unsafe class BubbleRenderer
 {
     // Null when GDI is out of resources. The variant shows in every content: it alone tells a language's layouts apart.

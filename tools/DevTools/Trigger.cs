@@ -1,6 +1,4 @@
-// Switches the layout N times in a window of its own with ActivateKeyboardLayout, no input simulated, so LangBlink's
-// real detection shows N bubbles. Only works when started by a person from a terminal (the foreground lock). Usage:
-//   dotnet run --project tools/DevTools -- trigger [--count N] [--interval-ms MS] [--min-idle S] [--wait-idle-min M] [--dry-run]
+// Switches the layout N times in its own window with ActivateKeyboardLayout, no input simulated; a person must start it.
 using System.Runtime.InteropServices;
 
 static class TriggerNative

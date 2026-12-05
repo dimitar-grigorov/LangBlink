@@ -6,12 +6,10 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Platform;
 
-// What the app asks the Windows shell to show. Explorer is started as a process and not waited for: ShellExecute would
-// do the work inside this process, on the UI thread, and leave the shell's DLLs loaded in it.
+// What the app asks the shell to show; Explorer runs as a process, as ShellExecute would load shell DLLs into the UI thread.
 internal static unsafe class Shell
 {
-    // The Settings app's page where the user turns a tray icon on; only the user can, no program (Microsoft's
-    // notification area guidelines).
+    // The Settings page where the user turns a tray icon on; only the user can (Microsoft's notification guidelines).
     public const string TaskbarSettings = "ms-settings:taskbar";
 
     // Both quoted, as either may hold a space.
@@ -30,8 +28,7 @@ internal static unsafe class Shell
     // Explorer hands the URI to its protocol handler, as the Run box does.
     public static bool OpenTaskbarSettings() => Explorer(TaskbarSettings, TaskbarSettings);
 
-    // A release's page in the browser. Only a web address: the page comes from the network, and explorer.exe would
-    // open a file or another protocol as well; a quote would end the argument.
+    // A release's page in the browser; web addresses only, as explorer.exe also opens files, and a quote ends the argument.
     public static bool OpenPage(string? url) =>
         url is not null && !url.Contains('"') && (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
             || url.StartsWith("http://127.0.0.1:", StringComparison.Ordinal))

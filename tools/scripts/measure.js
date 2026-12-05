@@ -1,11 +1,5 @@
 #!/usr/bin/env node
-// Memory snapshot / sampler for Windows processes via typeperf (no PowerShell, no npm deps).
-// Usage:
-//   node tools/scripts/measure.js LangBlink [<name>...]   one reading per process name
-//   node tools/scripts/measure.js LangBlink --every 60 --for 3600 --csv out.csv
-//   node tools/scripts/measure.js --pid 1234              that process only, when several share the name
-//   --dll <name>                                          also says whether that DLL is loaded, such as one that
-//                                                         security software injects
+// Memory snapshot or sampler for Windows processes via typeperf: LangBlink [<name>...] [--every s --for s --csv f] [--pid n] [--dll n].
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -22,8 +16,7 @@ function parseCsvLine(line) {
   return out;
 }
 
-// One typeperf sample of both counters for all instances of the given name (name, name#1, ...), or for the one
-// with that process id.
+// One typeperf sample of both counters for all instances of the name (name#1, ...), or for the process id.
 function sampleProcess(name, pid) {
   const base = stripExe(name);
   const counters = ['Working Set - Private', 'Private Bytes', 'ID Process'].map(c => `\\Process(${base}*)\\${c}`);
@@ -59,8 +52,7 @@ function sampleProcess(name, pid) {
   return { name: base, count, wsPrivate: ws, commit: pb };
 }
 
-// "yes", "no" or "k of n" for the instances that have the DLL loaded, "not running" when none runs.
-// tasklist /m prints the same "no tasks" line for a process without the DLL as for no process, so count both lists.
+// "yes", "no" or "k of n" for instances with the DLL loaded, "not running" when none; tasklist /m says "no tasks" for both.
 function hasDll(name, pid, dll) {
   const img = stripExe(name) + '.exe';
   const filter = pid != null ? `pid eq ${pid}` : `imagename eq ${img}`;

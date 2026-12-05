@@ -38,8 +38,7 @@
     <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="33554432" />
   </ItemGroup>
 
-  <!-- Every system DLL bound by the linker: one left to NativeAOT's lazy binding keeps its binder, about 50 KB.
-       shcore.lib names the API set, which Windows resolves to shcore.dll without a search. -->
+  <!-- Every system DLL is bound by the linker: one left to lazy binding keeps its binder, about 50 KB. -->
   <ItemGroup>
     <DirectPInvoke Include="kernel32;user32;advapi32;shell32;ole32;imm32;gdi32;api-ms-win-shcore-scaling-l1-1-1;wtsapi32;comctl32;comdlg32;uxtheme;winhttp;bcrypt" />
     <!-- the SDK links the others' import libraries already -->
@@ -54,8 +53,7 @@
     <LinkerArg Include="/DELAYLOAD:uxtheme.dll" />
     <!-- only an update check uses it, and it brings the network stack with it -->
     <LinkerArg Include="/DELAYLOAD:winhttp.dll" />
-    <!-- The static imports from System32 only, also the runtime's bcrypt.dll, which is not a KnownDLL: Windows takes
-         this from Windows 10 1607, the oldest the exe starts on (GetDpiForSystem). Delay loads do not follow it. -->
+    <!-- Static imports from System32 only, also bcrypt.dll (not a KnownDLL): Windows 10 1607 and up; delay loads ignore it. -->
     <LinkerArg Include="/DEPENDENTLOADFLAG:0x800" />
   </ItemGroup>
 
@@ -87,8 +85,7 @@
     </ItemGroup>
   </Target>
 
-  <!-- Assets\flags.bin as a byte literal of Indicator.Flags: the bytes land in the exe's read-only data, which Windows
-       maps from the file, and the tests get them without a resource API -->
+  <!-- Assets\flags.bin as a byte literal of Indicator.Flags: in the exe's read-only data, and tests need no resource API -->
   <UsingTask TaskName="WriteBytesAsCode" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Source ParameterType="System.String" Required="true" />

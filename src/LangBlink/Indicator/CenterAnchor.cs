@@ -12,8 +12,7 @@ namespace LangBlink.Indicator;
 // Answers at once on the UI thread; the caret module's anchor will answer later, from its own thread.
 internal sealed unsafe class CenterAnchor
 {
-    // reply is not called at all when no monitor can be read. window: the settings window, whose monitor a preview
-    // goes to whatever the choice.
+    // reply is not called when no monitor can be read; window: the settings window, whose monitor a preview goes to.
     public void Request(LayoutChange change, BubbleMonitor choice, Action<Anchor[]> reply, HWND window = default)
     {
         if (!window.IsNull)

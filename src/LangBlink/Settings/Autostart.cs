@@ -3,8 +3,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
-// Start with Windows through the per-user Run key, the entry Task Manager's Startup apps page lists and can
-// disable. The keys are parameters so that tests work on scratch keys.
+// Start with Windows through the per-user Run key, which Task Manager lists; the keys are parameters so tests use scratch ones.
 internal sealed class Autostart(string runKey, string approvedKey, string name, string exePath)
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -17,8 +16,7 @@ internal sealed class Autostart(string runKey, string approvedKey, string name, 
     public static Autostart? ForApp(string? profile, string exePath) =>
         profile is null ? new(RunKey, ApprovedKey, Name, exePath) : null;
 
-    // What the value holds: the quoted exe and the argument that tells a start at sign-in from one the user makes. The
-    // installer writes and compares the same form.
+    // The quoted exe and the argument that tells a sign-in start from the user's; the installer writes and compares the same form.
     internal string Command => "\"" + exePath + "\" --autostart";
 
     // A LangBlink starts with Windows: the Run value exists and Task Manager has not disabled it.
@@ -52,8 +50,7 @@ internal sealed class Autostart(string runKey, string approvedKey, string name, 
         return ok;
     }
 
-    // An entry naming an exe that is gone, as after moving the folder, points here; another existing copy keeps it.
-    // One naming this exe in another form, as the older one without --autostart, gets this form.
+    // An entry naming a gone exe points here unless another copy exists; this exe in an older form, without --autostart, is rewritten.
     public bool Repair()
     {
         if (!run.TryReadString(name, out string command))

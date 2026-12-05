@@ -1,13 +1,4 @@
-<!-- The build; build.cmd and the workflows run "dotnet msbuild build/Build.proj -restore -t:<target>;...":
-       Publish   bin\LangBlink.exe and its .pdb, NativeAOT for win-x64; -p:ExeVersion=99.0.0 builds a newer exe into
-                 bin\99.0.0\ for the fake update server, never over bin\LangBlink.exe
-       Test      the test projects of src/LangBlink.slnx
-       Smoke     runs the published exe with scripted layout changes; it shows three bubbles
-       Demo      the README pictures in docs/media (tools/Demo); it opens the settings window and the tray menu
-       Setup     bin\LangBlink-Setup.exe from installer\LangBlink.iss
-       Manifest  bin\update.json for the release -p:Tag=v1.2.3 (default: v and the version)
-       CheckTag  fails unless -p:Tag=v1.2.3 or v1.2.3-rc1 matches the version in Directory.Build.props
-       Size      the size line -->
+<!-- build.cmd and CI: dotnet msbuild build/Build.proj -restore -t:<target>; -p:ExeVersion=99.0.0 builds into bin\99.0.0\ -->
 <Project DefaultTargets="Publish">
 
   <!-- Directory.Build.props (the version, the name, the repository), Directory.Packages.props and NuGet's restore, for Inno Setup's package -->
@@ -54,8 +45,7 @@
     <Exec WorkingDirectory="$(Root)" Command="&quot;$(DotNet)&quot; test --solution src\LangBlink.slnx" EnvironmentVariables="$(NoTelemetry)" />
   </Target>
 
-  <!-- The unit tests run on CoreCLR; this runs the NativeAOT exe, so a trimmed-away path or a DLL that does not bind
-       fails here. Judged by the bubbles dumped and the exit codes only; the log is kept for a person to read. -->
+  <!-- Runs the NativeAOT exe, which the CoreCLR tests cannot: a trimmed-away path or an unbound DLL fails here. -->
   <Target Name="Smoke" DependsOnTargets="Publish">
     <PropertyGroup>
       <SmokeLog>bin\ci.log</SmokeLog>

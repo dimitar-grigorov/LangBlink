@@ -1,13 +1,11 @@
 namespace AppUpdate;
 
-// When the next automatic check is due (UPDATE-PROTOCOL.md, "When to check"). The app's timer asks: 1 to 5 minutes
-// after start, at random, then once an hour.
+// When the next automatic check is due (UPDATE-PROTOCOL.md): 1 to 5 minutes after start at random, then hourly.
 public static class UpdateSchedule
 {
     internal const int MaxDays = 60;
 
-    // Null for never; a time not after now means due. lastAttempt, failures and retryAt cover this process's automatic
-    // checks that failed in a row; a manual check does not count.
+    // Null for never; a time not after now is due; the failure fields count automatic checks only, not manual ones.
     public static DateTimeOffset? NextCheck(int intervalDays, DateTimeOffset? lastCheck, DateTimeOffset? lastAttempt,
         int failures, DateTimeOffset? retryAt, DateTimeOffset now)
     {

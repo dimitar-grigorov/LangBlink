@@ -12,8 +12,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
-// A plain window, not a dialog: a change applies at once, Cancel puts back what was there at the open. It exists only
-// while open, and the first Open loads the common controls DLL.
+// A plain window, not a dialog: a change applies at once, Cancel restores the state at open; it exists only while open.
 internal sealed unsafe class SettingsWindow : Window
 {
     public const string ClassName = BuildInfo.Name + ".Settings";

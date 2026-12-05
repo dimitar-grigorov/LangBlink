@@ -2,9 +2,7 @@ using System.Buffers.Binary;
 
 namespace LangBlink.Indicator;
 
-// Assets/flags.bin, laid out in tools/scripts/flags.js. The build turns it into the byte literal Pack, read in place
-// from the exe's mapped read-only data, so only a scaled flag is memory of ours. PNGs decoded by WIC would make the
-// exe smaller but cost more memory.
+// Assets/flags.bin (layout in tools/scripts/flags.js), read in place from the exe's mapped data; WIC PNGs cost more memory.
 internal static partial class Flags
 {
     const int Header = 4, Entry = 6;
@@ -17,8 +15,7 @@ internal static partial class Flags
         public uint[] Pixels => pixels;
     }
 
-    // A user has a few layouts and one flag size per monitor scale: a short list, emptied when a preview fills it. Per
-    // thread for the tests, which render in parallel; the app renders on its UI thread only.
+    // A short list, emptied when a preview fills it; per thread as the tests render in parallel, the app on the UI thread.
     [ThreadStatic] static List<Scaled>? cache;
 
     public static int Count => BinaryPrimitives.ReadUInt16LittleEndian(Pack);

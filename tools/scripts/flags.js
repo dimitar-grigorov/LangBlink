@@ -1,14 +1,4 @@
-// Regenerates the flags from the pinned flag-icons version (package.json here; MIT, see docs/THIRD-PARTY-NOTICES.txt):
-//   cd tools/scripts && npm ci --ignore-scripts && node flags.js
-// Each two-letter 4x3 SVG is drawn at 96x72 and written to bin/flag-previews/<code>.png (not tracked), to look at and to see what a new
-// version changed, and all of them are packed into src/LangBlink/Assets/flags.bin, which the exe carries.
-// The only network use is that npm ci, from registry.npmjs.org; node_modules stays out of git.
-//
-// flags.bin, numbers little-endian:
-//   u16 count, u8 width, u8 height
-//   count times, sorted by code: two capital letters, u32 offset of the flag from the start of the file
-//   per flag: u8 colors - 1, the colors as premultiplied BGRA, then the pixels row after row as color numbers
-//   in runs: a byte n below 128 is followed by n + 1 color numbers, a byte n from 128 by one that repeats n - 126 times
+// Regenerates flags from the pinned flag-icons (MIT): npm ci --ignore-scripts && node flags.js; packs Assets/flags.bin.
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const { Resvg } = require("@resvg/resvg-js");
 
@@ -18,8 +8,7 @@ const pngFolder = path.join(root, "bin", "flag-previews");
 const pack = path.join(root, "src", "LangBlink", "Assets", "flags.bin");
 const W = 96, H = 72, MaxColors = 256;
 
-// Premultiplied RGBA. Where shapes meet, or end short of the edge, the drawing leaves pixels a little transparent:
-// those are made opaque. Only a flag that is not a rectangle (Nepal's) has clear pixels, and keeps its alpha.
+// Premultiplied RGBA; pixels left a little transparent where shapes meet are made opaque, except Nepal's flag.
 function draw(svg) {
   const image = new Resvg(svg, { fitTo: { mode: "width", value: W } }).render();
   if (image.width !== W || image.height !== H) throw new Error(`drawn ${image.width}x${image.height}`);
@@ -97,9 +86,7 @@ function png(px) {
   return tries.reduce((a, b) => b.length < a.length ? b : a);
 }
 
-// The colors as premultiplied BGRA numbers and each pixel's color number. Past MaxColors, which only the shades
-// along the edges of an emblem reach, the most used half stays, then the color farthest from every color kept so far
-// is added until the palette is full; each of the rest becomes the nearest kept one.
+// Premultiplied BGRA colors and each pixel's color number; past MaxColors the most used half stays, the rest map nearest.
 function palette(px) {
   const used = new Map();
   const bgra = i => (px[i + 3] << 24 | px[i] << 16 | px[i + 1] << 8 | px[i + 2]) >>> 0;

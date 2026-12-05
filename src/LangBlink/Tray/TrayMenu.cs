@@ -15,8 +15,7 @@ internal sealed class MenuItem(string? text, MenuCommand command = MenuCommand.N
     public bool? Check => check;
 }
 
-// Short, as Microsoft's notification area guidelines ask: what the icon is for, the settings, and a waiting update.
-// The version, "Start with Windows" and "Check now" are in the settings window.
+// Short, as Microsoft's notification area guidelines ask: the icon's purpose, the settings and a waiting update.
 internal static class TrayMenu
 {
     // update: the updater's line, null while no version waits.

@@ -1,7 +1,6 @@
 namespace LangBlink.Layouts;
 
-// Decides from readings of the focused thread's layout when the layout changed. Pure: the readings come in, from
-// LayoutReader, from ScriptedLayouts or from a test.
+// Decides from readings of the focused thread's layout when it changed; pure, readings come from the reader or a test.
 internal sealed class LayoutWatcher
 {
     nint lastForeground, currentWindow, candidate;

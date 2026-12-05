@@ -1,13 +1,4 @@
-// Renders the bubble or the tray icon for visual review, on a light and a dark backdrop. Latin American Spanish is in
-// it for a locale with a region, not a country, so no flag.
-// Usage, from the repository root: dotnet run --project tools/DevTools -- sheet [languages | layouts | tray] [<file>]
-//   (none)     each layout in each look, per scale
-//   languages  each language's color in each use, per theme
-//   layouts    two layouts of one language with their short texts beside one layout and English, per look and scale
-//   tray       each tray style for BG and EN at 16, 20, 24 and 32 px, as they are and enlarged, on a light and a dark
-//              taskbar
-//   <file>     .png is written as PNG, any other as BMP; bin\sheet-bubble.bmp, bin\sheet-languages.png,
-//              bin\sheet-layouts.png or bin\sheet-tray.png by default
+// Renders the bubble or tray icon for review on a light and a dark backdrop: sheet [languages | layouts | tray] [<file>].
 using LangBlink.Indicator;
 using LangBlink.Layouts;
 using LangBlink.Platform;

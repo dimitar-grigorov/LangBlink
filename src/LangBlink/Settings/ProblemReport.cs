@@ -20,8 +20,7 @@ internal sealed class ProblemInfo(string version, string windows, string scale, 
     public string Text => $"{version}\n{windows}\n{Strings.ReportScaleLine(scale)}\n{Strings.ReportLayouts(layouts)}";
 }
 
-// "Report a problem" and "Copy diagnostic info": the facts that help with a problem, put into a new GitHub issue in
-// the user's browser or on the clipboard. The app itself sends nothing.
+// "Report a problem" and "Copy diagnostic info": facts for a GitHub issue in the browser or the clipboard; the app sends nothing.
 internal static class ProblemReport
 {
     public const string ProjectPage = $"https://github.com/{BuildInfo.GitHubOwner}/{BuildInfo.GitHubRepo}";
@@ -35,8 +34,7 @@ internal static class ProblemReport
     public static string Layout(string code, string country, nint hkl) =>
         $"{code}{(country.Length > 0 ? "-" + country : "")} {(uint)hkl:X8}";
 
-    // The issue form .github/ISSUE_TEMPLATE/bug.yml with the facts in its fields, named by their ids; the user writes
-    // the rest.
+    // The issue form .github/ISSUE_TEMPLATE/bug.yml with the facts in its fields, named by id.
     public static string IssueUrl(ProblemInfo info) =>
         $"{ProjectPage}/issues/new?template=bug.yml&version={Escape(info.Version)}&windows={Escape(info.Windows)}" +
         $"&scale={Escape(info.Scale)}&layouts={Escape(info.Layouts)}";

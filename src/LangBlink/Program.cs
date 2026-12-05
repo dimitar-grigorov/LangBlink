@@ -45,8 +45,7 @@ internal static unsafe class Program
         return new App(appName).Run(cmd);
     }
 
-    // DLLs load from System32 only, so a planted copy beside the exe, as in a Downloads folder, is never picked up;
-    // a corrupted heap ends the process rather than letting it run on.
+    // DLLs load from System32 only, so a planted copy beside the exe is never picked up; a corrupted heap ends the process.
     static void Harden()
     {
         SetDefaultDllDirectories(LOAD_LIBRARY_FLAGS.LOAD_LIBRARY_SEARCH_SYSTEM32);

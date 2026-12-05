@@ -5,8 +5,7 @@ using static Windows.Win32.PInvoke;
 
 namespace AppUpdate;
 
-// IUpdateState in a key under HKEY_CURRENT_USER, such as an app's State subkey. Each access opens and closes the key,
-// so no handle stays open; a value that is missing or not in its form reads as null.
+// IUpdateState in a key under HKCU; each access opens and closes it, a missing or malformed value reads as null.
 public sealed unsafe class RegistryUpdateState(string key) : IUpdateState
 {
     const string LastCheckName = "LastUpdateCheck", NotifiedName = "NotifiedVersion", LastVersionName = "LastVersion";

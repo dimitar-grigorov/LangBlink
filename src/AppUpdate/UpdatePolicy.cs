@@ -4,19 +4,16 @@ public enum UpdateAction
 {
     // Up to date, failed, or a version already announced.
     Nothing,
-    // Ask about the version, or offer its page when there is no asset; the caller then records the version as
-    // IUpdateState.NotifiedVersion.
+    // Ask about the version or offer its page when there is no asset; the caller records IUpdateState.NotifiedVersion.
     Announce,
     // Download and install the asset without asking.
     Install,
 }
 
-// What an automatic check leads to. A manual check is always answered, whatever it found (UPDATE-PROTOCOL.md,
-// "Asking").
+// What an automatic check leads to; a manual check is always answered (UPDATE-PROTOCOL.md, "Asking").
 public static class UpdatePolicy
 {
-    // failedVersion is the version whose install without asking failed, null when none did: it is not tried again at
-    // every due check but announced, once, like any other.
+    // failedVersion: the version whose silent install failed, null if none; announced once, not retried every check.
     public static UpdateAction Decide(CheckResult result, AppVersion? notifiedVersion, bool installWithoutAsking,
         AppVersion? failedVersion)
     {

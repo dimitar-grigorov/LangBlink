@@ -24,9 +24,7 @@ internal sealed class DialogPage
     public bool Progress { get; init; }
 }
 
-// The update in one task dialog: the question, the download with its progress, an error or an answer. The dialog runs
-// its own message loop, so Show never opens it: it posts a message whose handler, Run, does, and the code that called
-// Show has finished by then. While it shows, Show navigates it to the next page.
+// The update in one task dialog with its own message loop: Show posts a message whose handler, Run, opens it, then navigates pages.
 internal sealed unsafe class UpdateDialog
 {
     // tools/DevTools presses them with TDM_CLICK_BUTTON. IdTryAgain downloads again, IdCheckAgain checks again.
@@ -85,8 +83,7 @@ internal sealed unsafe class UpdateDialog
             PostMessage(window, openMessage, 0, 0);
     }
 
-    // The message Show posted. owner: the settings window while it is open, so that the dialog sits on it; otherwise
-    // none, which gives the dialog its own taskbar button.
+    // The message Show posted; owner: the settings window while open, else none, so the dialog has its own taskbar button.
     public void Run(HWND owner)
     {
         if (running || waiting is not DialogPage next)

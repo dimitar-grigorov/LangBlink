@@ -9,8 +9,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Layouts;
 
-// How often to read the layout: often while the user gives input, rarely after a pause, never while the session is
-// locked or the display is off.
+// How often to read the layout: often during input, rarely after a pause, never while locked or the display is off.
 internal sealed unsafe class Activity
 {
     HPOWERNOTIFY displayNotification;
@@ -41,8 +40,7 @@ internal sealed unsafe class Activity
         return GetLastInputInfo(ref info) ? GetTickCount() - info.dwTime : 0;
     }
 
-    // The session's display, not the console's: Microsoft names that one for applications. Its first message brings
-    // its state.
+    // The session's display, not the console's, as Microsoft names it for applications; its first message brings its state.
     public void Start(HWND window)
     {
         if (!ListenForLock(window))

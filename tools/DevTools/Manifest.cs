@@ -1,9 +1,6 @@
 using AppUpdate;
 
-// Writes a release's update.json (docs/UPDATE-PROTOCOL.md, "The manifest") with each file's size and SHA-256; the
-// build's Manifest target runs it:
-//   dotnet run --project tools/DevTools -- manifest --out bin/update.json --app LangBlink --version 0.2.0 --page <url>
-//     --asset exe windows x64 bin/LangBlink.exe https://github.com/<owner>/<repo>/releases/download/v0.2.0/LangBlink.exe
+// Writes a release's update.json (docs/UPDATE-PROTOCOL.md) with each file's size and SHA-256; the build's Manifest target runs it.
 static class Manifest
 {
     public static int Run(string[] args)

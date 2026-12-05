@@ -7,8 +7,7 @@ namespace LangBlink.Platform;
 
 internal static unsafe class Paths
 {
-    // LangBlink, or LangBlink.<profile>: the registry key, the instance and the log folder carry it, so a profile
-    // shares none of them with the user's own LangBlink.
+    // LangBlink, or LangBlink.<profile>: the registry key, instance and log folder carry it, so a profile shares none.
     public static string AppName(string? profile) => profile is null ? BuildInfo.Name : BuildInfo.Name + "." + profile;
 
     // %LOCALAPPDATA%\<app name>\LangBlink.log; null, which keeps the log off, when the folder cannot be made.

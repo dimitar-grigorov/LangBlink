@@ -78,15 +78,13 @@ internal static class Migrations
     // In the backup only, while steps are still to run on the values it was copied from.
     public const string PendingName = "MigrationPending";
 
-    // Steps[v - 1] brings the stored values from version v - 1 to v; the current version is the length of the list.
-    // Append only: a value name is never reused, so a changed unit, type or meaning is a new name and a step here.
+    // Steps[v - 1] takes stored values from v - 1 to v; append only: a changed meaning is a new value name and a step.
     public static readonly MigrationStep[] Steps =
     [
         MigrationStep.None(), // 1: the first stored layout
     ];
 
-    // Values without a stamp are version 1, as set by hand; no values and no languages get the current version; a
-    // newer stamp is left alone. One backup generation, copied before the first step.
+    // No stamp is version 1, nothing stored gets the current one, a newer stamp is left alone; one backup before step one.
     public static void Run(ISettingsBag values, ISettingsBag backup, ReadOnlySpan<MigrationStep> steps,
         List<string>? notes = null)
     {

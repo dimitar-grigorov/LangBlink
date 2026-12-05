@@ -156,8 +156,7 @@ internal static class UpdateFlow
     // An open dialog is not interrupted: the version is then announced by a later check.
     static UpdateStep Announce(in UpdateView v) => v.DialogOpen ? UpdateStep.None : Unasked(v);
 
-    // Nobody asked, so no window may catch keys meant for another one: a notification, and without a tray icon the
-    // question only after a pause in the input.
+    // Nobody asked, so no window may catch keys meant for another: a notification, or without a tray icon a question after a pause.
     static UpdateStep Unasked(in UpdateView v) =>
         v.TrayShown ? UpdateStep.Notify
         : v.CanTakeDialog && v.Paused ? UpdateStep.AskUnprompted

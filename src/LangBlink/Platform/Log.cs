@@ -7,8 +7,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Platform;
 
-// The diagnostic log. Each line opens, appends to and closes the file with plain Win32 calls: System.IO streams kept
-// buffers in the process, and a closed file can be read, moved or deleted while LangBlink runs.
+// The diagnostic log: each line opens, appends and closes the file, so no buffer stays and it can be moved meanwhile.
 internal static unsafe class Log
 {
     static readonly Lock gate = new();
@@ -38,8 +37,7 @@ internal static unsafe class Log
         return path is null ? null : Path.GetDirectoryName(Path.GetFullPath(path));
     }
 
-    // For an exception that reaches a window procedure, a callback or a worker thread: the runtime would end the
-    // process without a word. The line goes to the default log file while the log is off.
+    // For an exception reaching a window procedure, callback or worker thread, which would end the process silently.
     [DoesNotReturn]
     public static void FailFast(string where, Exception e)
     {
@@ -50,8 +48,7 @@ internal static unsafe class Log
         Environment.FailFast(text, e);
     }
 
-    // The exe has no stack trace data, so the line names the code addresses the exception passed, as offsets into
-    // the exe that the release's LangBlink.pdb turns into methods; the version names the release.
+    // No stack trace data in the exe, so the line has code offsets that the release's LangBlink.pdb turns into methods.
     public static string CrashText(string where, Exception e)
     {
         var frames = new List<(nint, nint)>();

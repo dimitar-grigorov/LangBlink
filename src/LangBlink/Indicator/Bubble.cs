@@ -6,8 +6,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Indicator;
 
-// The bubble on one monitor or on several, a window on each, drawn once per DPI. The first window carries the timers,
-// so every window holds and fades as one.
+// The bubble on one or several monitors, a window each, drawn once per DPI; the first window carries the timers.
 internal sealed unsafe class Bubble(string? dumpFolder)
 {
     const nuint TimerHold = 1, TimerFade = 2;

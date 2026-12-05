@@ -3,8 +3,7 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Platform;
 
-// One blocking job on a thread of its own, as an update check: a plain thread, no pool, gone when the job ends. It
-// tells the window by a posted message, so its result is read on the UI thread.
+// One blocking job on a plain thread of its own, gone when it ends; a posted message tells the window, so the UI reads the result.
 internal static class Worker
 {
     // False when no thread could be made.

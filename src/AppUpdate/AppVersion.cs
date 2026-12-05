@@ -1,7 +1,6 @@
 namespace AppUpdate;
 
-// A release's major.minor.patch, compared as numbers. Without a 'v', a suffix or leading zeros there is one text per
-// version, so a stored version reads back as the same text.
+// major.minor.patch compared as numbers; no 'v', suffix or leading zeros, so a stored version reads back the same.
 public readonly struct AppVersion : IEquatable<AppVersion>, IComparable<AppVersion>
 {
     public AppVersion(int major, int minor, int patch)

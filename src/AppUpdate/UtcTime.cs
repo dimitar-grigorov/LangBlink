@@ -2,8 +2,7 @@ using static Windows.Win32.PInvoke;
 
 namespace AppUpdate;
 
-// The clock and the time forms of the protocol and of HTTP, without the parts of DateTimeOffset that pull in
-// TimeZoneInfo or leap-second code.
+// The clock and the protocol's and HTTP's time forms, without DateTimeOffset parts that pull in TimeZoneInfo.
 public static class UtcTime
 {
     // 1601-01-01, where FILETIME counts from, in DateTime ticks.
@@ -22,8 +21,7 @@ public static class UtcTime
         }
     }
 
-    // The protocol's form only, 2026-12-20T09:30:00Z. JsonElement.TryGetDateTimeOffset also reads a local time, which
-    // brings TimeZoneInfo and about 210 KB into a NativeAOT exe.
+    // The protocol's form only: JsonElement.TryGetDateTimeOffset reads local time too, adding about 210 KB.
     internal static bool TryParseUtc(ReadOnlySpan<char> s, out DateTimeOffset time)
     {
         time = default;
@@ -46,8 +44,7 @@ public static class UtcTime
             Digits(s.Slice(23, 2), out long second) && TryCreate(year, month / 3 + 1, day, hour, minute, second, out time);
     }
 
-    // False for a time that does not exist. A date-only DateTime plus ticks keeps the leap-second code of the other
-    // constructors out.
+    // False for a time that does not exist; a date-only DateTime plus ticks keeps the leap-second code out.
     static bool TryCreate(long year, long month, long day, long hour, long minute, long second, out DateTimeOffset time)
     {
         time = default;

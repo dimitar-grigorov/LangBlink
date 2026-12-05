@@ -7,8 +7,7 @@ namespace LangBlink;
 
 internal enum CommandAction { Run, OpenSettings, Exit, Help }
 
-// What the command line asks for; Strings.Usage lists what a user needs of it. Not a C# record: its generated members
-// box the enum, which pulls 69 KB of enum formatting and reflection metadata into the NativeAOT exe.
+// What the command line asks for. Not a record: its members box the enum, adding 69 KB of metadata to the exe.
 internal sealed class CommandLine
 {
     public CommandAction Action { get; init; }

@@ -3,8 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
-// update.json as docs/UPDATE-PROTOCOL.md, "The manifest", describes it. DevTools manifest writes a release's
-// with it, the fake server broken ones too.
+// update.json as UPDATE-PROTOCOL.md, "The manifest", describes it; DevTools writes real ones, the fake server broken ones.
 sealed class ManifestWriter
 {
     public const string Usage = "usage: dotnet run --project tools/DevTools -- manifest --out <update.json> --app <id> --version <x.y.z>" +

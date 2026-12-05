@@ -64,8 +64,7 @@ public sealed class CheckResult
     // RateLimited: when the server takes the next request.
     public DateTimeOffset? RetryAt { get; }
 
-    // "What a check decides" (UPDATE-PROTOCOL.md); os and arch default to the running process's. page is offered when
-    // the manifest names none; localHttp: the manifest came from this machine (UpdateSource.IsLocal).
+    // "What a check decides" (UPDATE-PROTOCOL.md); localHttp: the manifest came from this machine.
     public static CheckResult FromManifest(ReadOnlyMemory<byte> utf8, string app, AppVersion running, string kind = "exe",
         string? os = null, string? arch = null, string? page = null, bool localHttp = false)
     {

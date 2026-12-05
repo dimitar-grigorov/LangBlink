@@ -4,8 +4,7 @@ using static Windows.Win32.PInvoke;
 
 namespace AppUpdate;
 
-// Checks for a newer release of one app and downloads it (UPDATE-PROTOCOL.md, "The client"). Every call is
-// synchronous: an app with a window makes it on a worker thread, a console tool inline.
+// Checks for a newer release and downloads it (UPDATE-PROTOCOL.md); synchronous, so a window app uses a worker thread.
 public sealed unsafe class UpdateClient
 {
     // The largest download a manifest may ask for unless the app says otherwise.
@@ -54,8 +53,7 @@ public sealed unsafe class UpdateClient
             : CheckResult.Failed(result.Error, result.Detail, result.RetryAt);
     }
 
-    // Writes <exe>.new beside exePath through one handle, hashing as it writes, and keeps it only when its size and
-    // SHA-256 match; ExeSwap.Apply then moves it in.
+    // Writes <exe>.new beside exePath, hashing as it writes, and keeps it only when size and SHA-256 match.
     public TransferResult Download(UpdateAsset asset, string exePath, CancelFlag? cancel = null, Action<long>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(asset);
@@ -116,8 +114,7 @@ public sealed unsafe class UpdateClient
         }
     }
 
-    // Whether the download may be installed, in the order of UPDATE-PROTOCOL.md, "Installing": the transfer, the
-    // size, the SHA-256, and a cancel that came after the last byte.
+    // Whether the download may be installed, checked in the order of UPDATE-PROTOCOL.md, "Installing".
     internal static TransferResult Verify(TransferResult transfer, string? writeError, long written, string? digest,
         UpdateAsset asset, bool cancelled)
     {

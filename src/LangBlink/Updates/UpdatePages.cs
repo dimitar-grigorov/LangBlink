@@ -3,8 +3,7 @@ namespace LangBlink.Updates;
 // The update dialog's pages, built from what the controller knows; pure, so the tests read them.
 internal static class UpdatePages
 {
-    // The page asking about a newer version. hasAsset: this copy can install it; ready: it is downloaded already;
-    // asked: the user asked for it, else it opened on its own and Enter, Space or a typed letter only say "Not now".
+    // The page asking about a newer version; asked: the user asked, else it opened itself and Enter or Space only say "Not now".
     public static DialogPage Question(string running, string version, string? notes, bool hasAsset, bool ready,
         bool asked)
     {
@@ -62,8 +61,7 @@ internal static class UpdatePages
         Buttons = [(UpdateDialog.IdCancel, Strings.ButtonClose)],
     };
 
-    // Text from the network as plain text: with hyperlinks on, the task dialog would read "<a href=...>" in it as a
-    // link, so '<' becomes the full-width sign, which looks alike and means nothing to it. Long notes are cut.
+    // Network text as plain text: "<" becomes the full-width sign so no "<a href=...>" reads as a link; long notes are cut.
     public static string Plain(string? text, int max = Tuning.NotesShownChars)
     {
         if (string.IsNullOrWhiteSpace(text))
