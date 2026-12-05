@@ -8,7 +8,7 @@ using static Windows.Win32.PInvoke;
 namespace LangBlink.Settings;
 
 // The welcome on top of the settings window at the first start: the text, and the buttons "Taskbar settings › Other
-// system tray icons" and "Got it" under it at the right. It lies on the window's colour, outside the tabs.
+// system tray icons" and "Got it" under it at the right. It lies on the window's color, outside the tabs.
 internal sealed unsafe class WelcomeBar
 {
     // Control ids, which tools/WinTest addresses the buttons by.

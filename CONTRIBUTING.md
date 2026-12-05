@@ -5,14 +5,13 @@ approach. A security problem goes through [SECURITY.md](SECURITY.md), not an iss
 
 ## Build and test
 
-[DEVELOPMENT.md](docs/DEVELOPMENT.md) has the tools and the commands. In short: close LangBlink, run `build test`,
-and a change is ready when it passes with no warnings (trim and AOT warnings included). Run the app for tests under
-`--profile test`, never against your own settings. The design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The tools, the build, the tests and how to run the app for them are in [DEVELOPMENT.md](docs/DEVELOPMENT.md); the
+design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md). A pull request is ready when `build test` passes.
 
 ## What LangBlink never does
 
-These keep it from looking like a keylogger to security software, and keep the tray responsive. A pull request
-that breaks one is not merged.
+LangBlink must never look like a keylogger to security software, and the tray must stay responsive. A pull request
+that breaks one of these is not merged.
 
 - No keyboard or mouse hooks, no raw input, no simulated input (`SendInput`, `keybd_event`, `mouse_event`), no UI
   Automation on Chromium windows, nothing that reads what the user types. The app's own shortcuts would use

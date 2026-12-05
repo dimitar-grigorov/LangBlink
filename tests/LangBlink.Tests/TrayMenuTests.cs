@@ -29,7 +29,7 @@ public class TrayMenuTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void NoLineIsGreyedAndNoTwoSeparatorsMeet(bool update)
+    public void NoLineIsGrayedAndNoTwoSeparatorsMeet(bool update)
     {
         MenuItem[] items = TrayMenu.Items(indicator: true, update: update ? Install : null);
         Assert.All(items.Where(i => i.Text is not null), i => Assert.NotEqual(MenuCommand.None, i.Command));

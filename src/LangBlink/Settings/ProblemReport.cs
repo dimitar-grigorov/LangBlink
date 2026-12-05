@@ -1,8 +1,6 @@
 using System.Text;
 using LangBlink.Layouts;
 using LangBlink.Platform;
-using Windows.Win32.UI.Input.KeyboardAndMouse;
-using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
@@ -24,7 +22,7 @@ internal sealed class ProblemInfo(string version, string windows, string scale, 
 
 // "Report a problem" and "Copy diagnostic info": the facts that help with a problem, put into a new GitHub issue in
 // the user's browser or on the clipboard. The app itself sends nothing.
-internal static unsafe class ProblemReport
+internal static class ProblemReport
 {
     public const string ProjectPage = $"https://github.com/{BuildInfo.GitHubOwner}/{BuildInfo.GitHubRepo}";
 
@@ -59,18 +57,10 @@ internal static unsafe class ProblemReport
     // dpi: the settings window's monitor.
     public static ProblemInfo Collect(uint dpi)
     {
-        int count = GetKeyboardLayoutList(0, null);
-        var handles = new HKL[Math.Max(count, 0)];
-        fixed (HKL* list = handles)
-            count = GetKeyboardLayoutList(handles.Length, list);
         var layouts = new List<string>();
-        for (int i = 0; i < count; i++)
-        {
-            InputLayout layout = LayoutNames.For((nint)handles[i].Value);
+        foreach (InputLayout layout in LayoutNames.Installed())
             layouts.Add(Layout(layout.Code, layout.Country, layout.Hkl));
-        }
         return Info(BuildInfo.Version, WindowsVersion(), dpi, layouts);
-
     }
 
     // 10.0.26100.4652 with the update's revision; Environment.OSVersion would cost the exe 53 KB.

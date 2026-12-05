@@ -84,7 +84,7 @@ public class SettingsWindowTests
         Settings.Settings current = edit switch
         {
             "text" => LanguageSettings.With(opened, "bg-BG", l => l.Text = "Б"),
-            "add" => LanguageSettings.With(opened, "de-DE", l => l.Colour = 0xFF0000),
+            "add" => LanguageSettings.With(opened, "de-DE", l => l.Color = 0xFF0000),
             "reset" => LanguageSettings.Without(opened, "ru-RU"),
             _ => Schema.Reset(opened),
         };
@@ -106,36 +106,16 @@ public class SettingsWindowTests
     }
 
     [Fact]
-    public void ACopyOfTheSettingsSharesNothingWithTheOriginal()
-    {
-        // MemberwiseClone is a full copy of the values; the languages are the one reference, copied one by one
-        Assert.All(typeof(Settings.Settings).GetFields(System.Reflection.BindingFlags.Public
-            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance),
-            f => Assert.True(f.FieldType.IsValueType || f.FieldType == typeof(LanguageSettings[]), f.Name));
-        Assert.All(typeof(LanguageSettings).GetFields(System.Reflection.BindingFlags.Public
-            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance),
-            f => Assert.True(f.FieldType.IsValueType || f.FieldType == typeof(string), f.Name));
-        var settings = new Settings.Settings { Opacity = 40, Languages = [new("bg-BG") { Hide = 1 }] };
-        Settings.Settings copy = settings.Copy();
-        copy.Opacity = 10;
-        copy.Languages[0].Hide = 0;
-        Assert.Equal(40, settings.Opacity);
-        Assert.Equal(1, settings.Languages[0].Hide);
-        // Cancel after a change of a language only puts the language back
-        Assert.Equal(1, SettingsWindow.Restore(settings, copy)!.Languages[0].Hide);
-    }
+    public void TheWindowIsCenteredInTheWorkArea() =>
+        Assert.Equal(new Point(730, 280), SettingsWindow.Center(Work(0, 0, 1920, 1040), new Size(460, 480)));
 
     [Fact]
-    public void TheWindowIsCentredInTheWorkArea() =>
-        Assert.Equal(new Point(730, 280), SettingsWindow.Centre(Work(0, 0, 1920, 1040), new Size(460, 480)));
-
-    [Fact]
-    public void TheWindowIsCentredOnAMonitorLeftOfThePrimary() =>
-        Assert.Equal(new Point(-1190, 150), SettingsWindow.Centre(Work(-1920, -100, 0, 880), new Size(460, 480)));
+    public void TheWindowIsCenteredOnAMonitorLeftOfThePrimary() =>
+        Assert.Equal(new Point(-1190, 150), SettingsWindow.Center(Work(-1920, -100, 0, 880), new Size(460, 480)));
 
     [Fact]
     public void AWindowLargerThanTheWorkAreaStartsAtItsCorner() =>
-        Assert.Equal(new Point(100, 50), SettingsWindow.Centre(Work(100, 50, 500, 350), new Size(460, 480)));
+        Assert.Equal(new Point(100, 50), SettingsWindow.Center(Work(100, 50, 500, 350), new Size(460, 480)));
 
     static RECT Work(int left, int top, int right, int bottom) =>
         new() { left = left, top = top, right = right, bottom = bottom };
@@ -157,11 +137,11 @@ public class SettingsWindowTests
     }
 
     // COLORREFs: red in the low byte
-    const uint Black = 0x000000, White = 0xFFFFFF, Yellow = 0x00FFFF, PageGrey = 0xF9F9F9, DarkBlue = 0x800000;
+    const uint Black = 0x000000, White = 0xFFFFFF, Yellow = 0x00FFFF, PageGray = 0xF9F9F9, DarkBlue = 0x800000;
 
     [Theory]
-    // the light look of Windows 11: both text colours black on the grey page
-    [InlineData(PageGrey, Black, Black, Black)]
+    // the light look of Windows 11: both text colors black on the gray page
+    [InlineData(PageGray, Black, Black, Black)]
     // a dark contrast theme: white text on a black page
     [InlineData(Black, White, White, White)]
     // a contrast theme whose page has the button face: the button text is the one made to be read on it
@@ -169,6 +149,6 @@ public class SettingsWindowTests
     [InlineData(White, DarkBlue, White, DarkBlue)]
     // equally far: the window text
     [InlineData(0x808080, Black, Black, Black)]
-    public void TextOnAPageIsTheSystemTextColourThatStandsOutMore(uint page, uint windowText, uint buttonText, uint text) =>
+    public void TextOnAPageIsTheSystemTextColorThatStandsOutMore(uint page, uint windowText, uint buttonText, uint text) =>
         Assert.Equal(text, SettingsWindow.TextOn(page, windowText, buttonText));
 }

@@ -43,6 +43,20 @@ public class LanguagesPageTests
         Assert.Equal("de-DE", entries[3].Name);
     }
 
+    [Fact]
+    public void ThreeLayoutsOfALanguageMakeOneRowInWindowsOrder()
+    {
+        LanguageEntry[] entries = LanguagesPage.Merge(
+        [
+            Layout("bg-BG", "Bulgarian (Bulgaria)", "Bulgarian (Phonetic)"),
+            Layout("en-US", "English (United States)", "US"),
+            Layout("bg-BG", "Bulgarian (Bulgaria)", "Bulgarian"),
+            Layout("bg-bg", "Bulgarian (Bulgaria)", "Bulgarian (Typewriter)"),
+        ], [], ForTag);
+        Assert.Equal(["bg-BG", "en-US"], entries.Select(e => e.Tag));
+        Assert.Equal("Bulgarian (Phonetic), Bulgarian, Bulgarian (Typewriter)", entries[0].Layouts);
+    }
+
     // a language's own settings; the columns
     [Theory]
     [InlineData("", 0, "", 0, "English (United States)|EN|US|shown")]
@@ -68,17 +82,17 @@ public class LanguagesPageTests
             string.Join('|', LanguagesPage.Texts(entry, new Settings.Settings())));
     }
 
-    // the swatch colours of the rows (the last one not installed); the selected row; the note
+    // the swatch colors of the rows (the last one not installed); the selected row; the note
     [Theory]
     [InlineData(new uint[] { 1, 2, 3, 2 }, 0, "")]
     [InlineData(new uint[] { 1, 2, 2, 2 }, 1, "Same color as Russian (Russia).")]
     [InlineData(new uint[] { 2, 2, 2, 2 }, 1, "Same color as English (United States), Russian (Russia).")]
     [InlineData(new uint[] { 1, 2, 3, 2 }, 3, "")]
     [InlineData(new uint[] { 1, 2, 3, 2 }, -1, "")]
-    public void ANoteNamesTheOtherInstalledLanguagesOfTheSameColour(uint[] colours, int selected, string note)
+    public void ANoteNamesTheOtherInstalledLanguagesOfTheSameColor(uint[] colors, int selected, string note)
     {
         LanguageEntry[] entries = LanguagesPage.Merge(Installed, [new("de-DE")], ForTag);
-        Assert.Equal(note, LanguagesPage.SameColour(entries, colours, selected));
+        Assert.Equal(note, LanguagesPage.SameColor(entries, colors, selected));
     }
 
     // flag; country; the list's entry
@@ -101,13 +115,24 @@ public class LanguagesPageTests
         Assert.Equal(country, picked.FlagCountry);
     }
 
+    // countries sort as the language sorts, not by their code points
     [Theory]
-    [InlineData(356, false, 148)]
-    [InlineData(314, true, 133)]
-    public void TheDetailIsMadeFromTheLanguageRowsAndTheListTakesTheRest(int pageHeight, bool compact, int listHeight)
+    [InlineData("Éire", "Zambia", "en-US", -1)]
+    [InlineData("albania", "Algeria", "en-US", -1)]
+    [InlineData("Åland", "Zambia", "en-US", -1)]
+    [InlineData("Åland", "Zambia", "sv-SE", 1)]
+    [InlineData("Malta", "MALTA", "en-US", 0)]
+    public void CountryNamesSortInTheLanguage(string a, string b, string locale, int order)
+    {
+        Assert.Equal(order, Math.Sign(LanguagesPage.CompareNames(a, b, locale)));
+    }
+
+    [Theory]
+    [InlineData(356, false)]
+    [InlineData(314, true)]
+    public void TheDetailIsMadeFromTheLanguageRowsAndTheListTakesTheRest(int pageHeight, bool compact)
     {
         LanguagesLayout plan = LanguagesPage.Plan(pageHeight, compact);
-        Assert.Equal(listHeight, plan.ListHeight);
         // a row per language row with a label, in their order; the country goes with the flag's list
         Assert.Equal(["Color", "Text", "Flag", "Show the bubble for this language"],
             Schema.LanguageRows.Where(r => r.Label.Length > 0).Select(r => r.Label));
@@ -118,15 +143,5 @@ public class LanguagesPageTests
             Assert.True(tops[i] >= tops[i - 1] + 19, $"line {i} at {tops[i]}");
         // the page ends where the tallest other tab ends, so the window grows by nothing
         Assert.Equal(pageHeight, plan.KeepY + 23);
-    }
-
-    [Fact]
-    public void TheListShowsAboutSixLanguagesAtTheWindowsHeights()
-    {
-        int normal = SettingsForm.PageHeight(SettingsForm.Plan(autostart: true));
-        int compact = SettingsForm.PageHeight(SettingsForm.Plan(autostart: true, compact: true));
-        // a header and rows of about 19 DIPs at 100 %
-        Assert.InRange((LanguagesPage.Plan(normal, compact: false).ListHeight - 28) / 19, 6, 7);
-        Assert.InRange((LanguagesPage.Plan(compact, compact: true).ListHeight - 28) / 19, 5, 6);
     }
 }

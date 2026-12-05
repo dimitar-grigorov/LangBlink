@@ -12,7 +12,7 @@
 //                                             order: id, class, place in the window, "hidden" for one not shown
 //   send <window class> <message> [wparam]    posts a message without a pointer, numbers decimal or 0x hex:
 //                                             WM_THEMECHANGED (0x031A) or WM_SYSCOLORCHANGE (0x15) makes the window
-//                                             read its colours again; Windows does not deliver a posted WM_DPICHANGED
+//                                             read its colors again; Windows does not deliver a posted WM_DPICHANGED
 //   command <n>                               the app's own command message to its main window, as a second start
 //                                             sends it: 3 is "Check now" (InstanceCommand in the exe)
 //   idle <seconds> [max wait seconds]          until there has been no user input for that long (waits up to 600 s)
@@ -500,7 +500,7 @@ static unsafe class Program
             zlib.Write(rows);
         using var png = new MemoryStream();
         png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-        // 8 bits a channel, colour type 2 (RGB)
+        // 8 bits a channel, color type 2 (RGB)
         Chunk(png, "IHDR", [.. BigEndian(width), .. BigEndian(height), 8, 2, 0, 0, 0]);
         Chunk(png, "IDAT", data.ToArray());
         Chunk(png, "IEND", []);

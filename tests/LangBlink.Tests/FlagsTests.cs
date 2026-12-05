@@ -70,9 +70,9 @@ public class FlagsTests
     }
 
     [Fact]
-    public void RunsAndSingleColoursDecode()
+    public void RunsAndSingleColorsDecode()
     {
-        // two colours; three of the second, then the first, the second, the first one by one
+        // two colors; three of the second, then the first, the second, the first one by one
         byte[] data = [1, 1, 2, 3, 255, 4, 5, 6, 255, 129, 1, 2, 0, 1, 0];
         var pixels = new uint[6];
         Flags.Decode(data, pixels);

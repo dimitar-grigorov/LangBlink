@@ -23,6 +23,6 @@ It goes online only to check GitHub for updates and to download one you agreed t
 Every setting, the tray icon, updates and the command line are described in the [user guide](docs/USER-GUIDE.md).
 To build it yourself, see [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-## Licence
+## License
 
 [GPL-3.0](LICENSE). Flags from [flag-icons](https://github.com/lipis/flag-icons) (MIT).

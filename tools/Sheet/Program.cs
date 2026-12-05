@@ -2,7 +2,7 @@
 // with a region, not a country, so no flag.
 // Usage, from the repository root: dotnet run --project tools/Sheet [-- [languages] [<file>]]
 //   (none)     each layout in each look, per scale
-//   languages  each language's colour in each use, per theme
+//   languages  each language's color in each use, per theme
 //   <file>     .png is written as PNG, any other as BMP; bin\sheet-bubble.bmp or bin\sheet-languages.png by default
 using System.IO.Compression;
 using System.Text;
@@ -15,8 +15,8 @@ bool languages = args.Length > 0 && args[0] == "languages";
 string[] rest = languages ? args[1..] : args;
 string output = rest.Length > 0 ? rest[0]
     : Path.Combine("bin", languages ? "sheet-languages.png" : "sheet-bubble.bmp");
-// the labels' ink is the text colour of the theme that shows on that backdrop
-(string Name, uint Colour, int Ink)[] backdrops =
+// the labels' ink is the text color of the theme that shows on that backdrop
+(string Name, uint Color, int Ink)[] backdrops =
     [("On white", 0xFFFFFF, ThemeChoice.Light), ("On #202020", 0x202020, ThemeChoice.Dark)];
 
 var made = new List<BubbleImage>();
@@ -38,7 +38,7 @@ var panels = new List<(uint Backdrop, BubbleImage Title, BubbleImage[] Rows, Bub
 void Panel(int backdrop, string title, string[] rows, string[] columns, BubbleImage[,] cells)
 {
     int ink = backdrops[backdrop].Ink;
-    panels.Add((backdrops[backdrop].Colour, Label(title, ink), [.. rows.Select(r => Label(r, ink))],
+    panels.Add((backdrops[backdrop].Color, Label(title, ink), [.. rows.Select(r => Label(r, ink))],
         [.. columns.Select(c => Label(c, ink))], cells));
 }
 
@@ -53,8 +53,8 @@ if (languages)
     (string Name, int Theme)[] themes = [("Dark", ThemeChoice.Dark), ("Light", ThemeChoice.Light), ("Custom", ThemeChoice.Custom)];
     (string Name, int Use)[] uses =
     [
-        ("none", LanguageColourChoice.None), ("bar", LanguageColourChoice.Bar), ("tint", LanguageColourChoice.Tint),
-        ("border", LanguageColourChoice.Border),
+        ("none", LanguageColorChoice.None), ("bar", LanguageColorChoice.Bar), ("tint", LanguageColorChoice.Tint),
+        ("border", LanguageColorChoice.Border),
     ];
     string[] columns = [.. themes.SelectMany(t => uses.Select(u => $"{t.Name}, {u.Name}"))];
     for (int b = 0; b < backdrops.Length; b++)
@@ -65,8 +65,8 @@ if (languages)
             {
                 var settings = new Settings
                 {
-                    Theme = themes[c / uses.Length].Theme, LanguageColour = uses[c % uses.Length].Use,
-                    BackgroundColour = 0x12355B,
+                    Theme = themes[c / uses.Length].Theme, LanguageColor = uses[c % uses.Length].Use,
+                    BackgroundColor = 0x12355B,
                 };
                 cells[l, c] = Render(layouts[l].Code, layouts[l].Country, settings.Style(false, null, layouts[l].Tag), 96);
             }
@@ -78,7 +78,7 @@ else
     (string Code, string Country)[] layouts =
         [("BG", "BG"), ("EN", "US"), ("EN", "GB"), ("DE", "DE"), ("RU", "RU"), ("JA", "JP"), ("PL", "PL"), ("ES", "419")];
     (uint Dpi, string Name)[] scales = [(96, "100 %"), (144, "150 %"), (192, "200 %")];
-    BubbleStyle Style(Settings settings, ContrastColours? contrast = null) => settings.Style(windowsLight: false, contrast);
+    BubbleStyle Style(Settings settings, ContrastColors? contrast = null) => settings.Style(windowsLight: false, contrast);
     (string Name, BubbleStyle Style)[] looks =
     [
         ("Flag and code", Style(new())),
@@ -88,7 +88,7 @@ else
         ("Dark, 25 %", Style(new() { Opacity = 25 })),
         ("Light, 25 %", Style(new() { Theme = ThemeChoice.Light, Opacity = 25 })),
         // white on black, as a dark contrast theme gives them
-        ("High contrast", Style(new(), new ContrastColours(0x000000, 0xFFFFFF))),
+        ("High contrast", Style(new(), new ContrastColors(0x000000, 0xFFFFFF))),
     ];
     for (int b = 0; b < backdrops.Length; b++)
         foreach ((uint dpi, string name) in scales)
@@ -171,7 +171,7 @@ if (!written)
 Console.WriteLine($"{output} {width}x{height}");
 return 0;
 
-// Premultiplied over opaque: the image's colour plus what its alpha leaves of the sheet.
+// Premultiplied over opaque: the image's color plus what its alpha leaves of the sheet.
 void Draw(BubbleImage image, int left, int top)
 {
     for (int y = 0; y < image.Height; y++)
@@ -206,7 +206,7 @@ static bool WritePng(string path, uint[] pixels, int width, int height)
         zlib.Write(rows);
     using var png = new MemoryStream();
     png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-    // 8 bits a channel, colour type 2 (RGB)
+    // 8 bits a channel, color type 2 (RGB)
     Chunk(png, "IHDR", [.. BigEndian(width), .. BigEndian(height), 8, 2, 0, 0, 0]);
     Chunk(png, "IDAT", data.ToArray());
     Chunk(png, "IEND", []);

@@ -64,5 +64,4 @@ public class ProblemReportTests
         foreach (string id in new[] { "version", "windows", "scale", "layouts" })
             Assert.Contains($"id: {id}\n", form.Replace("\r", ""));
     }
-
 }

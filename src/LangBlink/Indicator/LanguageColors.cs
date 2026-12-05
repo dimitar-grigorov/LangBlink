@@ -1,8 +1,19 @@
 namespace LangBlink.Indicator;
 
-// A colour per language that never moves: it comes from the language alone, not from the layout list, so adding a
-// layout or moving to another PC keeps it. Colour is a second cue only; the code and the flag always show.
-internal static class LanguageColours
+// How the language's color shows on the bubble.
+internal enum AccentUse
+{
+    None,
+    // The predecessor's bar before the flag.
+    Bar,
+    // The background takes the color, the text turns white or near-black to stay readable on it.
+    Tint,
+    Border,
+}
+
+// A color per language that never moves: it comes from the language alone, not from the layout list, so adding a
+// layout or moving to another PC keeps it. Color is a second cue only; the code and the flag always show.
+internal static class LanguageColors
 {
     public const int Blue = 0, Red = 1, Green = 2, Orange = 3, Purple = 4, Teal = 5, Magenta = 6, Gold = 7, Slots = 8;
 
@@ -43,10 +54,12 @@ internal static class LanguageColours
     public static uint Accent(string tag, uint background)
     {
         int slot = Slot(tag);
-        return BubbleColours.Contrast(Bright[slot], background) >= BubbleColours.Contrast(Deep[slot], background)
+        return BubbleStyle.Contrast(Bright[slot], background) >= BubbleStyle.Contrast(Deep[slot], background)
             ? Bright[slot] : Deep[slot];
     }
 
-    // For a tinted background.
-    public static uint Fill(string tag) => Deep[Slot(tag)];
+    // The one rule for the bubble and the swatch: own is the user's color, kept as picked, or -1 for the automatic
+    // one, which is the deep tone as a tint and the accent otherwise, also for None.
+    public static uint For(AccentUse use, string tag, int own, uint background) =>
+        own >= 0 ? (uint)own : use == AccentUse.Tint ? Deep[Slot(tag)] : Accent(tag, background);
 }

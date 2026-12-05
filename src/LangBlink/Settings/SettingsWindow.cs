@@ -1,4 +1,6 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
+using LangBlink.Indicator;
 using LangBlink.Layouts;
 using LangBlink.Platform;
 using Windows.Win32.Foundation;
@@ -34,7 +36,7 @@ internal sealed unsafe class SettingsWindow : Window
 
     HWND tabs, reset, ok, cancel, focus;
     HFONT font, titleFont;
-    // None without a visual style, where the page has the window's colour.
+    // None without a visual style, where the page has the window's color.
     HBRUSH pageBrush;
     COLORREF pageText;
     SettingsForm? form;
@@ -52,6 +54,9 @@ internal sealed unsafe class SettingsWindow : Window
     int pendingEdit;
 
     public bool IsOpen => !Hwnd.IsNull;
+
+    // The color picker or a message box shows over it, which disables it until it closes.
+    public bool Modal => IsOpen && !IsWindowEnabled(Hwnd);
 
     // A window opened again starts on the tab it was closed on.
     public int Tab { get; private set; }
@@ -91,7 +96,7 @@ internal sealed unsafe class SettingsWindow : Window
         new(tabs.Width + 2 * Dpi.Scale(Margin, dpi), ButtonBounds(tabs, top, dpi)[0].Bottom + Dpi.Scale(Margin, dpi));
 
     // A window larger than the work area starts at its corner, so the title bar stays in reach.
-    public static Point Centre(RECT work, Size window) =>
+    public static Point Center(RECT work, Size window) =>
         new(Math.Max(work.left, (work.left + work.right - window.Width) / 2),
             Math.Max(work.top, (work.top + work.bottom - window.Height) / 2));
 
@@ -102,17 +107,16 @@ internal sealed unsafe class SettingsWindow : Window
     public static Settings? Restore(Settings opened, Settings current) =>
         Schema.Changes(current, opened).Length == 0 ? null : opened.Copy();
 
-    // Of the two system text colours the one that stands out more on the page: under a contrast theme it need not be
-    // the window text. Colours are COLORREFs, red in the low byte.
+    // Of the two system text colors the one that stands out more on the page: under a contrast theme it need not be
+    // the window text. Colors are COLORREFs, red in the low byte.
     public static uint TextOn(uint page, uint windowText, uint buttonText) =>
-        Math.Abs(Luma(page) - Luma(windowText)) >= Math.Abs(Luma(page) - Luma(buttonText)) ? windowText : buttonText;
+        Contrast(page, windowText) >= Contrast(page, buttonText) ? windowText : buttonText;
 
-    static int Luma(uint colour) =>
-        (int)((colour & 0xFF) * 299 + (colour >> 8 & 0xFF) * 587 + (colour >> 16 & 0xFF) * 114);
+    static double Contrast(uint a, uint b) =>
+        BubbleStyle.Contrast(WindowsTheme.SwapRedBlue(a), WindowsTheme.SwapRedBlue(b));
 
-    // On the pointer's monitor. autostart: whether "Start with Windows" has a row; apply takes the settings after each
-    // change and returns the ones then in force; preview(true) shows the preview bubble, kept while KeepPreview is on,
-    // and preview(false) hides it, also when the window closes; welcome: with the bar of the first start on top.
+    // On the pointer's monitor. apply takes the settings after each change and returns the ones then in force;
+    // preview(true) shows the preview bubble, kept while KeepPreview is on, and preview(false) hides it.
     public bool Open(Settings settings, bool autostart, Func<Settings, Settings> apply, Action<bool> preview,
         bool welcome = false)
     {
@@ -153,7 +157,7 @@ internal sealed unsafe class SettingsWindow : Window
                 SendMessage(tabs, TCM_INSERTITEMW, (nuint)i, (nint)(&item));
             }
         SendMessage(tabs, TCM_SETCURSEL, (nuint)Tab, 0);
-        ReadColours();
+        ReadColors();
         current = opened = settings;
         this.apply = apply;
         this.preview = preview;
@@ -172,15 +176,12 @@ internal sealed unsafe class SettingsWindow : Window
         // tab order, and since the order is a ring and the focus starts on it, the rows still follow it.
         SetWindowPos(tabs, HWND.HWND_BOTTOM, 0, 0, 0, 0, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE
             | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        bigIcon = AppIcon(GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXICON, dpi));
-        smallIcon = AppIcon(GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXSMICON, dpi));
-        SendMessage(Hwnd, WM_SETICON, ICON_BIG, (nint)bigIcon.Value);
-        SendMessage(Hwnd, WM_SETICON, ICON_SMALL, (nint)smallIcon.Value);
+        SetIcons();
         SetFont();
         Size size = Fit();
         LoadPages();
         ShowTab();
-        Point at = Centre(work, size);
+        Point at = Center(work, size);
         // on a monitor with another DPI than the one the window was made on this sends WM_DPICHANGED for the DPI
         // set above, which is then ignored
         SetWindowPos(Hwnd, default, at.X, at.Y, size.Width, size.Height,
@@ -242,15 +243,15 @@ internal sealed unsafe class SettingsWindow : Window
         languages?.Load(current);
     }
 
-    void ReadColours()
+    void ReadColors()
     {
         if (!pageBrush.IsNull)
             DeleteObject(pageBrush);
         pageBrush = PageBrush(tabs, out uint page);
         pageText = new COLORREF(TextOn(page, GetSysColor(SYS_COLOR_INDEX.COLOR_WINDOWTEXT),
             GetSysColor(SYS_COLOR_INDEX.COLOR_BTNTEXT)));
-        Log.Line(pageBrush.IsNull ? "settings window: no visual style, the system's colours"
-            : $"settings window: page colour {page:X6}, text {pageText.Value:X6}");
+        Log.Line(pageBrush.IsNull ? "settings window: no visual style, the system's colors"
+            : $"settings window: page color {page:X6}, text {pageText.Value:X6}");
     }
 
     // corner is where Windows wants the window after a DPI change, null to stay.
@@ -261,7 +262,7 @@ internal sealed unsafe class SettingsWindow : Window
         var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
         if (GetMonitorInfo(monitor, ref info))
             work = info.rcWork;
-        ReadColours();
+        ReadColors();
         SetFont();
         Size size = Fit();
         LoadPages();
@@ -286,11 +287,11 @@ internal sealed unsafe class SettingsWindow : Window
         Restyle(null);
     }
 
-    // The page is drawn and read back: the style's fill colour property names another colour (244 for 249, Windows 11).
-    static HBRUSH PageBrush(HWND tabs, out uint colour)
+    // The page is drawn and read back: the style's fill color property names another color (244 for 249, Windows 11).
+    static HBRUSH PageBrush(HWND tabs, out uint color)
     {
         const int Side = 16;
-        colour = GetSysColor(SYS_COLOR_INDEX.COLOR_BTNFACE);
+        color = GetSysColor(SYS_COLOR_INDEX.COLOR_BTNFACE);
         HTHEME theme = OpenThemeData(tabs, "TAB");
         if (theme.IsNull)
             return default;
@@ -311,10 +312,8 @@ internal sealed unsafe class SettingsWindow : Window
             if (DrawThemeBackground(theme, dc, (int)TABPARTS.TABP_PANE, 0, in box, null).Succeeded)
             {
                 GdiFlush();
-                uint pixel = ((uint*)bits)[Side / 2 * Side + Side / 2];
-                // the bitmap has blue in the low byte, a COLORREF red
-                colour = (pixel & 0xFF) << 16 | pixel & 0xFF00 | pixel >> 16 & 0xFF;
-                brush = CreateSolidBrush(new COLORREF(colour));
+                color = WindowsTheme.SwapRedBlue(((uint*)bits)[Side / 2 * Side + Side / 2] & 0xFFFFFF);
+                brush = CreateSolidBrush(new COLORREF(color));
             }
             SelectObject(dc, old);
             DeleteObject(bitmap);
@@ -329,6 +328,26 @@ internal sealed unsafe class SettingsWindow : Window
     {
         current = settings;
         LoadPages();
+    }
+
+    // At the window's DPI; the window does not own its icons, so the old ones go once the new ones are set.
+    void SetIcons()
+    {
+        HICON big = AppIcon(GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXICON, dpi));
+        HICON small = AppIcon(GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXSMICON, dpi));
+        SendMessage(Hwnd, WM_SETICON, ICON_BIG, (nint)big.Value);
+        SendMessage(Hwnd, WM_SETICON, ICON_SMALL, (nint)small.Value);
+        FreeIcons();
+        (bigIcon, smallIcon) = (big, small);
+    }
+
+    void FreeIcons()
+    {
+        if (!bigIcon.IsNull)
+            DestroyIcon(bigIcon);
+        if (!smallIcon.IsNull)
+            DestroyIcon(smallIcon);
+        bigIcon = smallIcon = default;
     }
 
     // The message font at the window's DPI, in bold for the group titles.
@@ -407,9 +426,9 @@ internal sealed unsafe class SettingsWindow : Window
         KillTimer(Hwnd, TimerEdit);
         int id = pendingEdit;
         pendingEdit = 0;
-        if ((form.Edited(id, EN_CHANGE, current) ?? languages.Edited(id, EN_CHANGE, current)) is Settings next)
+        if ((form.Edited(id, EN_CHANGE, current) ?? languages.Edited(id, EN_CHANGE)) is { } edit)
         {
-            current = apply(next);
+            current = apply(edit(current));
             LoadPages();
         }
     }
@@ -518,14 +537,15 @@ internal sealed unsafe class SettingsWindow : Window
                     LoadPages();
                     return default;
                 }
-                // a colour's button opens the picker from here; what was typed applies before it
+                // a color's button opens the picker from here; what was typed applies before it
                 if (code == BN_CLICKED)
                     ApplyPending();
-                Settings? next = form.Edited(id, code, current) ?? languages.Edited(id, code, current);
-                if (next is not null)
+                // after the picker's modal loop, in which the tray may have changed the settings
+                Func<Settings, Settings>? edit = form.Edited(id, code, current) ?? languages.Edited(id, code);
+                if (edit is not null)
                 {
                     ApplyPending();
-                    current = apply(next);
+                    current = apply(edit(current));
                     // what was not taken shows again
                     LoadPages();
                 }
@@ -541,13 +561,13 @@ internal sealed unsafe class SettingsWindow : Window
             case WM_VSCROLL when form is not null && form.IsSpin((HWND)lp.Value):
                 ApplyPending();
                 return default;
-            // a text or a check box on a tab's page takes the page's colour, not the window's
+            // a text or a check box on a tab's page takes the page's color, not the window's
             case WM_CTLCOLORSTATIC when !pageBrush.IsNull && form is not null && languages is not null
                 && (form.OnPage((HWND)lp.Value) || languages.OnPage((HWND)lp.Value)):
                 SetBkMode((HDC)(nint)wp.Value, BACKGROUND_MODE.TRANSPARENT);
                 SetTextColor((HDC)(nint)wp.Value, pageText);
                 return (LRESULT)(nint)pageBrush.Value;
-            // the welcome lies on the window's colour, where a contrast theme may make the window text unreadable
+            // the welcome lies on the window's color, where a contrast theme may make the window text unreadable
             case WM_CTLCOLORSTATIC when welcome is not null && welcome.Owns((HWND)lp.Value):
                 uint face = GetSysColor(SYS_COLOR_INDEX.COLOR_BTNFACE);
                 SetBkMode((HDC)(nint)wp.Value, BACKGROUND_MODE.TRANSPARENT);
@@ -586,6 +606,7 @@ internal sealed unsafe class SettingsWindow : Window
                 return default;
             case WM_DPICHANGED when (uint)(wp.Value >> 16 & 0xFFFF) != dpi:
                 dpi = (uint)(wp.Value >> 16 & 0xFFFF);
+                SetIcons();
                 // the corner Windows suggests keeps the window under the pointer that drags it
                 Restyle((RECT*)lp.Value);
                 return default;
@@ -594,12 +615,17 @@ internal sealed unsafe class SettingsWindow : Window
             // a contrast theme switched on or off, another visual style, another message font
             case WM_THEMECHANGED or WM_SYSCOLORCHANGE or WM_SETTINGCHANGE when form is not null
                 && (msg != WM_SETTINGCHANGE || wp.Value == (uint)SYSTEM_PARAMETERS_INFO_ACTION.SPI_SETNONCLIENTMETRICS):
-                // the common controls learn of new system colours only from their parent
+                // the common controls learn of new system colors only from their parent
                 if (msg == WM_SYSCOLORCHANGE)
                     for (HWND child = GetWindow(Hwnd, GET_WINDOW_CMD.GW_CHILD); !child.IsNull;
                          child = GetWindow(child, GET_WINDOW_CMD.GW_HWNDNEXT))
                         SendMessage(child, msg, wp, lp);
                 Restyle(null);
+                break;
+            // Windows' light or dark mode, which the Languages tab's automatic colors follow under "Follow Windows"
+            case WM_SETTINGCHANGE when form is not null && lp.Value != 0
+                && MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)lp.Value).SequenceEqual("ImmersiveColorSet"):
+                LoadPages();
                 break;
             case WM_NCDESTROY:
                 KillTimer(Hwnd, TimerEdit);
@@ -619,19 +645,14 @@ internal sealed unsafe class SettingsWindow : Window
                 if (!pageBrush.IsNull)
                     DeleteObject(pageBrush);
                 pageBrush = default;
-                if (!bigIcon.IsNull)
-                    DestroyIcon(bigIcon);
-                if (!smallIcon.IsNull)
-                    DestroyIcon(smallIcon);
+                FreeIcons();
                 font = titleFont = default;
-                bigIcon = smallIcon = default;
                 tabs = reset = ok = cancel = focus = default;
                 form = null;
                 languages = null;
                 welcome = null;
                 apply = null;
                 preview = null;
-
                 Log.Line("settings window closed");
                 // each open leaves about 12 KB of garbage in fresh pages; left alone the GC first runs after 2.6 MB
                 GC.Collect();

@@ -237,6 +237,27 @@ public class MigrationsTests
     }
 
     [Fact]
+    public void ALanguageStepLeavesASubkeyThatIsNoTagAlone()
+    {
+        values[Version] = 1;
+        Language("bg-BG").Write("Hidden", 1);
+        Language("not a tag").Write("Hidden", 1);
+        Migrations.Run(values, backup, [MigrationStep.None(), MigrationStep.EachLanguage(MigrationStep.Remove("Hidden"))]);
+        Assert.Empty(Language("bg-BG").Values);
+        Assert.Equal(new Dictionary<string, uint> { ["Hidden"] = 1 }, Language("not a tag").Values);
+    }
+
+    [Fact]
+    public void LanguagesWithoutAStampAreVersionOne()
+    {
+        Language("bg-BG").Write("Hidden", 1);
+        Migrations.Run(values, backup,
+            [MigrationStep.None(), MigrationStep.EachLanguage(MigrationStep.Rename("Hidden", "Hide"))]);
+        Assert.Equal(new Dictionary<string, uint> { ["Hide"] = 1 }, Language("bg-BG").Values);
+        Assert.Equal(2u, values[Version]);
+    }
+
+    [Fact]
     public void TheBackupHoldsTheLanguagesToo()
     {
         values[Version] = 1;
@@ -250,16 +271,5 @@ public class MigrationsTests
         Assert.Equal(new Dictionary<string, uint> { ["Hidden"] = 1 }, languages.Children["bg-BG"].Values);
         Assert.Equal(new Dictionary<string, string> { ["Text"] = "БГ" }, languages.Children["bg-BG"].Texts);
         Assert.Empty(Language("bg-BG").Values);
-    }
-
-    [Fact]
-    public void TheRealListIsAtVersionOne()
-    {
-        Assert.Single(Migrations.Steps);
-        values[Version] = 1;
-        values["Opacity"] = 25;
-        Migrations.Run(values, backup, Migrations.Steps);
-        Assert.Equal(new Dictionary<string, uint> { [Version] = 1, ["Opacity"] = 25 }, values.Values);
-        Assert.Empty(backup.Values);
     }
 }

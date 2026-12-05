@@ -54,14 +54,13 @@ internal sealed unsafe class SettingsForm
         new("DiagnosticLog", "", ExtraKind.Links, Strings.About(BuildInfo.Version)),
     ];
 
-    // The page at 96 DPI: a title, then its rows indented, each a label and a field or one check box. Compact spacing
-    // is for a work area too low for the window, as 1080p at 175 %. The Languages page uses the same measures.
+    // At 96 DPI, for the Languages page too. Compact spacing is for a work area too low for the window, as 1080p at
+    // 175 %.
     public const int RowHeight = 23, SwitchGap = 1, LinksHeight = 18;
     public const int Indent = 12, LabelWidth = 150, EditWidth = 64, UnitGap = 6, UnitWidth = 90, ChoiceWidth = 240;
-    // a text beside an edit starts this much lower to share its base line; a combo box's height is its open list's
+    // TextDrop puts a text beside an edit on its base line; a combo box's height is its open list's.
     public const int TextDrop = 4, TextHeight = 17, ListHeight = 200;
-    // a hint is three lines of text under its row; a row's button ends at the page's right edge, a list's narrower
-    // one ("Check now") takes its room from the list, as a colour's "Automatic" from its swatch button
+    // A hint is three lines; a list's button ("Check now") is narrower and takes its room from the list.
     public const int HintHeight = 48, ButtonWidth = 120, ChoiceButtonWidth = 84;
     public const int PageWidth = Indent + LabelWidth + ChoiceWidth;
 
@@ -241,7 +240,7 @@ internal sealed unsafe class SettingsForm
             ? Schema.Rows[index] : null;
     }
 
-    // A title has only the label, a check box only the input. A colour's input is its swatch button, Auto its
+    // A title has only the label, a check box only the input. A color's input is its swatch button, Auto its
     // "Automatic" check box.
     sealed class Controls
     {
@@ -299,11 +298,11 @@ internal sealed unsafe class SettingsForm
                     SendMessage(c.Spin, UDM_SETACCEL, 1, (nint)(&step));
                     c.Unit = Child("STATIC", row.Unit, 0);
                     break;
-                case { Kind: SettingKind.Colour } row:
+                case { Kind: SettingKind.Color } row:
                     c.Label = Child("STATIC", line.Text, 0);
-                    c.Input = Child("BUTTON", Strings.ButtonChangeColour, WINDOW_STYLE.WS_TABSTOP, id);
-                    if (row.AutoColour is not null)
-                        c.Auto = Child("BUTTON", Strings.ColourAutomatic, WINDOW_STYLE.WS_TABSTOP
+                    c.Input = Child("BUTTON", Strings.ButtonChangeColor, WINDOW_STYLE.WS_TABSTOP, id);
+                    if (row.AutoColor is not null)
+                        c.Auto = Child("BUTTON", Strings.ColorAutomatic, WINDOW_STYLE.WS_TABSTOP
                             | (WINDOW_STYLE)BS_AUTOCHECKBOX, IdButtonFirst + line.Index);
                     break;
                 default:
@@ -355,7 +354,7 @@ internal sealed unsafe class SettingsForm
                 SendMessage(c.Spin, UDM_SETBUDDY, (nuint)(nint)c.Input.Value, 0);
                 Place(c.Unit, Indent + LabelWidth + EditWidth + UnitGap, y + TextDrop, UnitWidth, TextHeight);
             }
-            else if (line.Row.Kind == SettingKind.Colour)
+            else if (line.Row.Kind == SettingKind.Color)
             {
                 Place(c.Label, Indent, y + TextDrop, LabelWidth, TextHeight);
                 Place(c.Input, Indent + LabelWidth, y, ChoiceWidth - ChoiceButtonWidth - 2 * UnitGap, RowHeight);
@@ -429,7 +428,7 @@ internal sealed unsafe class SettingsForm
                 }
                 SendMessage(c.Input, CB_SETCURSEL, (nuint)IndexOf(c.Entries, value), 0);
             }
-            else if (row.Kind == SettingKind.Colour)
+            else if (row.Kind == SettingKind.Color)
             {
                 c.Swatch.Show(c.Input, (uint)Shown(row, settings), dpi);
                 if (!c.Auto.IsNull)
@@ -442,7 +441,7 @@ internal sealed unsafe class SettingsForm
     }
 
     // The line whose input sent the change of its value: a check box's click, an edit's text, a list's selection, a
-    // colour's button or its "Automatic"; -1 for any other message.
+    // color's button or its "Automatic"; -1 for any other message.
     public static int Changed(FormLine[] lines, int id, uint code)
     {
         for (int i = 0; i < lines.Length; i++)
@@ -451,17 +450,17 @@ internal sealed unsafe class SettingsForm
                 {
                     SettingKind.Number when code == EN_CHANGE => i,
                     SettingKind.Choice when code == CBN_SELCHANGE => i,
-                    SettingKind.Colour when code == BN_CLICKED => i,
+                    SettingKind.Color when code == BN_CLICKED => i,
                     _ => -1,
                 };
-            else if (lines[i].Row is { AutoColour: not null } && lines[i].Index == id - IdButtonFirst)
+            else if (lines[i].Row is { AutoColor: not null } && lines[i].Index == id - IdButtonFirst)
                 return code == BN_CLICKED ? i : -1;
         return -1;
     }
 
-    // The colour a colour row shows: its own, or the one -1 stands for.
+    // The color a color row shows: its own, or the one -1 stands for.
     public static int Shown(SettingRow row, Settings settings) =>
-        row.Field(settings) < 0 && row.AutoColour is not null ? row.AutoColour(settings) : row.Field(settings);
+        row.Field(settings) < 0 && row.AutoColor is not null ? row.AutoColor(settings) : row.Field(settings);
 
     // Typing waits for a pause (Tuning.EditApplyMs), so 25 does not apply 2 first; everything else applies at once.
     public static bool Delayed(FormLine[] lines, int id, uint code) =>
@@ -479,8 +478,9 @@ internal sealed unsafe class SettingsForm
         return next;
     }
 
-    // Null when the message is not the user's change of a setting, or the control holds no value yet.
-    public Settings? Edited(int id, uint code, Settings current)
+    // The change as a function of the settings in force, which the color picker's modal loop may have changed; null
+    // when the message is not the user's change of a setting, or the control holds no value yet.
+    public Func<Settings, Settings>? Edited(int id, uint code, Settings current)
     {
         int i = loading ? -1 : Changed(lines, id, code);
         if (i < 0)
@@ -490,10 +490,10 @@ internal sealed unsafe class SettingsForm
         int? value = row.CheckBox ? row.FromCheck(SendMessage(input, BM_GETCHECK, 0, 0) != 0)
             : row.Kind == SettingKind.Number ? FromText(row, Text(input))
             : row.Kind == SettingKind.Choice ? FromIndex(controls[i].Entries, (int)SendMessage(input, CB_GETCURSEL, 0, 0).Value)
-            // unchecking "Automatic" keeps the colour it showed, now as the row's own
+            // unchecking "Automatic" keeps the color it showed, now as the row's own
             : id != IdFirst + lines[i].Index ? (SendMessage(controls[i].Auto, BM_GETCHECK, 0, 0) != 0 ? -1 : Shown(row, current))
-            : ColourPicker.Pick(parent, (uint)Shown(row, current));
-        return With(current, row, value);
+            : ColorPicker.Pick(parent, (uint)Shown(row, current));
+        return value is null ? null : settings => With(settings, row, value)!;
     }
 
     // A text, a link or a check box, not a field.
@@ -547,7 +547,6 @@ internal sealed unsafe class SettingsForm
         foreach (Controls c in controls)
             c.Swatch.Free();
     }
-
 
     // A field's text; a longer one, as a title, is cut at most characters.
     public static string Text(HWND control, int most = 16)

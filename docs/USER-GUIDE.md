@@ -44,7 +44,7 @@ and leaves "Start with Windows" as it is.
 | Show the indicator | on | In the center of the screen, or off |
 | Content | Flag and code | Flag and code, Code only, Flag only |
 | Show on | The monitor of the active window | Also the monitor with the mouse pointer, the primary monitor, or all monitors |
-| Horizontal position, Vertical position | 50 %, 70 % | Where the bubble's centre sits, in percent of the monitor's width and height |
+| Horizontal position, Vertical position | 50 %, 70 % | Where the bubble's center sits, in percent of the monitor's width and height |
 | Duration | 800 ms | 200 to 5000 ms on screen before the fade |
 | Fade-out | 150 ms | 0 to 2000 ms |
 | Also show when switching to a window with another language | on | |
@@ -54,23 +54,23 @@ and leaves "Start with Windows" as it is.
 
 | Setting | Default | Choices |
 |---|---|---|
-| Colors | Dark | Dark, Light, Follow Windows (the Windows app mode), Custom (your own background and text colour) |
-| Language color | None | A colour per language as an accent bar, a tint of the background, or the border |
+| Colors | Dark | Dark, Light, Follow Windows (the Windows app mode), Custom (your own background and text color) |
+| Language color | None | A color per language as an accent bar, a tint of the background, or the border |
 | Background opacity | 85 % | 0 to 100 % |
 | Border | 0 px | 0 to 4 px, more on a scaled display |
 | Flag size, Text size | 16 pt, 18 pt | 8 to 48 pt |
 
 "Keep the preview shown" keeps the bubble beside the settings window while you try settings. Under a Windows
-contrast theme the bubble uses the theme's colours.
+contrast theme the bubble uses the theme's colors.
 
 ### Languages
 
-One row for each keyboard language installed in Windows, with its colour, text, flag and whether it shows. Select
-one to give it its own colour, its own text (up to six characters, such as БГ), its flag (automatic, none, or
+One row for each keyboard language installed in Windows, with its color, text, flag and whether it shows. Select
+one to give it its own color, its own text (up to six characters, such as БГ), its flag (automatic, none, or
 another country's), or no bubble at all. The settings follow the language, not the layout's place in the list; a
 language removed from Windows keeps them until you reset it.
 
-Automatic colours are the same for a language everywhere (English is always blue) and readable on every theme.
+Automatic colors are the same for a language everywhere (English is always blue) and readable on every theme.
 
 ### General
 
@@ -78,7 +78,7 @@ Automatic colours are the same for a language everywhere (English is always blue
 |---|---|---|
 | Start with Windows | as chosen in setup | Also follows the Startup apps page of Windows Settings and Task Manager |
 | Tray icon | LangBlink icon | LangBlink icon, Hidden |
-| Check for updates | Weekly | Never, Daily, Weekly, Monthly; "Check now" checks at once |
+| Check for updates | Weekly | Never, Daily, Weekly, Monthly; another number of days up to 60 set in the registry shows as "Every N days". "Check now" checks at once |
 | Install updates without asking | off | See [Updates](#updates) |
 | Write a diagnostic log | off | "Open log folder" shows the file |
 
@@ -152,7 +152,8 @@ Windows has no event for a layout change in another program, so LangBlink asks f
 there is input, every 250 ms after a minute without it, and not at all while the session is locked or the display
 is off.
 
-It sets no keyboard or mouse hooks, reads no keys, uses no raw input and simulates no input.
+What it never does, such as hooks or reading keys, is in the
+[contributing rules](../CONTRIBUTING.md#what-langblink-never-does).
 
 Its only network request is the update check: `GET
 https://github.com/dimitar-grigorov/LangBlink/releases/latest/download/update.json` through the system proxy, with

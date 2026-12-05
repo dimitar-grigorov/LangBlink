@@ -5,8 +5,8 @@ using LangBlink.Platform;
 
 namespace LangBlink.Settings;
 
-// Colour is 0xRRGGBB, -1 for automatic where the row allows it; Text and Country are REG_SZ, for languages only.
-internal enum SettingKind { Switch, Number, Choice, Colour, Text, Country }
+// Color is 0xRRGGBB, -1 for automatic where the row allows it; Text and Country are REG_SZ, for languages only.
+internal enum SettingKind { Switch, Number, Choice, Color, Text, Country }
 
 internal delegate ref int SettingField(Settings settings);
 internal delegate ref int LanguageField(LanguageSettings language);
@@ -30,30 +30,24 @@ internal sealed class SettingRow
     public int Max { get; init; }
     public int Step { get; init; } = 1;
     public int Default { get; init; }
-    // Number: shown after the field.
     public string Unit { get; init; } = "";
     public required string Tab { get; init; }
     public required string Group { get; init; }
     public required string Label { get; init; }
-    // Choice: in the order shown.
     public SettingChoice[] Choices { get; init; } = [];
-    // Choice: every number from Min to Max is valid, the choices only name some of them.
+    // Every number from Min to Max is valid, the choices only name some of them; OtherLabel names the rest.
     public bool AnyInRange { get; init; }
-    // Choice with AnyInRange: the label of a number the choices do not name.
     public Func<int, string>? OtherLabel { get; init; }
-    // Choice shown as a check box while only these two of its choices are offered: unchecked is Off.
+    // A choice shown as a check box while only these two of its choices are offered: unchecked is Off.
     public (int Off, int On)? Toggle { get; init; }
-    // The window disables the row while the setting has no effect. Null: always used.
+    // The window disables the row while the setting has no effect.
     public Func<Settings, bool>? UsedWhen { get; init; }
-    // A note under the row for what the label cannot say, as how to reach a hidden tray icon; empty for none. A link
-    // in it, marked <a>, does what a button would.
+    // A note under the row, as how to reach a hidden tray icon; a link in it, marked <a>, does what a button would.
     public string Hint { get; init; } = "";
-    // A button at the end of the row, with its mnemonic; empty for none.
     public string Button { get; init; } = "";
-    // What the button or the hint's link does.
     public Action? Press { get; init; }
-    // Colour with Min -1: the colour that -1 stands for, which the swatch shows.
-    public Func<Settings, int>? AutoColour { get; init; }
+    // The color that -1 stands for, which the swatch shows.
+    public Func<Settings, int>? AutoColor { get; init; }
 
     public bool Stored => Name.Length > 0;
     public bool HintLinks => Hint.Contains("<a>", StringComparison.Ordinal);
@@ -89,10 +83,8 @@ internal sealed class LanguageRow
     // For a text, its most characters.
     public int Max { get; init; }
     public int Default { get; init; }
-    // The detail's label on the Languages tab; empty for a row another row's control carries, as the flag list the
-    // country.
+    // Empty for a row another row's control carries, as the flag list the country.
     public string Label { get; init; } = "";
-    // Switch shown as a check box whose checked state is On.
     public (int Off, int On)? Toggle { get; init; }
 
     public int FromCheck(bool on) => Toggle is { } t ? (on ? t.On : t.Off) : on ? 1 : 0;
@@ -102,7 +94,7 @@ internal sealed class LanguageRow
     public bool IsDefault(LanguageSettings language) =>
         Text is null ? Field!(language) == Default : Text(language).Length == 0;
 
-    // For the log: a colour in hex, a text in quotes.
+    // For the log: a color in hex, a text in quotes.
     public string Shown(LanguageSettings language) =>
         Text is null ? Schema.Format(Kind, Field!(language)) : $"\"{Text(language)}\"";
 
@@ -162,12 +154,12 @@ internal static class Schema
     [
         Choice("Indicator", s => ref s.Indicator, Strings.TabIndicator, Strings.GroupShow, Strings.LabelIndicator,
         [
-            new(IndicatorChoice.Centre, Strings.IndicatorCenter),
+            new(IndicatorChoice.Center, Strings.IndicatorCenter),
             // offered once the caret module is built
-            new(IndicatorChoice.CaretOrCentre, Strings.IndicatorCaretOrCenter, available: false),
+            new(IndicatorChoice.CaretOrCenter, Strings.IndicatorCaretOrCenter, available: false),
             new(IndicatorChoice.CaretOnly, Strings.IndicatorCaretOnly, available: false),
             new(IndicatorChoice.Never, Strings.IndicatorNever),
-        ], toggle: (IndicatorChoice.Never, IndicatorChoice.Centre)),
+        ], toggle: (IndicatorChoice.Never, IndicatorChoice.Center)),
         Choice("Content", s => ref s.Content, Strings.TabIndicator, Strings.GroupShow, Strings.LabelContent,
         [
             new(ContentChoice.FlagAndCode, Strings.ContentFlagAndCode),
@@ -201,16 +193,16 @@ internal static class Schema
             new(ThemeChoice.MatchWindows, Strings.ThemeFollowWindows),
             new(ThemeChoice.Custom, Strings.ThemeCustom),
         ]),
-        Colour("BackgroundColour", s => ref s.BackgroundColour, Strings.LabelBackgroundColour),
-        Colour("TextColour", s => ref s.TextColour, Strings.LabelTextColour,
-            static s => (int)BubbleColours.TextOn((uint)s.BackgroundColour)),
-        Choice("LanguageColour", s => ref s.LanguageColour, Strings.TabAppearance, Strings.GroupStyle,
-            Strings.LabelLanguageColour,
+        Color("BackgroundColor", s => ref s.BackgroundColor, Strings.LabelBackgroundColor),
+        Color("TextColor", s => ref s.TextColor, Strings.LabelTextColor,
+            static s => (int)BubbleStyle.TextOn((uint)s.BackgroundColor)),
+        Choice("LanguageColor", s => ref s.LanguageColor, Strings.TabAppearance, Strings.GroupStyle,
+            Strings.LabelLanguageColor,
         [
-            new(LanguageColourChoice.None, Strings.LanguageColourNone),
-            new(LanguageColourChoice.Bar, Strings.LanguageColourBar),
-            new(LanguageColourChoice.Tint, Strings.LanguageColourTint),
-            new(LanguageColourChoice.Border, Strings.LanguageColourBorder),
+            new(LanguageColorChoice.None, Strings.LanguageColorNone),
+            new(LanguageColorChoice.Bar, Strings.LanguageColorBar),
+            new(LanguageColorChoice.Tint, Strings.LanguageColorTint),
+            new(LanguageColorChoice.Border, Strings.LanguageColorBorder),
         ]),
         Number("Opacity", s => ref s.Opacity, 0, 100, 5, Strings.UnitPercent, Strings.TabAppearance, Strings.GroupStyle,
             Strings.LabelOpacity),
@@ -247,7 +239,7 @@ internal static class Schema
 
     public static readonly LanguageRow[] LanguageRows =
     [
-        LanguageNumber("Colour", SettingKind.Colour, l => ref l.Colour, -1, 0xFFFFFF, Strings.LabelLanguageColourOwn),
+        LanguageNumber("Color", SettingKind.Color, l => ref l.Color, -1, 0xFFFFFF, Strings.LabelLanguageOwnColor),
         LanguageString("Text", SettingKind.Text, l => ref l.Text, 6, Strings.LabelLanguageText),
         LanguageNumber("Flag", SettingKind.Choice, l => ref l.Flag, FlagChoice.Auto, FlagChoice.Other, Strings.LabelFlag),
         LanguageString("FlagCountry", SettingKind.Country, l => ref l.FlagCountry, 2, ""),
@@ -337,7 +329,7 @@ internal static class Schema
     }
 
     public static string Format(SettingKind kind, int value) =>
-        kind != SettingKind.Colour ? value.ToString() : value < 0 ? "auto" : "#" + value.ToString("X6");
+        kind != SettingKind.Color ? value.ToString() : value < 0 ? "auto" : "#" + value.ToString("X6");
 
     // The defaults for every setting stored in the key; one kept elsewhere, as autostart in the Run key, stays.
     public static Settings Reset(Settings current)
@@ -364,12 +356,12 @@ internal static class Schema
         Default = field(defaults), Tab = tab, Group = group, Label = label, UsedWhen = usedWhen,
     };
 
-    // A colour of the custom theme; with auto it may be -1, the colour auto gives.
-    static SettingRow Colour(string name, SettingField field, string label, Func<Settings, int>? auto = null) => new()
+    // A color of the custom theme; with auto it may be -1, the color auto gives.
+    static SettingRow Color(string name, SettingField field, string label, Func<Settings, int>? auto = null) => new()
     {
-        Name = name, Field = field, Kind = SettingKind.Colour, Min = auto is null ? 0 : -1, Max = 0xFFFFFF,
+        Name = name, Field = field, Kind = SettingKind.Color, Min = auto is null ? 0 : -1, Max = 0xFFFFFF,
         Default = field(defaults), Tab = Strings.TabAppearance, Group = Strings.GroupStyle, Label = label,
-        AutoColour = auto, UsedWhen = static s => s.Theme == ThemeChoice.Custom,
+        AutoColor = auto, UsedWhen = static s => s.Theme == ThemeChoice.Custom,
     };
 
     // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand.

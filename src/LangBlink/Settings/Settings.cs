@@ -7,7 +7,7 @@ namespace LangBlink.Settings;
 // Values of the choice settings. They are stored as numbers, so a value keeps its number for good.
 internal static class IndicatorChoice
 {
-    public const int Centre = 0, CaretOrCentre = 1, CaretOnly = 2, Never = 3;
+    public const int Center = 0, CaretOrCenter = 1, CaretOnly = 2, Never = 3;
 }
 
 internal static class ContentChoice
@@ -20,7 +20,7 @@ internal static class ThemeChoice
     public const int Dark = 0, Light = 1, MatchWindows = 2, Custom = 3;
 }
 
-internal static class LanguageColourChoice
+internal static class LanguageColorChoice
 {
     public const int None = 0, Bar = 1, Tint = 2, Border = 3;
 }
@@ -35,13 +35,14 @@ internal static class TrayChoice
     public const int AppIcon = 0, Code = 1, Flag = 2, Hidden = 3;
 }
 
-// Every field has one row in Schema, which loads, saves, clamps, shows and logs it. Only App reads the fields.
+// Every field has one row in Schema, which loads, saves, clamps, shows and logs it. Indicator and Tray never see it:
+// they get what Style, Code, Country and HiddenBecause make of it.
 internal sealed class Settings
 {
-    public int Indicator = IndicatorChoice.Centre;
+    public int Indicator = IndicatorChoice.Center;
     public int Content = ContentChoice.FlagAndCode;
     public int ShowOn = ShowOnChoice.ActiveWindow;
-    // Where the bubble's centre sits, in percent of the monitor's width and height.
+    // Where the bubble's center sits, in percent of the monitor's width and height.
     public int PositionX = 50;
     public int PositionY = 70;
     public int DurationMs = 800;
@@ -51,10 +52,10 @@ internal sealed class Settings
 
     public int Theme = ThemeChoice.Dark;
     // 0xRRGGBB, for ThemeChoice.Custom; the text -1 for white or near-black, whichever reads better.
-    public int BackgroundColour = (int)BubbleStyle.DarkBackground;
-    public int TextColour = -1;
-    // How each language's colour shows on the bubble.
-    public int LanguageColour = LanguageColourChoice.None;
+    public int BackgroundColor = (int)BubbleStyle.DarkBackground;
+    public int TextColor = -1;
+    // How each language's color shows on the bubble.
+    public int LanguageColor = LanguageColorChoice.None;
     // Of the background, in percent.
     public int Opacity = 85;
     // In DIPs, 0 for none.
@@ -107,37 +108,36 @@ internal sealed class Settings
     };
 
     // windowsLight is the Windows app mode ("Light" under Colors).
-    public bool LightColours(bool windowsLight) =>
+    public bool LightColors(bool windowsLight) =>
         Theme == ThemeChoice.Light || Theme == ThemeChoice.MatchWindows && windowsLight;
 
-    // Made at each show, for the language of tag. contrast: the system's colours while a contrast theme is on, which
-    // the bubble then takes, fully opaque and with a 1 DIP border, without the language's colour.
-    public BubbleStyle Style(bool windowsLight, ContrastColours? contrast = null, string tag = "")
+    // Made at each show, for the language of tag. contrast: the system's colors while a contrast theme is on, which
+    // the bubble then takes, fully opaque and with a 1 DIP border, without the language's color.
+    public BubbleStyle Style(bool windowsLight, ContrastColors? contrast = null, string tag = "")
     {
-        bool light = LightColours(windowsLight), custom = Theme == ThemeChoice.Custom;
-        uint background = ThemeBackground(windowsLight);
-        uint text = !custom ? (light ? BubbleStyle.LightText : BubbleStyle.DarkText)
-            : TextColour >= 0 ? (uint)TextColour : BubbleColours.TextOn(background);
-        var theme = new BubbleColours
-        {
-            Background = background, Text = text, Border = text, Opacity = Opacity, BorderWidth = BorderWidth,
-            BorderOpacity = BubbleStyle.GnomeBorderOpacity,
-        };
-        AccentUse use = LanguageColour switch
-        {
-            LanguageColourChoice.Bar => AccentUse.Bar,
-            LanguageColourChoice.Tint => AccentUse.Tint,
-            LanguageColourChoice.Border => AccentUse.Border,
-            _ => AccentUse.None,
-        };
-        BubbleColours colours = BubbleColours.Resolve(theme, use, tag, Language(tag)?.Colour ?? -1, contrast);
+        bool light = LightColors(windowsLight);
+        uint background = ThemeBackground(windowsLight), accent = LanguageColorOf(tag, background);
+        uint text = Theme != ThemeChoice.Custom ? (light ? BubbleStyle.LightText : BubbleStyle.DarkText)
+            : TextColor >= 0 ? (uint)TextColor : BubbleStyle.TextOn(background);
+        uint border = text;
+        uint? bar = null;
+        int opacity = Opacity, borderWidth = BorderWidth, borderOpacity = BubbleStyle.GnomeBorderOpacity;
+        if (contrast is ContrastColors system)
+            (background, text, border, opacity, borderWidth, borderOpacity) =
+                (system.Window, system.Text, system.Text, 100, 1, 100);
+        else if (Use == AccentUse.Bar)
+            bar = accent;
+        else if (Use == AccentUse.Border)
+            (border, borderWidth, borderOpacity) = (accent, Math.Max(BorderWidth, BubbleStyle.AccentBorderWidth), 100);
+        else if (Use == AccentUse.Tint)
+            (background, text, border) = (accent, BubbleStyle.TextOn(accent), BubbleStyle.TextOn(accent));
         return new()
         {
-            Background = colours.Background,
-            Text = colours.Text,
-            Border = colours.Border,
-            Bar = colours.Bar,
-            Opacity = colours.Opacity,
+            Background = background,
+            Text = text,
+            Border = border,
+            Bar = bar,
+            Opacity = opacity,
             Content = Content switch
             {
                 ContentChoice.CodeOnly => BubbleContent.CodeOnly,
@@ -146,8 +146,8 @@ internal sealed class Settings
             },
             FlagSize = FlagSize,
             TextSize = TextSize,
-            BorderWidth = colours.BorderWidth,
-            BorderOpacity = colours.BorderOpacity,
+            BorderWidth = borderWidth,
+            BorderOpacity = borderOpacity,
             PositionX = PositionX,
             PositionY = PositionY,
             DurationMs = (uint)DurationMs,
@@ -155,14 +155,22 @@ internal sealed class Settings
         };
     }
 
-    public uint ThemeBackground(bool windowsLight) => Theme == ThemeChoice.Custom ? (uint)BackgroundColour
-        : LightColours(windowsLight) ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground;
+    AccentUse Use => LanguageColor switch
+    {
+        LanguageColorChoice.Bar => AccentUse.Bar,
+        LanguageColorChoice.Tint => AccentUse.Tint,
+        LanguageColorChoice.Border => AccentUse.Border,
+        _ => AccentUse.None,
+    };
 
-    // The language's colour as its bubble uses it, for its swatch; the automatic one also while LanguageColour is None.
-    public uint LanguageColourOf(string tag, bool windowsLight) =>
-        Language(tag) is { Colour: >= 0 } own ? (uint)own.Colour
-        : LanguageColour == LanguageColourChoice.Tint ? LanguageColours.Fill(tag)
-        : LanguageColours.Accent(tag, ThemeBackground(windowsLight));
+    public uint ThemeBackground(bool windowsLight) => Theme == ThemeChoice.Custom ? (uint)BackgroundColor
+        : LightColors(windowsLight) ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground;
+
+    // The language's color as its bubble uses it, for its swatch; the automatic one also while LanguageColor is None.
+    public uint LanguageColorOf(string tag, bool windowsLight) => LanguageColorOf(tag, ThemeBackground(windowsLight));
+
+    uint LanguageColorOf(string tag, uint background) =>
+        LanguageColors.For(Use, tag, Language(tag)?.Color ?? -1, background);
 
     // What the bubble shows in place of the code: the language's own text, else the code.
     public string Code(InputLayout layout) =>

@@ -34,7 +34,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
     // Null under a profile, and then the menu has no "Start with Windows".
     Autostart? autostart;
     // What "Show the indicator" in the menu goes back to after "Never".
-    int shownIndicator = IndicatorChoice.Centre;
+    int shownIndicator = IndicatorChoice.Center;
     // The poll timer's period, 0 while it is stopped; none yet, so that the first Schedule logs even a stop.
     uint pollPeriod = uint.MaxValue;
     // What the migration steps have to tell the user.
@@ -120,6 +120,17 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
             case WM_TIMER when wp.Value == TimerUpdate:
                 updates!.OnTimer();
                 return default;
+            // a second modal loop over the settings window would enable it again while the first still shows
+            case WM_APP_DIALOG when settingsWindow.Modal:
+                SetTimer(Hwnd, TimerDialog, Tuning.DialogWaitMs, null);
+                return default;
+            case WM_TIMER when wp.Value == TimerDialog:
+                if (!settingsWindow.Modal)
+                {
+                    KillTimer(Hwnd, TimerDialog);
+                    updates!.OnMessage(WM_APP_DIALOG, 0);
+                }
+                return default;
             case WM_APP_UPDATE or WM_APP_PROGRESS or WM_APP_DIALOG:
                 updates!.OnMessage(msg, wp.Value);
                 return default;
@@ -157,6 +168,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
             case WM_DESTROY:
                 KillTimer(Hwnd, TimerPoll);
                 KillTimer(Hwnd, TimerRetry);
+                KillTimer(Hwnd, TimerDialog);
                 updates?.Stop();
                 activity.Stop(Hwnd);
                 settingsWindow.Close();
@@ -247,7 +259,10 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         if (on == settings.Autostart)
             return;
         Log.Line(on != 0 ? "autostart switched on outside LangBlink" : "autostart switched off outside LangBlink");
-        settings.Autostart = on;
+        // a copy: an open settings window holds the old object as what Cancel puts back
+        Settings.Settings next = settings.Copy();
+        next.Autostart = on;
+        settings = next;
         // an open window would show the old state, and Open only brings it to the front
         settingsWindow.Show(settings);
     }

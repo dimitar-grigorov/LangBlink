@@ -4,7 +4,7 @@ namespace LangBlink.Tests;
 
 public class BmpTests
 {
-    // Two by two: red and green on the top row, blue and a half-transparent grey below.
+    // Two by two: red and green on the top row, blue and a half-transparent gray below.
     static readonly uint[] Pixels = [0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0x80404040];
 
     static byte[] Written(bool alpha)

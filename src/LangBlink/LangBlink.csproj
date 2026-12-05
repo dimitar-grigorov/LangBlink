@@ -46,9 +46,9 @@
     <LinkerArg Include="/DELAYLOAD:wtsapi32.dll" />
     <!-- only the settings window needs the common controls: loaded when it first opens, not at every start -->
     <LinkerArg Include="/DELAYLOAD:comctl32.dll" />
-    <!-- Windows' colour picker, opened only from the settings window -->
+    <!-- Windows' color picker, opened only from the settings window -->
     <LinkerArg Include="/DELAYLOAD:comdlg32.dll" />
-    <!-- the colour of a tab's page, asked by the settings window; the themed common controls load it anyway -->
+    <!-- the color of a tab's page, asked by the settings window; the themed common controls load it anyway -->
     <LinkerArg Include="/DELAYLOAD:uxtheme.dll" />
     <!-- only an update check uses it, and it brings the network stack with it -->
     <LinkerArg Include="/DELAYLOAD:winhttp.dll" />
@@ -58,7 +58,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- the flags' licence goes wherever the exe goes -->
+    <!-- the flags' license goes wherever the exe goes -->
     <None Include="..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

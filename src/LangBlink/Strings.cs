@@ -25,7 +25,7 @@ internal static class Strings
         $"You have version {running}. This copy cannot install the new one itself: download it from its page.";
     // The task dialog's link markup; a click opens only the release's page, whatever the link names.
     public static string UpdateWhatIsNew(string version) => $"<a href=\"page\">What is new in {version}</a>";
-    public const string UpdateNotifyText = "Click here to see what is new and to update.";
+    public const string UpdateNotifyText = "Select to see what's new and update.";
     public static string UpdateDownloadingTitle(string version) => $"Updating {Title} to {version}";
     public static string UpdateDownloading(string received, string total) => $"Downloading {received} of {total}";
     public const string UpdateFailedTitle = $"{Title} could not update";
@@ -127,7 +127,7 @@ internal static class Strings
 
     // Lines of the window that are not settings. <a> marks a link.
     public const string KeepPreview = "Keep the preview shown";
-    public const string ProblemLinks = "<a>Report a problem</a>      <a>Copy diagnostic info</a>";
+    public const string ProblemLinks = "<a>Report a problem</a>  ·  <a>Copy diagnostic info</a>";
     public static string About(string version) => $"{Title} {version}  ·  GPL-3.0 license  ·  <a>GitHub</a>";
 
     // The diagnostic info for a problem report, which the user sees in the issue form's fields or pastes themselves.
@@ -169,17 +169,17 @@ internal static class Strings
     public const string ThemeLight = "Light";
     public const string ThemeFollowWindows = "Follow Windows";
     public const string ThemeCustom = "Custom";
-    public const string LabelBackgroundColour = "Background";
-    public const string LabelTextColour = "Text";
-    // A colour row's button, which opens Windows' color picker, and the check box that leaves the colour to the app.
-    public const string ButtonChangeColour = "Change...";
-    public const string ColourAutomatic = "Automatic";
+    public const string LabelBackgroundColor = "Background";
+    public const string LabelTextColor = "Text";
+    // A color row's button, which opens Windows' color picker, and the check box that leaves the color to the app.
+    public const string ButtonChangeColor = "Change...";
+    public const string ColorAutomatic = "Automatic";
 
-    public const string LabelLanguageColour = "Language color";
-    public const string LanguageColourNone = "None";
-    public const string LanguageColourBar = "Accent bar";
-    public const string LanguageColourTint = "Tint";
-    public const string LanguageColourBorder = "Border";
+    public const string LabelLanguageColor = "Language color";
+    public const string LanguageColorNone = "None";
+    public const string LanguageColorBar = "Accent bar";
+    public const string LanguageColorTint = "Tint";
+    public const string LanguageColorBorder = "Border";
 
     public const string LabelOpacity = "Background opacity";
     public const string LabelFlagSize = "Flag size";
@@ -226,14 +226,14 @@ internal static class Strings
     public const string BubbleHidden = "hidden";
     public static string LanguageTitle(string language, string layouts) =>
         layouts.Length > 0 ? $"{language}: {layouts}" : language;
-    public const string LabelLanguageColourOwn = "Color";
+    public const string LabelLanguageOwnColor = "Color";
     public const string LabelLanguageText = "Text";
-    public static string HintLanguageText(string code) => $"Empty shows the code {code}";
+    public static string HintLanguageText(string code) => $"Leave empty to show {code}";
     public const string LabelFlag = "Flag";
     public static string FlagAutomatic(string country) => $"Automatic ({country})";
     public const string FlagAutomaticNone = "Automatic (no flag)";
     public const string FlagNone = "None";
     public const string LabelShowBubble = "Show the bubble for this language";
     public const string ButtonResetLanguage = "Reset this &language";
-    public static string SameColour(string languages) => $"Same color as {languages}.";
+    public static string SameColor(string languages) => $"Same color as {languages}.";
 }

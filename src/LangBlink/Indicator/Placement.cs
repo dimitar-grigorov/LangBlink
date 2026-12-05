@@ -30,7 +30,7 @@ internal static class Placement
         return primary is not null ? [primary] : monitors.Length > 0 ? [monitors[0]] : [];
     }
 
-    // The centre at the position in percent, then moved as little as needed to keep all of it on the monitor.
+    // The center at the position in percent, then moved as little as needed to keep all of it on the monitor.
     public static Point Place(Anchor anchor, int width, int height, int positionX, int positionY)
     {
         var m = anchor.Monitor;
@@ -43,7 +43,7 @@ internal static class Placement
         return new Point(x, y);
     }
 
-    // Beside a window, never over it while there is room: right of it, else left, below, above, each centred on the
+    // Beside a window, never over it while there is room: right of it, else left, below, above, each centered on the
     // window and kept on the monitor; with no room anywhere, at the monitor's right edge.
     public static Point Beside(RECT window, RECT monitor, int width, int height, int gap)
     {

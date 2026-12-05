@@ -32,7 +32,7 @@ internal static unsafe class Bmp
         // BI_BITFIELDS or BI_RGB
         BinaryPrimitives.WriteInt32LittleEndian(info[16..], alpha ? 3 : 0);
         BinaryPrimitives.WriteInt32LittleEndian(info[20..], bytes);
-        // 96 DPI in pixels per metre
+        // 96 DPI in pixels per meter
         BinaryPrimitives.WriteInt32LittleEndian(info[24..], 3780);
         BinaryPrimitives.WriteInt32LittleEndian(info[28..], 3780);
         if (alpha)

@@ -52,7 +52,8 @@ internal sealed class MigrationStep
         {
             ISettingsBag languages = values.Child(Schema.LanguagesKey);
             foreach (string tag in languages.ChildNames())
-                step.Run(languages.Child(tag));
+                if (LanguageSettings.IsTag(tag))
+                    step.Run(languages.Child(tag));
         },
         Note = step.Note,
     };
@@ -84,15 +85,15 @@ internal static class Migrations
         MigrationStep.None(), // 1: the first stored layout
     ];
 
-    // Values without a stamp are version 1, as set by hand; no values at all get the current version; a newer stamp
-    // is left alone. One backup generation, copied before the first step.
+    // Values without a stamp are version 1, as set by hand; no values and no languages get the current version; a
+    // newer stamp is left alone. One backup generation, copied before the first step.
     public static void Run(ISettingsBag values, ISettingsBag backup, ReadOnlySpan<MigrationStep> steps,
         List<string>? notes = null)
     {
         uint current = (uint)steps.Length;
         if (!values.TryRead(VersionName, out uint stored))
         {
-            if (values.Names().Length == 0)
+            if (values.Names().Length == 0 && values.Child(Schema.LanguagesKey).ChildNames().Length == 0)
             {
                 values.Write(VersionName, current);
                 return;

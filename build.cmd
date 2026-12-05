@@ -2,7 +2,6 @@
 rem Builds bin\LangBlink.exe: "build", "build test", "build setup", "build smoke", "build --version 99.0.0"; the
 rem arguments combine. The targets are in Build.proj.
 setlocal
-rem the build's only network use is NuGet restore: no telemetry from the dotnet CLI or the test platform
 set DOTNET_CLI_TELEMETRY_OPTOUT=1
 set TESTINGPLATFORM_TELEMETRY_OPTOUT=1
 set targets=Publish

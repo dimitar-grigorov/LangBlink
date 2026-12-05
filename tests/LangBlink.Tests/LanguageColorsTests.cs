@@ -1,11 +1,11 @@
 using LangBlink.Indicator;
-using static LangBlink.Indicator.LanguageColours;
+using static LangBlink.Indicator.LanguageColors;
 
 namespace LangBlink.Tests;
 
-public class LanguageColoursTests
+public class LanguageColorsTests
 {
-    // The table, then languages it does not list: their hash slots are pinned, so a change shows up as a moved colour.
+    // The table, then languages it does not list: their hash slots are pinned, so a change shows up as a moved color.
     [Theory]
     [InlineData("en-US", Blue)]
     [InlineData("en-GB", Blue)]
@@ -31,7 +31,7 @@ public class LanguageColoursTests
     [InlineData("sr-Latn-RS", "sr")]
     [InlineData("pt-BR", "pt-PT")]
     [InlineData("zh-CN", "zh-TW")]
-    public void TheRegionAndScriptDoNotMoveTheColour(string one, string other) => Assert.Equal(Slot(one), Slot(other));
+    public void TheRegionAndScriptDoNotMoveTheColor(string one, string other) => Assert.Equal(Slot(one), Slot(other));
 
     // Languages that are often installed together.
     [Theory]
@@ -94,10 +94,10 @@ public class LanguageColoursTests
         Assert.Equal(Slots, Deep.Length);
         for (int slot = 0; slot < Slots; slot++)
         {
-            Assert.True(BubbleColours.Contrast(Bright[slot], BubbleStyle.DarkBackground) >= 4.5, $"bright {slot}");
-            Assert.True(BubbleColours.Contrast(Deep[slot], BubbleStyle.LightBackground) >= 4.5, $"deep {slot}");
-            Assert.Equal(BubbleStyle.DarkText, BubbleColours.TextOn(Deep[slot]));
-            Assert.True(BubbleColours.Contrast(BubbleStyle.DarkText, Deep[slot]) >= 4.5, $"white on deep {slot}");
+            Assert.True(BubbleStyle.Contrast(Bright[slot], BubbleStyle.DarkBackground) >= 4.5, $"bright {slot}");
+            Assert.True(BubbleStyle.Contrast(Deep[slot], BubbleStyle.LightBackground) >= 4.5, $"deep {slot}");
+            Assert.Equal(BubbleStyle.DarkText, BubbleStyle.TextOn(Deep[slot]));
+            Assert.True(BubbleStyle.Contrast(BubbleStyle.DarkText, Deep[slot]) >= 4.5, $"white on deep {slot}");
         }
         Assert.Equal(Slots, Bright.Distinct().Count());
         Assert.Equal(Slots, Deep.Distinct().Count());
@@ -110,6 +110,16 @@ public class LanguageColoursTests
         Assert.Equal(Deep[Green], Accent("bg-BG", BubbleStyle.LightBackground));
         Assert.Equal(Deep[Green], Accent("bg-BG", 0xFFFF00));
         Assert.Equal(Bright[Green], Accent("bg-BG", 0x000080));
-        Assert.Equal(Deep[Green], Fill("bg-BG"));
     }
+
+    // A tint takes the deep tone, every other use the accent, and the user's own color wins over both.
+    [Theory]
+    [InlineData((int)AccentUse.None, -1, 0x3DBE72)]
+    [InlineData((int)AccentUse.Bar, -1, 0x3DBE72)]
+    [InlineData((int)AccentUse.Border, -1, 0x3DBE72)]
+    [InlineData((int)AccentUse.Tint, -1, 0x0B7A3E)]
+    [InlineData((int)AccentUse.Tint, 0x33AA55, 0x33AA55)]
+    [InlineData((int)AccentUse.Bar, 0x33AA55, 0x33AA55)]
+    public void OneRuleGivesTheColorInItsUse(int use, int own, uint color) =>
+        Assert.Equal(color, For((AccentUse)use, "bg-BG", own, BubbleStyle.DarkBackground));
 }

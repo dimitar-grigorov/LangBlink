@@ -35,7 +35,7 @@ public class SettingsFormTests
         Assert.Equal([Strings.TabIndicator, Strings.TabAppearance, Strings.TabLanguages, Strings.TabGeneral], Schema.Tabs);
         Assert.Equal(["Indicator", "Content", "ShowOn", "PositionX", "PositionY", "DurationMs", "FadeOutMs",
             "ShowOnWindowChange", "HideInFullScreen"], Names(0));
-        Assert.Equal(["Theme", "BackgroundColour", "TextColour", "LanguageColour", "Opacity", "BorderWidth", "FlagSize",
+        Assert.Equal(["Theme", "BackgroundColor", "TextColor", "LanguageColor", "Opacity", "BorderWidth", "FlagSize",
             "TextSize"], Names(1));
         // the Languages tab is LanguagesPage's, with no schema rows
         Assert.Equal(2, LanguagesPage.Tab);
@@ -115,8 +115,8 @@ public class SettingsFormTests
 
     [Fact]
     public void AMnemonicIsAWordsFirstFreeLetterThenAnyFreeLetter() =>
-        Assert.Equal(["&Content", "C&olours", "&Flag size", "Check for &updates", "Co&lours"],
-            SettingsForm.Mnemonics(["Content", "Colours", "Flag size", "Check for updates", "Colours"]));
+        Assert.Equal(["&Content", "C&olors", "&Flag size", "Check for &updates", "Co&lors"],
+            SettingsForm.Mnemonics(["Content", "Colors", "Flag size", "Check for updates", "Colors"]));
 
     [Fact]
     public void AMnemonicLeavesTheOthersAlone() =>
@@ -167,7 +167,7 @@ public class SettingsFormTests
     [Fact]
     public void AListHoldsOnlyTheChoicesThisBuildOffers()
     {
-        SettingChoice[] entries = SettingsForm.Entries(Row("Indicator"), IndicatorChoice.Centre);
+        SettingChoice[] entries = SettingsForm.Entries(Row("Indicator"), IndicatorChoice.Center);
         Assert.Equal([Strings.IndicatorCenter, Strings.IndicatorNever], entries.Select(e => e.Label));
         Assert.Equal(1, SettingsForm.IndexOf(entries, IndicatorChoice.Never));
         Assert.Equal(-1, SettingsForm.IndexOf(entries, IndicatorChoice.CaretOnly));
@@ -177,32 +177,32 @@ public class SettingsFormTests
     }
 
     [Fact]
-    public void TheColoursListEndsWithCustomWhoseColourRowsFollowIt()
+    public void TheColorsListEndsWithCustomWhoseColorRowsFollowIt()
     {
         Assert.Equal(["Dark", "Light", "Follow Windows", "Custom"],
             SettingsForm.Entries(Row("Theme"), ThemeChoice.Custom).Select(e => e.Label));
         Assert.Equal(["None", "Accent bar", "Tint", "Border"],
-            SettingsForm.Entries(Row("LanguageColour"), 0).Select(e => e.Label));
+            SettingsForm.Entries(Row("LanguageColor"), 0).Select(e => e.Label));
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         int theme = Array.FindIndex(lines, l => l.Row?.Name == "Theme");
-        Assert.Equal(["BackgroundColour", "TextColour", "LanguageColour"], lines[(theme + 1)..(theme + 4)].Select(l => l.Row!.Name));
+        Assert.Equal(["BackgroundColor", "TextColor", "LanguageColor"], lines[(theme + 1)..(theme + 4)].Select(l => l.Row!.Name));
     }
 
-    // value; whether "Automatic" is checked; the colour the swatch shows
+    // value; whether "Automatic" is checked; the color the swatch shows
     [Theory]
     [InlineData(-1, true, 0xFFFFFF)]
     [InlineData(0x123456, false, 0x123456)]
-    public void TheTextColourIsAutomaticAtMinusOneAndShowsTheColourItStandsFor(int value, bool automatic, int shown)
+    public void TheTextColorIsAutomaticAtMinusOneAndShowsTheColorItStandsFor(int value, bool automatic, int shown)
     {
-        SettingRow text = Row("TextColour");
-        var settings = new Settings.Settings { Theme = ThemeChoice.Custom, BackgroundColour = 0x202020, TextColour = value };
+        SettingRow text = Row("TextColor");
+        var settings = new Settings.Settings { Theme = ThemeChoice.Custom, BackgroundColor = 0x202020, TextColor = value };
         Assert.Equal(automatic, value == -1);
         Assert.Equal(shown, SettingsForm.Shown(text, settings));
         // a light background makes the automatic text dark
-        Assert.Equal(0x1E1E1E, SettingsForm.Shown(text, new Settings.Settings { BackgroundColour = 0xF0F0F0 }));
-        // the background has no automatic colour
-        Assert.Null(Row("BackgroundColour").AutoColour);
-        Assert.Equal(0, Row("BackgroundColour").Min);
+        Assert.Equal(0x1E1E1E, SettingsForm.Shown(text, new Settings.Settings { BackgroundColor = 0xF0F0F0 }));
+        // the background has no automatic color
+        Assert.Null(Row("BackgroundColor").AutoColor);
+        Assert.Equal(0, Row("BackgroundColor").Min);
         Assert.Equal(-1, text.Min);
     }
 
@@ -211,31 +211,30 @@ public class SettingsFormTests
     [InlineData(ThemeChoice.Light, false)]
     [InlineData(ThemeChoice.MatchWindows, false)]
     [InlineData(ThemeChoice.Custom, true)]
-    public void TheColourRowsAreUsedWithCustomOnly(int theme, bool used)
+    public void TheColorRowsAreUsedWithCustomOnly(int theme, bool used)
     {
         var settings = new Settings.Settings { Theme = theme };
-        Assert.Equal(used, SettingsForm.Enabled(Row("BackgroundColour"), settings));
-        Assert.Equal(used, SettingsForm.Enabled(Row("TextColour"), settings));
-        Assert.True(SettingsForm.Enabled(Row("LanguageColour"), settings));
+        Assert.Equal(used, SettingsForm.Enabled(Row("BackgroundColor"), settings));
+        Assert.Equal(used, SettingsForm.Enabled(Row("TextColor"), settings));
+        Assert.True(SettingsForm.Enabled(Row("LanguageColor"), settings));
     }
 
     [Fact]
-    public void AColoursButtonAndItsAutomaticAreItsEdits()
+    public void AColorsButtonAndItsAutomaticAreItsEdits()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         int Index(string name) => Array.IndexOf(Schema.Rows, Row(name));
         int Line(string name) => Array.FindIndex(lines, l => l.Row?.Name == name);
-        Assert.Equal(Line("TextColour"), SettingsForm.Changed(lines, SettingsForm.IdFirst + Index("TextColour"), BN_CLICKED));
-        Assert.Equal(Line("TextColour"), SettingsForm.Changed(lines, SettingsForm.IdButtonFirst + Index("TextColour"), BN_CLICKED));
-        Assert.Equal(Line("BackgroundColour"),
-            SettingsForm.Changed(lines, SettingsForm.IdFirst + Index("BackgroundColour"), BN_CLICKED));
-        // the background has no "Automatic", and a colour applies at once
-        Assert.Equal(-1, SettingsForm.Changed(lines, SettingsForm.IdButtonFirst + Index("BackgroundColour"), BN_CLICKED));
-        Assert.False(SettingsForm.Delayed(lines, SettingsForm.IdFirst + Index("TextColour"), BN_CLICKED));
-        Assert.Equal("TextColour auto -> #FFFFFF", Schema.Changes(new Settings.Settings(),
-            SettingsForm.With(new Settings.Settings(), Row("TextColour"), 0xFFFFFF)!));
+        Assert.Equal(Line("TextColor"), SettingsForm.Changed(lines, SettingsForm.IdFirst + Index("TextColor"), BN_CLICKED));
+        Assert.Equal(Line("TextColor"), SettingsForm.Changed(lines, SettingsForm.IdButtonFirst + Index("TextColor"), BN_CLICKED));
+        Assert.Equal(Line("BackgroundColor"),
+            SettingsForm.Changed(lines, SettingsForm.IdFirst + Index("BackgroundColor"), BN_CLICKED));
+        // the background has no "Automatic", and a color applies at once
+        Assert.Equal(-1, SettingsForm.Changed(lines, SettingsForm.IdButtonFirst + Index("BackgroundColor"), BN_CLICKED));
+        Assert.False(SettingsForm.Delayed(lines, SettingsForm.IdFirst + Index("TextColor"), BN_CLICKED));
+        Assert.Equal("TextColor auto -> #FFFFFF", Schema.Changes(new Settings.Settings(),
+            SettingsForm.With(new Settings.Settings(), Row("TextColor"), 0xFFFFFF)!));
     }
-
 
     [Fact]
     public void EveryChoiceOfAListGoesToItsEntryAndBack()
@@ -270,8 +269,8 @@ public class SettingsFormTests
         var settings = new Settings.Settings { Content = content };
         Assert.Equal(flagSize, SettingsForm.Enabled(Row("FlagSize"), settings));
         Assert.Equal(textSize, SettingsForm.Enabled(Row("TextSize"), settings));
-        // the colour rows wait for Custom
-        Assert.All(Schema.Rows.Where(r => r.Name is not ("FlagSize" or "TextSize") && r.Kind != SettingKind.Colour),
+        // the color rows wait for Custom
+        Assert.All(Schema.Rows.Where(r => r.Name is not ("FlagSize" or "TextSize") && r.Kind != SettingKind.Color),
             r => Assert.True(SettingsForm.Enabled(r, settings)));
     }
 
@@ -390,7 +389,7 @@ public class SettingsFormTests
 
     // the stored value; whether the box shows checked; the value a check gives, and an uncheck
     [Theory]
-    [InlineData(IndicatorChoice.Centre, true)]
+    [InlineData(IndicatorChoice.Center, true)]
     [InlineData(IndicatorChoice.Never, false)]
     public void ShowTheIndicatorIsACheckBoxThatKeepsTheRegistrysMeaning(int stored, bool on)
     {
@@ -398,10 +397,10 @@ public class SettingsFormTests
         Assert.True(row.CheckBox);
         Assert.Equal(SettingKind.Choice, row.Kind);
         Assert.Equal(on, row.Checked(stored));
-        Assert.Equal(IndicatorChoice.Centre, row.FromCheck(true));
+        Assert.Equal(IndicatorChoice.Center, row.FromCheck(true));
         Assert.Equal(IndicatorChoice.Never, row.FromCheck(false));
         // only the two choices this build offers, so the box says all there is
-        Assert.Equal([IndicatorChoice.Centre, IndicatorChoice.Never], SettingsForm.Entries(row, stored).Select(e => e.Value));
+        Assert.Equal([IndicatorChoice.Center, IndicatorChoice.Never], SettingsForm.Entries(row, stored).Select(e => e.Value));
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         int id = SettingsForm.IdFirst + Array.IndexOf(Schema.Rows, row);
         Assert.Equal(Array.FindIndex(lines, l => l.Row == row), SettingsForm.Changed(lines, id, BN_CLICKED));

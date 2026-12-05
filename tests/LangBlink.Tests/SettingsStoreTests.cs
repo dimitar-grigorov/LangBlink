@@ -59,7 +59,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(200, s.DurationMs);
         Assert.Equal(2000, s.FadeOutMs);
         Assert.Equal(18, s.TextSize);
-        Assert.Equal(IndicatorChoice.Centre, s.Indicator);
+        Assert.Equal(IndicatorChoice.Center, s.Indicator);
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public sealed class SettingsStoreTests : IDisposable
         var languages = new MemoryBag();
         LanguageSettings[] list =
         [
-            new("bg-BG") { Colour = 0x33AA55, Text = "БГ", Flag = FlagChoice.Other, FlagCountry = "EU" },
+            new("bg-BG") { Color = 0x33AA55, Text = "БГ", Flag = FlagChoice.Other, FlagCountry = "EU" },
             new("ru-RU") { Hide = 1 },
             // only defaults: no key
             new("de-DE"),
@@ -165,12 +165,12 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(SettingsStore.SaveLanguages(languages, list));
         Assert.Equal(["bg-BG", "ru-RU"], languages.ChildNames().Order(StringComparer.Ordinal));
         MemoryBag bulgarian = languages.Children["bg-BG"];
-        Assert.Equal(new Dictionary<string, uint> { ["Colour"] = 0x33AA55, ["Flag"] = FlagChoice.Other }, bulgarian.Values);
+        Assert.Equal(new Dictionary<string, uint> { ["Color"] = 0x33AA55, ["Flag"] = FlagChoice.Other }, bulgarian.Values);
         Assert.Equal(new Dictionary<string, string> { ["Text"] = "БГ", ["FlagCountry"] = "EU" }, bulgarian.Texts);
         Assert.Equal(new Dictionary<string, uint> { ["Hide"] = 1 }, languages.Children["ru-RU"].Values);
 
         LanguageSettings[] loaded = SettingsStore.LoadLanguages(languages);
-        Assert.Equal(@"bg-BG\Colour=#33AA55 bg-BG\Text=""БГ"" bg-BG\Flag=2 bg-BG\FlagCountry=""EU"" ru-RU\Hide=1",
+        Assert.Equal(@"bg-BG\Color=#33AA55 bg-BG\Text=""БГ"" bg-BG\Flag=2 bg-BG\FlagCountry=""EU"" ru-RU\Hide=1",
             Schema.Describe(new Settings.Settings { Languages = loaded }));
     }
 
@@ -198,23 +198,23 @@ public sealed class SettingsStoreTests : IDisposable
         russian.WriteText("Hide", "1");
         russian.Write("Text", 5);
         russian.WriteText("FlagCountry", "rus");
-        bulgarian.Write("Colour", 0xFFFFFFFF);
+        bulgarian.Write("Color", 0xFFFFFFFF);
         bulgarian.WriteText("Text", "Bulgarian");
         LanguageSettings[] loaded = SettingsStore.LoadLanguages(languages);
         var settings = new Settings.Settings { Languages = loaded };
         Schema.Clamp(settings);
         Assert.Equal(["bg-BG", "ru-RU"], loaded.Select(l => l.Tag).Order(StringComparer.Ordinal));
-        Assert.Equal(@"bg-BG\Colour=#FFFFFF bg-BG\Text=""Bulgar""", Schema.Describe(settings));
+        Assert.Equal(@"bg-BG\Color=#FFFFFF bg-BG\Text=""Bulgar""", Schema.Describe(settings));
     }
 
     [Fact]
     public void LanguagesRoundTripThroughTheRegistry()
     {
-        var s = new Settings.Settings { Opacity = 25, Languages = [new("bg-BG") { Text = "БГ", Colour = 0x33AA55 }] };
+        var s = new Settings.Settings { Opacity = 25, Languages = [new("bg-BG") { Text = "БГ", Color = 0x33AA55 }] };
         Assert.True(store.Save(s));
-        Assert.Equal(["Colour", "Text"], scratch.Names(@"Languages\bg-BG"));
+        Assert.Equal(["Color", "Text"], scratch.Names(@"Languages\bg-BG"));
         Assert.Equal("БГ", scratch.Value("Text", @"Languages\bg-BG"));
-        Assert.Equal(0x33AA55, scratch.Value("Colour", @"Languages\bg-BG"));
+        Assert.Equal(0x33AA55, scratch.Value("Color", @"Languages\bg-BG"));
         Settings.Settings loaded = store.Load();
         Assert.Equal(Schema.Describe(s), Schema.Describe(loaded));
 

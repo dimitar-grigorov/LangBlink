@@ -30,7 +30,6 @@
     <Repository Condition="'$(Repository)' == ''">$(GITHUB_REPOSITORY)</Repository>
     <Repository Condition="'$(Repository)' == ''">$(GitHubOwner)/$(GitHubRepo)</Repository>
     <Releases>https://github.com/$(Repository)/releases/</Releases>
-    <!-- the build's only network use is NuGet restore: no telemetry from the dotnet CLI or the test platform -->
     <NoTelemetry>DOTNET_CLI_TELEMETRY_OPTOUT=1;TESTINGPLATFORM_TELEMETRY_OPTOUT=1</NoTelemetry>
   </PropertyGroup>
 

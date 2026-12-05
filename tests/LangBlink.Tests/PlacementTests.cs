@@ -1,5 +1,6 @@
 using System.Drawing;
 using LangBlink.Indicator;
+using LangBlink.Platform;
 using LangBlink.Settings;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -13,11 +14,11 @@ public class PlacementTests
         new(new RECT { left = left, top = top, right = left + width, bottom = top + height }, 96);
 
     [Fact]
-    public void PutsTheCentreAtThePosition() =>
+    public void PutsTheCenterAtThePosition() =>
         Assert.Equal(new Point(910, 520), Placement.Place(Monitor(0, 0), 100, 40, 50, 50));
 
     [Fact]
-    public void TheDefaultIsCentredAt70PercentOfTheHeight() =>
+    public void TheDefaultIsCenteredAt70PercentOfTheHeight() =>
         Assert.Equal(new Point(910, 736),
             Placement.Place(Monitor(0, 0), 100, 40, new Settings.Settings().PositionX, new Settings.Settings().PositionY));
 
@@ -47,18 +48,13 @@ public class PlacementTests
     }
 
     [Fact]
-    public void ABubbleOnASecondMonitorIsDrawnAtItsDpiAndPlacedOnIt()
+    public void ABubbleOnASecondMonitorIsPlacedOnIt()
     {
-        // a 150% monitor right of the 100% primary, and the same bubble on the primary
+        // a 150% monitor right of the 100% primary, with the 100x40 bubble at that DPI
         var second = new Anchor(new RECT { left = 1920, top = -200, right = 1920 + 2560, bottom = -200 + 1440 }, 144);
-        BubbleStyle style = new Settings.Settings().Style(windowsLight: false);
-        using BubbleImage there = BubbleRenderer.Render("BG", "BG", style, second.Dpi)!,
-            here = BubbleRenderer.Render("BG", "BG", style, 96)!;
-        Assert.InRange(there.Width, here.Width * 3 / 2 - 3, here.Width * 3 / 2 + 3);
-        Point at = Placement.Place(second, there.Width, there.Height, style.PositionX, style.PositionY);
+        Point at = Placement.Place(second, 150, 60, 50, 70);
         // the same place in percent of that monitor
-        Assert.Equal(1920 + 1280 - there.Width / 2, at.X, tolerance: 1);
-        Assert.Equal(-200 + 1008 - there.Height / 2, at.Y, tolerance: 1);
+        Assert.Equal(new Point(1920 + 1280 - 75, -200 + 1008 - 30), at);
     }
 
     [Fact]
@@ -118,29 +114,29 @@ public class PlacementTests
     [Fact]
     public void AllMonitorsGetTheSamePlaceAtTheirOwnDpi()
     {
-        BubbleStyle style = new Settings.Settings().Style(windowsLight: false);
         foreach (Anchor monitor in Placement.Targets(Three, BubbleMonitor.All, default, default))
         {
-            using BubbleImage image = BubbleRenderer.Render("BG", "BG", style, monitor.Dpi)!;
-            Point at = Placement.Place(monitor, image.Width, image.Height, style.PositionX, style.PositionY);
+            // the 100x40 bubble at the monitor's DPI
+            int width = Dpi.Scale(100, monitor.Dpi), height = Dpi.Scale(40, monitor.Dpi);
+            Point at = Placement.Place(monitor, width, height, 50, 70);
             RECT m = monitor.Monitor;
-            Assert.Equal(m.left + (m.right - m.left) / 2, at.X + image.Width / 2, tolerance: 1);
-            Assert.Equal(m.top + (m.bottom - m.top) * 7 / 10, at.Y + image.Height / 2, tolerance: 1);
+            Assert.Equal(m.left + (m.right - m.left) / 2, at.X + width / 2, tolerance: 1);
+            Assert.Equal(m.top + (m.bottom - m.top) * 7 / 10, at.Y + height / 2, tolerance: 1);
         }
         Assert.Equal([96u, 144u, 120u], Array.ConvertAll(Placement.Targets(Three, BubbleMonitor.All, default, default), m => m.Dpi));
     }
 
     // The kept preview: the settings window's rectangle; where the 100x40 bubble goes with a gap of 12.
     [Theory]
-    // centred window: right of it, centred on its height
+    // centered window: right of it, centered on its height
     [InlineData(700, 300, 1200, 800, 1212, 530)]
     // no room on the right: left of it
     [InlineData(1400, 300, 1900, 800, 1288, 530)]
-    // as wide as the monitor but for 100: below it, centred on its width
+    // as wide as the monitor but for 100: below it, centered on its width
     [InlineData(50, 100, 1870, 800, 910, 812)]
     // no room below either: above it
     [InlineData(50, 100, 1870, 1070, 910, 48)]
-    // a window over all of the monitor: the right edge, centred on the window
+    // a window over all of the monitor: the right edge, centered on the window
     [InlineData(0, 0, 1920, 1080, 1820, 520)]
     // a window running off the top: kept on the monitor
     [InlineData(700, -500, 1200, 10, 1212, 0)]

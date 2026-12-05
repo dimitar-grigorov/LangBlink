@@ -72,7 +72,7 @@ internal static partial class Flags
     public static void Decode(int flag, Span<uint> pixels) =>
         Decode(Pack[(int)BinaryPrimitives.ReadUInt32LittleEndian(Pack[(Header + flag * Entry + 2)..])..], pixels);
 
-    // A byte n below 128 is followed by n + 1 colour numbers, a byte from 128 by one that repeats n - 126 times.
+    // A byte n below 128 is followed by n + 1 color numbers, a byte from 128 by one that repeats n - 126 times.
     public static void Decode(ReadOnlySpan<byte> data, Span<uint> pixels)
     {
         ReadOnlySpan<byte> palette = data.Slice(1, (data[0] + 1) * 4);

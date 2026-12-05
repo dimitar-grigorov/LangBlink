@@ -37,6 +37,12 @@ public sealed class WindowsThemeTests : IDisposable
         Assert.True(Light());
     }
 
-    [Fact]
-    public void ASystemColourTurnsIntoRgb() => Assert.Equal(0x123456u, WindowsTheme.Rgb(0x563412));
+    [Theory]
+    [InlineData(0x123456u, 0x563412u)]
+    [InlineData(0xFF0000u, 0x0000FFu)]
+    public void AColorRefHasRedInTheLowByteEitherWay(uint rgb, uint colorRef)
+    {
+        Assert.Equal(colorRef, WindowsTheme.SwapRedBlue(rgb));
+        Assert.Equal(rgb, WindowsTheme.SwapRedBlue(colorRef));
+    }
 }

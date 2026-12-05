@@ -24,8 +24,7 @@ winget install --id OpenJS.NodeJS.LTS     live.js, measure.js and flags.js
 winget install --id GitHub.cli            releases, CI logs, gh attestation verify
 ```
 
-Helper scripts are Node `.js`, not PowerShell. Line endings are LF in the repository and the working tree; `*.cmd`
-is CRLF.
+Helper scripts are Node `.js`. Line endings are LF in the repository and the working tree; `*.cmd` is CRLF.
 
 The tool chain goes to the network only for nuget.org on restore (CsWin32, the ILCompiler pack, xUnit, Inno Setup),
 the npm registry when `tools/flags.js` regenerates the flags, and github.com for git and `gh`. `build.cmd` and the
@@ -46,11 +45,11 @@ build --version 99.0.0 that version into bin\99.0.0\, never over bin\LangBlink.e
 ```
 
 - Close LangBlink first: a running `bin\LangBlink.exe` cannot be overwritten, and the build says so.
-- Warnings are errors, the trim and AOT analysers' and the native linker's included.
+- Warnings are errors, the trim and AOT analyzers' and the native linker's included.
 - The version lives in `Directory.Build.props` only.
 - `build setup` takes Inno Setup's compiler from the NuGet package `Tools.InnoSetup`, pinned in `Build.proj`, so
   nothing needs installing. It is an unofficial repack by Václav Slavík; its files are byte for byte those of Inno
-  Setup 6.7.1 from jrsoftware.org.
+  Setup from jrsoftware.org.
 - Every other package is pinned exactly in `Directory.Packages.props`, so there are no lock files (the ILCompiler
   pack follows the SDK, and a lock file would fail at each SDK patch).
 - The tests run on CoreCLR in Debug and reach the exe's internal code through `InternalsVisibleTo`, so the exe's
@@ -65,17 +64,18 @@ build --version 99.0.0 that version into bin\99.0.0\, never over bin\LangBlink.e
 
 ### Release
 
-Set the version in `Directory.Build.props`, commit, then `git tag v1.2.3 && git push origin v1.2.3`. The release
-workflow (`.github/workflows/release.yml`) checks the tag against the version, runs
-`Publish;Test;Smoke;Setup;Manifest`, attests `LangBlink.exe` and `LangBlink-Setup.exe` in a job that runs no
-repository code, and publishes them with `update.json`. `LangBlink.pdb`, which turns a crash line's stack offsets
-into names, stays a workflow artifact for 90 days. A tag with a suffix (`v1.2.3-rc1`) becomes a pre-release, which
-the update check never offers. Check a download with
-`gh attestation verify LangBlink.exe -R dimitar-grigorov/LangBlink`. How releases and the manifest work is in
-[UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md).
+Set the version in `Directory.Build.props`, commit to `main`, then `git tag v1.2.3 && git push origin v1.2.3`. The
+release workflow (`.github/workflows/release.yml`) checks that the tag's commit is on `main` and the tag against the
+version, runs `Publish;Test;Smoke;Setup;Manifest`, attests `LangBlink.exe` and `LangBlink-Setup.exe` in a job that
+runs no repository code, and publishes them with `update.json`; a re-run replaces the draft a failed run left.
+`LangBlink.pdb`, which turns a crash line's stack offsets into names, stays a workflow artifact for 90 days. A tag
+with a suffix (`v1.2.3-rc1`) becomes a pre-release, which the update check never offers. Check a download with
+`gh attestation verify LangBlink.exe -R dimitar-grigorov/LangBlink`, the same for `LangBlink-Setup.exe`. How
+releases and the manifest work is in [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md).
 
 CI (`ci.yml`) runs `Publish;Test;Smoke` on every push to `main` and on pull requests. Dependabot proposes action
-and NuGet updates monthly.
+and NuGet updates monthly; it does not see the SDK in `global.json` or Inno Setup's `PackageDownload` in
+`Build.proj`, which are updated by hand.
 
 ## Running for tests
 
@@ -141,17 +141,11 @@ Windows 11 26100, MB of private working set / commit, measured 2026-12-05:
 | Settings window opened and closed 50 times | 2.10 to 2.14 / 3.33 to 3.47, flat |
 | After one update check over http | 2.16 / 3.21 |
 
-The exe is 1,711,104 bytes (1,671 KB, 2026-12-05).
+The exe is 1,749,504 bytes (1,708 KB, 2026-12-05).
 
-Against the C++ predecessor and the first prototype, 2026-12-04, both started from the same folder:
-
-| | Start | After 41 real layout switches | After 1 h / 2 h | Exe |
-|---|---|---|---|---|
-| the C++ predecessor (C++, Direct2D on WARP, caret lookup through UI Automation) | 2.8 / 4.0 | 7.8 / 14.8 | 5.5 / 15.8; 4.7 / 17.0 | 529 KB |
-| Prototype (C# NativeAOT, GDI) | 1.4 / 2.4 | 1.5 / 2.6 | 1.0 / 2.9; 0.5 / 2.9 | 829 KB |
-
-The hour columns come from a 2.5 hour timeline, a reading a minute, during normal work. Windows trims the working
-set over time, so commit is the steadier figure: the predecessor's grew from 4 to 17 MB, the prototype's stayed at 2.9.
+For comparison, the C++ predecessor, the C++ predecessor with Direct2D on WARP,
+took 2.8 / 4.0 at start and 4.7 / 17.0 after two hours of normal work (2026-12-04). Windows trims the working set
+over time, so commit is the steadier figure.
 
 What moved the numbers:
 
@@ -198,46 +192,46 @@ What moved the numbers:
 
 Seen on Windows 11; most first in the predecessor, and they hold for LangBlink.
 
-- **There is no cross-process event for a layout change.** Of four tries each, polling the foreground thread's
-  layout caught every change; `HSHELL_LANGUAGE`, a TSF sink, MSAA and IME events caught none. Hence polling, every
-  50 ms while there is input and every 250 ms after a minute without it.
-- **Consoles:** the layout is read from the thread of conhost's IME window (`ImmGetDefaultIMEWnd`), not the
-  console window's own thread. Seen switching both ways in cmd and in Windows Terminal.
-- **A newly focused thread can report a stale layout** for a moment, hence the settle time after a window change
-  and two equal readings before a change counts.
-- **Layout handles:** an `HKL` is sign-extended on x64 (`F0AF0402` arrives as `FFFFFFFFF0AF0402`), so compare and
-  print its low 32 bits. A variant layout (high word `Fnnn`, such as Bulgarian Phonetic) has no registry key of its
-  own number: it is the key under `Keyboard Layouts` whose `Layout Id` is `nnn`. Its name is `Layout Display Name`,
-  a reference into a system DLL that `RegLoadMUIString` resolves. `LocaleNameToLCID` gives 0x1000
-  (`LOCALE_CUSTOM_UNSPECIFIED`), not 0, for a well-formed name Windows does not know.
-- **The foreground lock** stops a background process from taking the foreground, so an automated tool cannot
-  switch the layout of a foreground window. Unattended tests use `--simulate`.
-- **GDI is enough for the bubble.** `UpdateLayeredWindow` with a premultiplied DIB keeps its own copy of the
-  pixels, so nothing of ours stays allocated while it shows. A hardware Direct3D device costs about 30 MB, WARP
-  about 3 MB plus what Direct2D adds per popup.
-- **Fades need a timer over remote desktop:** DWM animations are off there.
-- **Tray balloons:** Windows drops a balloon silently when its `hBalloonIcon` is destroyed right after
-  `Shell_NotifyIcon`; the icon must live as long as the tray icon.
-- **Tray menu:** `SetForegroundWindow` before `TrackPopupMenu` or the menu does not close on a click elsewhere,
-  and `PostMessage(WM_NULL)` after it so a second right click opens the menu again.
-- **A hidden top-level window, not a message-only one,** receives the `TaskbarCreated` broadcast.
-- **Autostart:** Task Manager keeps its own switch beside the `Run` value, under
-  `Explorer\StartupApproved\Run`; the first byte is odd while the entry is disabled.
-- **The tray icon's promotion:** Explorer on build 26100 ignores an outside write to `NotifyIconSettings\IsPromoted`,
-  so an app cannot put its own icon on the taskbar; the settings link to "Other system tray icons" instead.
-- **Up-down controls** hide themselves when told their buddy a second time, so a second layout shows them again.
-  A `WM_DPICHANGED` sent from another process does not arrive: a scale change is tested only by hand.
-- **Inno Setup:** `CurPageChanged` runs in silent mode too; `ValueType: none` with `deletevalue` does not delete
-  a `Run` value, so the uninstaller deletes it from `[Code]`. The uninstaller removes only a folder it created,
-  not one that existed before the first install. `unins000.exe` returns at once and its temp copy works on, so a
-  script waits for `unins000.exe` to vanish. A test's silent run carries `/SUPPRESSMSGBOXES` too, or a failure
-  waits on a message box.
-- **Hardening that costs nothing:** DLLs from System32 only, heap termination on corruption, image load policy,
-  Control Flow Guard.
-- **Caret sources, for a caret position later:** Win32 caret for Notepad++, WinForms and Delphi; MSAA
+- There is no cross-process event for a layout change. Of four tries each, polling the foreground thread's layout
+  caught every change; `HSHELL_LANGUAGE`, a TSF sink, MSAA and IME events caught none. Hence polling, every 50 ms
+  while there is input and every 250 ms after a minute without it.
+- In a console the layout is read from the thread of conhost's IME window (`ImmGetDefaultIMEWnd`), not the console
+  window's own thread. Seen switching both ways in cmd and in Windows Terminal.
+- A newly focused thread can report a stale layout for a moment, hence the settle time after a window change and
+  two equal readings before a change counts.
+- An `HKL` is sign-extended on x64 (`F0AF0402` arrives as `FFFFFFFFF0AF0402`), so compare and print its low 32
+  bits. A variant layout (high word `Fnnn`, such as Bulgarian Phonetic) has no registry key of its own number: it
+  is the key under `Keyboard Layouts` whose `Layout Id` is `nnn`. Its name is `Layout Display Name`, a reference
+  into a system DLL that `RegLoadMUIString` resolves. `LocaleNameToLCID` gives 0x1000 (`LOCALE_CUSTOM_UNSPECIFIED`),
+  not 0, for a well-formed name Windows does not know.
+- The foreground lock stops a background process from taking the foreground, so an automated tool cannot switch
+  the layout of a foreground window. Unattended tests use `--simulate`.
+- GDI is enough for the bubble. `UpdateLayeredWindow` with a premultiplied DIB keeps its own copy of the pixels, so
+  nothing of ours stays allocated while it shows. A hardware Direct3D device costs about 30 MB, WARP about 3 MB plus
+  what Direct2D adds per popup.
+- Fades need a timer over remote desktop, where DWM animations are off.
+- Windows drops a tray balloon silently when its `hBalloonIcon` is destroyed right after `Shell_NotifyIcon`; the
+  icon must live as long as the tray icon.
+- The tray menu needs `SetForegroundWindow` before `TrackPopupMenu`, or it does not close on a click elsewhere, and
+  `PostMessage(WM_NULL)` after it, so that a second right click opens it again.
+- A hidden top-level window receives the `TaskbarCreated` broadcast; a message-only one does not.
+- Task Manager keeps its own autostart switch beside the `Run` value, under `Explorer\StartupApproved\Run`; the
+  first byte is odd while the entry is disabled.
+- Explorer on build 26100 ignores an outside write to `NotifyIconSettings\IsPromoted`, so an app cannot put its own
+  tray icon on the taskbar; the settings link to "Other system tray icons" instead.
+- Up-down controls hide themselves when told their buddy a second time, so a second layout shows them again. A
+  `WM_DPICHANGED` sent from another process does not arrive: a scale change is tested only by hand.
+- Inno Setup runs `CurPageChanged` in silent mode too, and `ValueType: none` with `deletevalue` does not delete a
+  `Run` value, so the uninstaller deletes it from `[Code]`. The uninstaller removes only a folder it created, not one
+  that existed before the first install. `unins000.exe` returns at once and its temp copy works on, so a script
+  waits for `unins000.exe` to vanish. A test's silent run carries `/SUPPRESSMSGBOXES` too, or a failure waits on a
+  message box.
+- Some hardening costs nothing: DLLs from System32 only, heap termination on corruption, image load policy, Control
+  Flow Guard.
+- For a caret position later, the sources that work: the Win32 caret for Notepad++, WinForms and Delphi; MSAA
   `OBJID_CARET` for Chromium, Chrome and Teams; Firefox shows a system caret only after `OBJID_CARET` was asked, so
-  it needs a retry after 50 ms; UI Automation text selection for Windows Terminal and XAML apps. Never UI
-  Automation on `Chrome_*` windows: a UIA client makes Chromium build its whole accessibility tree.
+  it needs a retry after 50 ms; UI Automation text selection for Windows Terminal and XAML apps. Never UI Automation
+  on `Chrome_*` windows: a UIA client makes Chromium build its whole accessibility tree.
 
 Prior art looked at: caret-lang-indicator, HoldSwitch, ahk-layout-switch, Glimule, CaretCue,
 KeyboardLayoutIndicator, PowerToys, 3RVX; on macOS Input Source Pro; on Windows Layin, GlowTyping, Layout

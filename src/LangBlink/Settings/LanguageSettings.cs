@@ -11,8 +11,8 @@ internal sealed class LanguageSettings(string tag)
 {
     public string Tag => tag;
 
-    // 0xRRGGBB, -1 for the language's automatic colour.
-    public int Colour = -1;
+    // 0xRRGGBB, -1 for the language's automatic color.
+    public int Color = -1;
     // Shown in place of the code, as БГ; empty for the code.
     public string Text = "";
     public int Flag = FlagChoice.Auto;

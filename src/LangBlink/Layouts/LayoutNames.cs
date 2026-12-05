@@ -1,6 +1,7 @@
 using System.Globalization;
 using Windows.Win32.Foundation;
 using Windows.Win32.System.Registry;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
 using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Layouts;
@@ -22,6 +23,19 @@ internal static unsafe class LayoutNames
         InputLayout read = Read(hkl);
         known.Add(read);
         return read;
+    }
+
+    // The layouts in Windows' list, in its order.
+    public static InputLayout[] Installed()
+    {
+        int count = GetKeyboardLayoutList(0, null);
+        var handles = new HKL[Math.Max(count, 0)];
+        fixed (HKL* list = handles)
+            count = GetKeyboardLayoutList(handles.Length, list);
+        var layouts = new InputLayout[Math.Max(count, 0)];
+        for (int i = 0; i < layouts.Length; i++)
+            layouts[i] = For((nint)handles[i].Value);
+        return layouts;
     }
 
     // Without the cache.

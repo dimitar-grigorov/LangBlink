@@ -22,7 +22,7 @@ Build.proj, build.cmd    the build; Directory.Build.props holds the version and 
 src/LangBlink/           the exe: Program, App, CommandLine, Instance, Tuning, Strings, Messages
   Platform/              Win32 helpers: registry, log, window class, DPI, theme, shell, clipboard, worker thread
   Layouts/               reading and watching the keyboard layout, its names, the scripted stand-in
-  Indicator/             the bubble: renderer, windows, colours, flags, placement, the full-screen rule
+  Indicator/             the bubble: renderer, windows, colors, flags, placement, the full-screen rule
   Tray/                  the tray icon and its menu
   Settings/              the model, schema, store, migrations, autostart, the settings window and its pages
   Updates/               the update controller, its flow, dialog and pages
@@ -90,11 +90,12 @@ for a moment, then faded out. Sizes are in DIPs and points, so they scale with e
 `BubbleRenderer.Render(code, country, style, dpi)` is a pure function that returns a premultiplied 32-bit image
 (`BubbleImage`, a DIB section in its own memory DC), so tests and the contact sheet tool call it without a window.
 GDI draws the text white on black to get each pixel's coverage. One pass then lays the text, the flag and the
-language's colour bar over the border over the rounded background.
+language's color bar over the border over the rounded background.
 
-`BubbleColours.Resolve` is the pure colour rule: the theme's colours, then the language's colour as a bar, a tint or a
-border, with a contrast theme over both. `LanguageColours.Slot(tag)` picks an automatic colour from the primary
-subtag only, so a new layout or another PC never moves it. English is always blue, languages often installed
+`Settings.Style` resolves the colors once and `BubbleStyle` carries them: the theme's colors, then the language's
+color as a bar, a tint or a border, with a contrast theme over both. `LanguageColors.For` is the one rule for a
+language's color, the bubble's and the Languages tab's swatch alike. `LanguageColors.Slot(tag)` picks an automatic
+color from the primary subtag only, so a new layout or another PC never moves it. English is always blue, languages often installed
 together differ, and the tests check every tone's contrast.
 
 `Bubble` owns one layered window per monitor it shows on (`BubbleWindow`: transparent to clicks, topmost, never
@@ -105,8 +106,8 @@ because DWM animations are off over remote desktop.
 
 ### Flags
 
-The flags come from [flag-icons](https://github.com/lipis/flag-icons) (MIT, licence in `THIRD-PARTY-NOTICES.txt`).
-`tools/flags.js` rasterises them to 96x72 PNGs in `assets/flags/` and packs them into `Assets/flags.bin`: a sorted
+The flags come from [flag-icons](https://github.com/lipis/flag-icons) (MIT, license in `THIRD-PARTY-NOTICES.txt`).
+`tools/flags.js` rasterizes them to 96x72 PNGs in `assets/flags/` and packs them into `Assets/flags.bin`: a sorted
 index of country codes, then a palette and run lengths per flag. The build turns that file into a byte literal, so
 its pages map straight from the exe with no resource API.
 
@@ -118,7 +119,7 @@ locale (`en-GB` gives GB). Without a two-letter country or a flag in the pack th
 ### Placement and when no bubble shows
 
 `Placement` is pure and tested. `Targets` picks the monitors from the "Show on" choice, `Place` puts the bubble's
-centre at the position percentages and clamps it to the monitor, and `Beside` puts a kept preview next to the
+center at the position percentages and clamps it to the monitor, and `Beside` puts a kept preview next to the
 settings window, never over it. `anchors.Request(change, choice, reply, window)` is the seam the monitors come
 from: `CenterAnchor` answers at once on the UI thread, a caret source would answer later from its own thread.
 
@@ -176,8 +177,8 @@ in its tooltip; Windows already shows the language on the taskbar, so the icon i
 
 Plain Win32: a tab control with the Indicator, Appearance, Languages and General tabs. `SettingsForm` builds a tab's
 rows from the schema, with `FormExtra` entries for the lines that are not settings. `LanguagesPage` is a list view of
-the languages with the selected one's rows from `Schema.LanguageRows` below it. `ColourPicker` wraps Windows'
-colour dialog, and `WelcomeBar` is the first start's note.
+the languages with the selected one's rows from `Schema.LanguageRows` below it. `ColorPicker` wraps Windows'
+color dialog, and `WelcomeBar` is the first start's note.
 
 - Every change applies at once and shows a preview bubble. The window reaches the app through one call,
   `App.EditSettings`, which applies, previews and returns the settings in force. Cancel puts back the settings from
@@ -245,8 +246,8 @@ other. The finish page's check boxes live in `[Code]`, which keeps the autostart
   but does not offer. COM goes through source-generated or struct interop, as NativeAOT needs, and UI Automation
   never touches `Chrome_*` windows. Which source works where is under
   [Windows findings](DEVELOPMENT.md#windows-findings).
-- **Tray styles.** `TrayStyle` reserves "Language code" (the code as text in the taskbar's colour) and "Flag". A
-  style is one function that draws the icon for a layout, size and taskbar colour, plus its choice made available.
+- **Tray styles.** `TrayStyle` reserves "Language code" (the code as text in the taskbar's color) and "Flag". A
+  style is one function that draws the icon for a layout, size and taskbar color, plus its choice made available.
 - **Input method features.** `InputLayout` can grow fields, such as an IME's conversion mode, filled by
   `LayoutReader`; a feature hooks in with a call in `App.OnLayoutChanged`.
 - **Own shortcuts.** `RegisterHotKey`, with `WM_HOTKEY` handled in `App`. It cannot observe the system's layout

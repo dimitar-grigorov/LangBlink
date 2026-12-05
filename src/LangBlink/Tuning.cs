@@ -39,6 +39,9 @@ internal static class Tuning
     // So that typing 25 does not apply 2 first.
     public const uint EditApplyMs = 400;
 
+    // How often the update dialog looks whether the color picker or a message box over the settings window closed.
+    public const uint DialogWaitMs = 250;
+
     // One per country and size; a settings preview that tries more sizes starts the list over.
     public const int FlagCacheSize = 16;
 

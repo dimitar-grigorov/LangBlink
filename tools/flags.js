@@ -7,8 +7,8 @@
 // flags.bin, numbers little-endian:
 //   u16 count, u8 width, u8 height
 //   count times, sorted by code: two capital letters, u32 offset of the flag from the start of the file
-//   per flag: u8 colours - 1, the colours as premultiplied BGRA, then the pixels row after row as colour numbers
-//   in runs: a byte n below 128 is followed by n + 1 colour numbers, a byte n from 128 by one that repeats n - 126 times
+//   per flag: u8 colors - 1, the colors as premultiplied BGRA, then the pixels row after row as color numbers
+//   in runs: a byte n below 128 is followed by n + 1 color numbers, a byte n from 128 by one that repeats n - 126 times
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const { Resvg } = require("@resvg/resvg-js");
 
@@ -16,7 +16,7 @@ const root = path.join(__dirname, "..");
 const source = path.join(__dirname, "node_modules", "flag-icons", "flags", "4x3");
 const pngFolder = path.join(root, "assets", "flags");
 const pack = path.join(root, "src", "LangBlink", "Assets", "flags.bin");
-const W = 96, H = 72, MaxColours = 256;
+const W = 96, H = 72, MaxColors = 256;
 
 // Premultiplied RGBA. Where shapes meet, or end short of the edge, the drawing leaves pixels a little transparent:
 // those are made opaque. Only a flag that is not a rectangle (Nepal's) has clear pixels, and keeps its alpha.
@@ -42,7 +42,7 @@ function chunk(type, data) {
   return out;
 }
 
-// The smallest of: a palette at 1, 2, 4 or 8 bits where the colours fit, and RGB or RGBA with each row filter.
+// The smallest of: a palette at 1, 2, 4 or 8 bits where the colors fit, and RGB or RGBA with each row filter.
 function png(px) {
   const straight = Buffer.from(px);
   let opaque = true;
@@ -77,28 +77,28 @@ function png(px) {
     tries.push(file(header(8, opaque ? 2 : 6), deflate(raw)));
   }
 
-  const colours = new Map();
+  const colors = new Map();
   for (let i = 0; i < px.length; i += 4) {
-    const colour = straight.readUInt32LE(i);
-    if (!colours.has(colour)) colours.set(colour, colours.size);
+    const color = straight.readUInt32LE(i);
+    if (!colors.has(color)) colors.set(color, colors.size);
   }
-  if (colours.size <= 256) {
-    const depth = colours.size <= 2 ? 1 : colours.size <= 4 ? 2 : colours.size <= 16 ? 4 : 8, rowBytes = 1 + W * depth / 8;
-    const raw = Buffer.alloc(H * rowBytes), plte = Buffer.alloc(colours.size * 3), trns = Buffer.alloc(colours.size);
-    for (const [colour, n] of colours) {
-      plte.writeUIntLE(colour & 0xFFFFFF, n * 3, 3);
-      trns[n] = colour >>> 24;
+  if (colors.size <= 256) {
+    const depth = colors.size <= 2 ? 1 : colors.size <= 4 ? 2 : colors.size <= 16 ? 4 : 8, rowBytes = 1 + W * depth / 8;
+    const raw = Buffer.alloc(H * rowBytes), plte = Buffer.alloc(colors.size * 3), trns = Buffer.alloc(colors.size);
+    for (const [color, n] of colors) {
+      plte.writeUIntLE(color & 0xFFFFFF, n * 3, 3);
+      trns[n] = color >>> 24;
     }
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++)
-        raw[y * rowBytes + 1 + (x * depth >> 3)] |= colours.get(straight.readUInt32LE((y * W + x) * 4)) << (8 - depth - x * depth % 8);
+        raw[y * rowBytes + 1 + (x * depth >> 3)] |= colors.get(straight.readUInt32LE((y * W + x) * 4)) << (8 - depth - x * depth % 8);
     tries.push(file(header(depth, 3), chunk("PLTE", plte), ...(opaque ? [] : [chunk("tRNS", trns)]), deflate(raw)));
   }
   return tries.reduce((a, b) => b.length < a.length ? b : a);
 }
 
-// The colours as premultiplied BGRA numbers and each pixel's colour number. Past MaxColours, which only the shades
-// along the edges of an emblem reach, the most used half stays, then the colour farthest from every colour kept so far
+// The colors as premultiplied BGRA numbers and each pixel's color number. Past MaxColors, which only the shades
+// along the edges of an emblem reach, the most used half stays, then the color farthest from every color kept so far
 // is added until the palette is full; each of the rest becomes the nearest kept one.
 function palette(px) {
   const used = new Map();
@@ -106,19 +106,19 @@ function palette(px) {
   for (let i = 0; i < px.length; i += 4) used.set(bgra(i), (used.get(bgra(i)) || 0) + 1);
   const all = [...used.keys()].sort((a, b) => used.get(b) - used.get(a) || a - b);
   const distance = (a, b) => [0, 8, 16, 24].reduce((sum, s) => sum + ((a >>> s & 255) - (b >>> s & 255)) ** 2, 0);
-  const colours = all.slice(0, all.length > MaxColours ? MaxColours / 2 : MaxColours);
-  const rest = all.slice(colours.length), nearest = rest.map(c => colours.reduce((n, k, i) => distance(c, k) < distance(c, colours[n]) ? i : n, 0));
-  while (rest.length && colours.length < MaxColours) {
+  const colors = all.slice(0, all.length > MaxColors ? MaxColors / 2 : MaxColors);
+  const rest = all.slice(colors.length), nearest = rest.map(c => colors.reduce((n, k, i) => distance(c, k) < distance(c, colors[n]) ? i : n, 0));
+  while (rest.length && colors.length < MaxColors) {
     let far = 0;
-    rest.forEach((c, i) => { if (distance(c, colours[nearest[i]]) > distance(rest[far], colours[nearest[far]])) far = i; });
-    colours.push(rest[far]);
-    rest.forEach((c, i) => { if (distance(c, rest[far]) < distance(c, colours[nearest[i]])) nearest[i] = colours.length - 1; });
+    rest.forEach((c, i) => { if (distance(c, colors[nearest[i]]) > distance(rest[far], colors[nearest[far]])) far = i; });
+    colors.push(rest[far]);
+    rest.forEach((c, i) => { if (distance(c, rest[far]) < distance(c, colors[nearest[i]])) nearest[i] = colors.length - 1; });
   }
-  const number = new Map(colours.map((c, n) => [c, n]));
+  const number = new Map(colors.map((c, n) => [c, n]));
   rest.forEach((c, i) => { if (!number.has(c)) number.set(c, nearest[i]); });
   const pixels = Buffer.alloc(W * H);
   for (let i = 0; i < W * H; i++) pixels[i] = number.get(bgra(i * 4));
-  return { colours, pixels };
+  return { colors, pixels };
 }
 
 function runs(pixels) {
@@ -141,9 +141,9 @@ function runs(pixels) {
 }
 
 function packed(px) {
-  const { colours, pixels } = palette(px), head = Buffer.alloc(1 + colours.length * 4);
-  head[0] = colours.length - 1;
-  colours.forEach((colour, n) => head.writeUInt32LE(colour, 1 + n * 4));
+  const { colors, pixels } = palette(px), head = Buffer.alloc(1 + colors.length * 4);
+  head[0] = colors.length - 1;
+  colors.forEach((color, n) => head.writeUInt32LE(color, 1 + n * 4));
   return Buffer.concat([head, runs(pixels)]);
 }
 

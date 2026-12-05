@@ -43,7 +43,7 @@ internal sealed unsafe class LanguagesPage
 {
     public static readonly int Tab = Array.IndexOf(Schema.Tabs, Strings.TabLanguages);
 
-    // A row's input is IdRowFirst plus its place in Schema.LanguageRows, a colour's "Automatic" IdAutoFirst plus it.
+    // A row's input is IdRowFirst plus its place in Schema.LanguageRows, a color's "Automatic" IdAutoFirst plus it.
     public const int IdList = 500, IdReset = 501, IdKeepPreview = 502, IdRowFirst = 510, IdAutoFirst = 520;
 
     // At 96 DPI; the language column takes the rest of the list's width.
@@ -100,16 +100,16 @@ internal sealed unsafe class LanguagesPage
         ];
     }
 
-    // The other installed languages of the same colour as the selected one; empty when none, or for one not installed.
-    public static string SameColour(LanguageEntry[] entries, uint[] colours, int selected)
+    // The other installed languages of the same color as the selected one; empty when none, or for one not installed.
+    public static string SameColor(LanguageEntry[] entries, uint[] colors, int selected)
     {
         if (selected < 0 || selected >= entries.Length || !entries[selected].Installed)
             return "";
         string names = "";
         for (int i = 0; i < entries.Length; i++)
-            if (i != selected && entries[i].Installed && colours[i] == colours[selected])
+            if (i != selected && entries[i].Installed && colors[i] == colors[selected])
                 names += (names.Length > 0 ? ", " : "") + entries[i].Name;
-        return names.Length > 0 ? Strings.SameColour(names) : "";
+        return names.Length > 0 ? Strings.SameColor(names) : "";
     }
 
     // The flag list: 0 automatic, 1 none, then the countries in the list's order.
@@ -157,18 +157,17 @@ internal sealed unsafe class LanguagesPage
 
     readonly HWND parent;
     readonly HWND list, title, note, reset, keep;
-    // Per row of Schema.LanguageRows: its label, input, a colour's "Automatic" and a text's hint; null where none.
+    // Per row of Schema.LanguageRows: its label, input, a color's "Automatic" and a text's hint; null where none.
     readonly HWND[] labels, inputs, autos, hints;
     readonly InputLayout[] installed;
-    // The countries of the flag pack in the order of their names in the flag list, after automatic and none, and the
-    // names: made when first shown and kept. The list takes them only when the tab first shows: filled at each open,
-    // made each time, they left 0.4 MB more in the process after a dozen opens.
+    // The flag pack's countries and their names in the flag list's order, made once for the process and listed only
+    // when the tab first shows: made at each open they kept growing the process.
     static string[]? countries, countryNames;
     bool countriesListed;
     // The selected language's, for the flag list once it has its countries.
     LanguageSettings? shownLanguage;
     LanguageEntry[] entries = [];
-    uint[] colours = [];
+    uint[] colors = [];
     string[][] texts = [];
     LanguagesLayout plan;
     HIMAGELIST images;
@@ -182,7 +181,7 @@ internal sealed unsafe class LanguagesPage
     public LanguagesPage(HWND parent, string others)
     {
         this.parent = parent;
-        installed = Installed();
+        installed = LayoutNames.Installed();
         LanguageRow[] rows = Schema.LanguageRows;
         labels = new HWND[rows.Length];
         inputs = new HWND[rows.Length];
@@ -221,10 +220,10 @@ internal sealed unsafe class LanguagesPage
                 case SettingKind.Switch:
                     inputs[i] = Child("BUTTON", label, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)BS_AUTOCHECKBOX, id);
                     break;
-                case SettingKind.Colour:
+                case SettingKind.Color:
                     labels[i] = Child("STATIC", label, 0);
-                    inputs[i] = Child("BUTTON", Strings.ButtonChangeColour, WINDOW_STYLE.WS_TABSTOP, id);
-                    autos[i] = Child("BUTTON", Strings.ColourAutomatic, WINDOW_STYLE.WS_TABSTOP
+                    inputs[i] = Child("BUTTON", Strings.ButtonChangeColor, WINDOW_STYLE.WS_TABSTOP, id);
+                    autos[i] = Child("BUTTON", Strings.ColorAutomatic, WINDOW_STYLE.WS_TABSTOP
                         | (WINDOW_STYLE)BS_AUTOCHECKBOX, IdAutoFirst + i);
                     break;
                 case SettingKind.Text:
@@ -255,19 +254,6 @@ internal sealed unsafe class LanguagesPage
         CreateWindowEx(exStyle, className, text, WINDOW_STYLE.WS_CHILD | style, 0, 0, 0, 0, parent, (HMENU)(nint)id,
             Window.Module, null);
 
-    // The layouts in Windows' list.
-    static InputLayout[] Installed()
-    {
-        int count = GetKeyboardLayoutList(0, null);
-        var handles = new HKL[Math.Max(count, 0)];
-        fixed (HKL* list = handles)
-            count = GetKeyboardLayoutList(handles.Length, list);
-        var layouts = new InputLayout[Math.Max(count, 0)];
-        for (int i = 0; i < layouts.Length; i++)
-            layouts[i] = LayoutNames.For((nint)handles[i].Value);
-        return layouts;
-    }
-
     // The flag pack's countries sorted by their names in the language of Windows.
     static string[] Countries(out string[] names)
     {
@@ -277,13 +263,24 @@ internal sealed unsafe class LanguagesPage
         {
             codes[i] = Flags.Country(i);
             names[i] = CountryName(codes[i]);
-            for (int j = i; j > 0 && string.Compare(names[j - 1], names[j], StringComparison.OrdinalIgnoreCase) > 0; j--)
+            for (int j = i; j > 0 && CompareNames(names[j - 1], names[j]) > 0; j--)
             {
                 (names[j - 1], names[j]) = (names[j], names[j - 1]);
                 (codes[j - 1], codes[j]) = (codes[j], codes[j - 1]);
             }
         }
         return codes;
+    }
+
+    // As the user's language sorts, which string.Compare cannot under InvariantGlobalization; locale null for the
+    // user's.
+    public static int CompareNames(string a, string b, string? locale = null)
+    {
+        int result;
+        fixed (char* first = a, second = b, name = locale)
+            result = (int)CompareStringEx(name, COMPARE_STRING_FLAGS.LINGUISTIC_IGNORECASE, first, a.Length, second,
+                b.Length, null, null, 0);
+        return result == 0 ? string.CompareOrdinal(a, b) : result - 2;
     }
 
     // GetGeoInfoEx came with Windows 10 1709: bound at run time, so the exe still starts on 1607, where the list shows
@@ -342,7 +339,7 @@ internal sealed unsafe class LanguagesPage
                 case SettingKind.Switch:
                     Place(inputs[i], Indent, y, PageWidth - Indent, RowHeight);
                     break;
-                case SettingKind.Colour:
+                case SettingKind.Color:
                     Place(inputs[i], Field, y, SettingsForm.ChoiceWidth - AutoWidth - 2 * Gap, RowHeight);
                     Place(autos[i], PageWidth - AutoWidth - Gap, y, AutoWidth + Gap, RowHeight);
                     break;
@@ -430,10 +427,10 @@ internal sealed unsafe class LanguagesPage
         bool light = settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight();
         uint[] next = new uint[entries.Length];
         for (int i = 0; i < entries.Length; i++)
-            next[i] = settings.LanguageColourOf(entries[i].Tag, light);
-        if (images.IsNull || imageSide != ColourPicker.SwatchSide(dpi) || !next.AsSpan().SequenceEqual(colours))
+            next[i] = settings.LanguageColorOf(entries[i].Tag, light);
+        if (images.IsNull || imageSide != ColorPicker.SwatchSide(dpi) || !next.AsSpan().SequenceEqual(colors))
             Images(next);
-        colours = next;
+        colors = next;
         for (int i = 0; i < entries.Length; i++)
         {
             string[] row = Texts(entries[i], settings);
@@ -463,11 +460,11 @@ internal sealed unsafe class LanguagesPage
     // The swatches at a small icon's size for the DPI; the list frees the last one with itself.
     void Images(uint[] swatches)
     {
-        imageSide = ColourPicker.SwatchSide(dpi);
+        imageSide = ColorPicker.SwatchSide(dpi);
         HIMAGELIST next = ImageList_Create(imageSide, imageSide, IMAGELIST_CREATION_FLAGS.ILC_COLOR32, swatches.Length, 0);
-        foreach (uint colour in swatches)
+        foreach (uint color in swatches)
         {
-            HBITMAP bitmap = ColourPicker.Swatch(colour, imageSide);
+            HBITMAP bitmap = ColorPicker.Swatch(color, imageSide);
             ImageList_Add(next, bitmap, default);
             DeleteObject(bitmap);
         }
@@ -489,8 +486,8 @@ internal sealed unsafe class LanguagesPage
             HWND input = inputs[i];
             switch (row.Kind)
             {
-                case SettingKind.Colour:
-                    swatch.Show(input, colours[selected], dpi);
+                case SettingKind.Color:
+                    swatch.Show(input, colors[selected], dpi);
                     SendMessage(autos[i], BM_SETCHECK, row.IsDefault(language) ? 1u : 0u, 0);
                     break;
                 case SettingKind.Text:
@@ -518,7 +515,7 @@ internal sealed unsafe class LanguagesPage
                     break;
             }
         }
-        SetText(note, SameColour(entries, colours, selected));
+        SetText(note, SameColor(entries, colors, selected));
         EnableWindow(reset, settings.Language(entry.Tag) is not null);
     }
 
@@ -533,14 +530,15 @@ internal sealed unsafe class LanguagesPage
         !loading && code == EN_CHANGE && id - IdRowFirst is int i && i >= 0 && i < inputs.Length
         && Schema.LanguageRows[i].Kind == SettingKind.Text;
 
-    // Null when the message is not the user's change of the selected language, or the colour picker was cancelled.
-    public Settings? Edited(int id, uint code, Settings current)
+    // The change as a function of the settings in force, as SettingsForm.Edited; null when the message is not the
+    // user's change of the selected language, or the color picker was cancelled.
+    public Func<Settings, Settings>? Edited(int id, uint code)
     {
         if (loading || Selected is not LanguageEntry entry)
             return null;
         string tag = entry.Tag;
         if (id == IdReset)
-            return code == BN_CLICKED ? LanguageSettings.Without(current, tag) : null;
+            return code == BN_CLICKED ? settings => LanguageSettings.Without(settings, tag) : null;
         bool auto = id >= IdAutoFirst;
         int i = id - (auto ? IdAutoFirst : IdRowFirst);
         if (i < 0 || i >= inputs.Length || inputs[i].IsNull)
@@ -549,26 +547,27 @@ internal sealed unsafe class LanguagesPage
         HWND input = inputs[i];
         switch (row.Kind)
         {
-            case SettingKind.Colour when code == BN_CLICKED:
-                // unchecking "Automatic" keeps the colour it showed, now as the language's own
-                int? colour = !auto ? ColourPicker.Pick(parent, colours[selected])
-                    : SendMessage(autos[i], BM_GETCHECK, 0, 0) != 0 ? -1 : (int)colours[selected];
-                return colour is int value ? LanguageSettings.With(current, tag, l => row.Field!(l) = value) : null;
+            case SettingKind.Color when code == BN_CLICKED:
+                // unchecking "Automatic" keeps the color it showed, now as the language's own
+                int? color = !auto ? ColorPicker.Pick(parent, colors[selected])
+                    : SendMessage(autos[i], BM_GETCHECK, 0, 0) != 0 ? -1 : (int)colors[selected];
+                return color is int value ? settings => LanguageSettings.With(settings, tag, l => row.Field!(l) = value)
+                    : null;
             case SettingKind.Text when code == EN_CHANGE:
                 string text = SettingsForm.Text(input);
-                return LanguageSettings.With(current, tag, l => row.Text!(l) = text);
+                return settings => LanguageSettings.With(settings, tag, l => row.Text!(l) = text);
             case SettingKind.Switch when code == BN_CLICKED:
                 int check = row.FromCheck(SendMessage(input, BM_GETCHECK, 0, 0) != 0);
-                return LanguageSettings.With(current, tag, l => row.Field!(l) = check);
+                return settings => LanguageSettings.With(settings, tag, l => row.Field!(l) = check);
             case SettingKind.Choice when code == CBN_SELCHANGE:
                 int index = (int)SendMessage(input, CB_GETCURSEL, 0, 0).Value;
-                return index < 0 ? null : LanguageSettings.With(current, tag, l => SetFlag(l, index, countries!));
-
+                string[] list = countries ?? [];
+                return index < 0 ? null : settings => LanguageSettings.With(settings, tag, l => SetFlag(l, index, list));
         }
         return null;
     }
 
-    // The list's notices: its custom draw greys a language not installed; chosen tells that the user selected another.
+    // The list's notices: its custom draw grays a language not installed; chosen tells that the user selected another.
     public LRESULT Notify(NMHDR* header, out bool chosen)
     {
         chosen = false;
@@ -593,7 +592,7 @@ internal sealed unsafe class LanguagesPage
         return default;
     }
 
-    // A text or a check box on the page, which takes the page's colour.
+    // A text or a check box on the page, which takes the page's color.
     public bool OnPage(HWND control)
     {
         if (control == title || control == note || control == keep)

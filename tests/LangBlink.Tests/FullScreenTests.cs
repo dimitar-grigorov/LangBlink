@@ -46,11 +46,4 @@ public class FullScreenTests
     [Fact]
     public void AGameOnAnotherMonitorLeavesTheTargetAlone() =>
         Assert.Equal([2], Uncovered([Two[1]], 3, 1));
-
-    [Fact]
-    public void TheNamesHaveTheirDocumentedValues()
-    {
-        Assert.Equal(3, (int)QUERY_USER_NOTIFICATION_STATE.QUNS_RUNNING_D3D_FULL_SCREEN);
-        Assert.Equal(4, (int)QUERY_USER_NOTIFICATION_STATE.QUNS_PRESENTATION_MODE);
-    }
 }

@@ -84,7 +84,7 @@ internal static unsafe class BubbleRenderer
     }
 
     // A flag whose edge is at least a quarter as light or as dark as the background, as Japan's white field on the
-    // light colours or Germany's black stripe on the dark ones, gets a thin outline in the text colour. flag is
+    // light colors or Germany's black stripe on the dark ones, gets a thin outline in the text color. flag is
     // premultiplied 0xAARRGGBB, background 0xRRGGBB; a transparent pixel shows the background, not the flag.
     public static bool NeedsOutline(ReadOnlySpan<uint> flag, int width, int height, uint background)
     {
@@ -106,7 +106,7 @@ internal static unsafe class BubbleRenderer
 
     // Lumas nearer than this, of 255, are hard to tell apart at a flag's edge.
     const int OutlineCloseLuma = 32;
-    // The outline is the text colour at this opacity, in percent.
+    // The outline is the text color at this opacity, in percent.
     const int OutlineOpacity = 25;
 
     static int Luma(uint rgb) => (int)(((rgb >> 16) & 0xFF) * 299 + ((rgb >> 8) & 0xFF) * 587 + (rgb & 0xFF) * 114) / 1000;
@@ -124,8 +124,8 @@ internal static unsafe class BubbleRenderer
         float backR = Channel(style.Background, 16), backG = Channel(style.Background, 8), backB = Channel(style.Background, 0);
         float textR = Channel(style.Text, 16), textG = Channel(style.Text, 8), textB = Channel(style.Text, 0);
         float ringR = Channel(style.Border, 16), ringG = Channel(style.Border, 8), ringB = Channel(style.Border, 0);
-        uint barColour = style.Bar ?? 0;
-        float barR = Channel(barColour, 16), barG = Channel(barColour, 8), barB = Channel(barColour, 0);
+        uint barColor = style.Bar ?? 0;
+        float barR = Channel(barColor, 16), barG = Channel(barColor, 8), barB = Channel(barColor, 0);
         uint* px = image.Pixels;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
@@ -182,7 +182,7 @@ internal static unsafe class BubbleRenderer
 
     static float Channel(uint rgb, int shift) => (rgb >> shift) & 0xFF;
 
-    // How much of the pixel centred at (x, y) the rounded rectangle covers, from the signed distance of that centre to
+    // How much of the pixel centered at (x, y) the rounded rectangle covers, from the signed distance of that center to
     // its edge: exact for the straight edges, close for the corners.
     static float Coverage(float x, float y, float left, float top, float right, float bottom, float radius)
     {

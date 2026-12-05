@@ -16,7 +16,7 @@ public class LanguageSettingsTests
     [Theory]
     [InlineData("de-DE", "text DE", "bg-BG de-DE ru-RU", "de-DE\\Text \"\" -> \"DE\"")]
     [InlineData("aa-AA", "hide", "aa-AA bg-BG ru-RU", "aa-AA\\Hide 0 -> 1")]
-    [InlineData("zz-ZZ", "colour", "bg-BG ru-RU zz-ZZ", "zz-ZZ\\Colour auto -> #123456")]
+    [InlineData("zz-ZZ", "color", "bg-BG ru-RU zz-ZZ", "zz-ZZ\\Color auto -> #123456")]
     [InlineData("BG-BG", "text  БГР ", "bg-BG ru-RU", "bg-BG\\Text \"БГ\" -> \"БГР\"")]
     [InlineData("ru-RU", "show", "bg-BG", "ru-RU\\Hide 1 -> 0")]
     [InlineData("bg-BG", "text ", "ru-RU", "bg-BG\\Text \"БГ\" -> \"\"")]
@@ -33,7 +33,7 @@ public class LanguageSettingsTests
             else if (edit == "show")
                 language.Hide = 0;
             else
-                language.Colour = 0x123456;
+                language.Color = 0x123456;
         });
         Assert.Equal(tags, Tags(next));
         Assert.Equal(change, Schema.Changes(current, next));
@@ -41,6 +41,36 @@ public class LanguageSettingsTests
         Assert.Equal("bg-BG ru-RU", Tags(current));
         Assert.Equal("БГ", current.Language("bg-BG")!.Text);
         Assert.Equal(40, next.Opacity);
+    }
+
+    [Fact]
+    public void AnEditInAnotherCaseChangesTheStoredLanguageAndKeepsItsTag()
+    {
+        Settings.Settings next = LanguageSettings.With(Stored(), "RU-ru", language => language.Text = "РУ");
+        Assert.Equal("bg-BG ru-RU", Tags(next));
+        Assert.Equal("РУ", next.Language("ru-RU")!.Text);
+        Assert.Equal(1, next.Language("ru-RU")!.Hide);
+    }
+
+    [Fact]
+    public void ANewLanguageLeftAtItsDefaultsIsNotAdded()
+    {
+        Settings.Settings current = Stored();
+        Settings.Settings next = LanguageSettings.With(current, "de-DE", language => language.Text = "   ");
+        Assert.Equal("bg-BG ru-RU", Tags(next));
+        Assert.Equal("", Schema.Changes(current, next));
+    }
+
+    // Stored languages come in the registry's order, which need not be sorted: none is lost or doubled.
+    [Fact]
+    public void AnEditOfUnsortedLanguagesKeepsEachOnce()
+    {
+        var current = new Settings.Settings { Languages = [new("ru-RU") { Hide = 1 }, new("bg-BG") { Text = "БГ" }] };
+        Settings.Settings next = LanguageSettings.With(current, "de-DE", language => language.Hide = 1);
+        Assert.Equal(["bg-BG", "de-DE", "ru-RU"], next.Languages.Select(l => l.Tag).Order());
+        Settings.Settings edited = LanguageSettings.With(next, "bg-BG", language => language.Text = "Б");
+        Assert.Equal(["bg-BG", "de-DE", "ru-RU"], edited.Languages.Select(l => l.Tag).Order());
+        Assert.Equal(@"bg-BG\Text ""БГ"" -> ""Б""", Schema.Changes(next, edited));
     }
 
     [Fact]
@@ -59,7 +89,7 @@ public class LanguageSettingsTests
     public void ALanguageIsDefaultOnlyWithEveryRowAtItsDefault()
     {
         Assert.True(new LanguageSettings("bg-BG").IsDefault());
-        Assert.False(new LanguageSettings("bg-BG") { Colour = 0 }.IsDefault());
+        Assert.False(new LanguageSettings("bg-BG") { Color = 0 }.IsDefault());
         Assert.False(new LanguageSettings("bg-BG") { FlagCountry = "DE" }.IsDefault());
     }
 
