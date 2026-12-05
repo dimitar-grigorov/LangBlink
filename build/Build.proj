@@ -42,7 +42,9 @@
   </Target>
 
   <Target Name="Test">
-    <Exec WorkingDirectory="$(Root)" Command="&quot;$(DotNet)&quot; test --solution src\LangBlink.slnx" EnvironmentVariables="$(NoTelemetry)" />
+    <!-- dotnet test builds only the test projects and what they reference; the tools are built here too -->
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(DotNet)&quot; build src\LangBlink.slnx -nologo" EnvironmentVariables="$(NoTelemetry)" />
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(DotNet)&quot; test --solution src\LangBlink.slnx --no-build" EnvironmentVariables="$(NoTelemetry)" />
   </Target>
 
   <!-- Runs the NativeAOT exe, which the CoreCLR tests cannot: a trimmed-away path or an unbound DLL fails here. -->
