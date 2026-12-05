@@ -96,8 +96,8 @@ LangBlink.exe [--settings | --exit] [--log [file]]
 
 ## Building
 
-Needs the .NET 11 SDK, the Visual Studio 2022 C++ build tools and Node.js; `build test` builds
-`bin\LangBlink.exe` and runs the tests. Machine setup, the test tools, the measurements and what was learned about
+Needs the .NET 11 SDK and the Visual Studio 2022 C++ build tools; `build test` builds `bin\LangBlink.exe` and
+runs the tests, `build setup` also the installer. Machine setup, the test tools, the measurements and what was learned about
 Windows are in [DEVELOPMENT.md](docs/DEVELOPMENT.md); the design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 C# on .NET 11, compiled ahead of time into one native exe; plain Win32 and GDI. Flags from

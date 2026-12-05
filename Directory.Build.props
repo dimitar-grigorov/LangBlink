@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <!-- The one place of the version: the exe's version resource and tools/version.js read it -->
+    <!-- The one place of the version: the exe's version resource and Build.proj (CheckTag, Manifest) read it -->
     <Version>0.1.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

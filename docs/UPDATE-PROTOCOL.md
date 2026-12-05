@@ -180,7 +180,7 @@ page. Levels 2 and 3 do.
 
 ## Testing a client
 
-`dotnet run tools/fake-update-server.cs -- <newer exe> [port]` serves `/update.json` and the file on `127.0.0.1`,
+`dotnet run --file tools/fake-update-server.cs -- <newer exe> [port]` serves `/update.json` and the file on `127.0.0.1`,
 port 8765 by default. The version it offers is the one in the exe's version resource, else 99.0.0. Modes, chosen
 with `?mode=` on the manifest URL or switched at run time with `GET /mode?mode=...`:
 

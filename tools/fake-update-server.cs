@@ -2,7 +2,7 @@
 #:include FakeUpdateServer.cs
 #:include ManifestWriter.cs
 // Serves a newer exe as a release on 127.0.0.1, for testing an app's update by hand:
-//   dotnet run tools/fake-update-server.cs -- <newer exe> [port] [--tls]
+//   dotnet run --file tools/fake-update-server.cs -- <newer exe> [port] [--tls]
 // then point the app at http://127.0.0.1:8765/update.json?mode=good. The modes are in docs/UPDATE-PROTOCOL.md.
 // --tls also answers TLS handshakes on the next port with a self-signed certificate made at start, which no client
 // trusts: the client's TLS stack loads as against a real host, and the request fails, which is all it is for.
@@ -18,7 +18,7 @@ bool tls = args.Contains("--tls");
 string[] rest = args.Where(a => a != "--tls").ToArray();
 if (rest.Length is < 1 or > 2 || !File.Exists(rest[0]) || (rest.Length == 2 && !ushort.TryParse(rest[1], out _)))
 {
-    Console.Error.WriteLine("usage: dotnet run tools/fake-update-server.cs -- <newer exe> [port] [--tls]");
+    Console.Error.WriteLine("usage: dotnet run --file tools/fake-update-server.cs -- <newer exe> [port] [--tls]");
     return 2;
 }
 int port = rest.Length == 2 ? ushort.Parse(rest[1]) : 8765;
