@@ -7,7 +7,8 @@ public class UpdatePagesTests
     [Fact]
     public void TheQuestionNamesBothVersionsAndOffersUpdateAndNotNowWithTheLink()
     {
-        DialogPage page = UpdatePages.Question("0.1.0", "0.2.0", "Flags next to the code.", hasAsset: true, ready: false);
+        DialogPage page = UpdatePages.Question("0.1.0", "0.2.0", "Flags next to the code.", hasAsset: true, ready: false,
+            asked: true);
         Assert.Equal("LangBlink 0.2.0 is available", page.Instruction);
         Assert.StartsWith("You have version 0.1.0.", page.Content);
         Assert.EndsWith("\n\nFlags next to the code.", page.Content);
@@ -21,16 +22,30 @@ public class UpdatePagesTests
     [Fact]
     public void AVersionThisCopyCannotInstallOffersItsPage()
     {
-        DialogPage page = UpdatePages.Question("0.1.0", "0.2.0", null, hasAsset: false, ready: false);
+        DialogPage page = UpdatePages.Question("0.1.0", "0.2.0", null, hasAsset: false, ready: false, asked: true);
         Assert.Equal(Strings.UpdateCannotInstall("0.1.0"), page.Content);
         Assert.Equal(UpdateDialog.IdOpenPage, page.Buttons[0].Id);
         Assert.DoesNotContain(page.Buttons, b => b.Id == UpdateDialog.IdUpdate);
     }
 
+    // A question nobody asked for must not install on a key typed for another window.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AQuestionThatOpenedOnItsOwnSaysNotNowToEnterAndToLetters(bool hasAsset)
+    {
+        DialogPage page = UpdatePages.Question("0.1.0", "0.2.0", null, hasAsset, ready: false, asked: false);
+        Assert.Equal(UpdateDialog.IdNotNow, page.DefaultButton);
+        Assert.Equal((UpdateDialog.IdNotNow, Strings.ButtonNotNow), page.Buttons[1]);
+        Assert.Equal(hasAsset ? UpdateDialog.IdUpdate : UpdateDialog.IdOpenPage, page.Buttons[0].Id);
+        Assert.DoesNotContain('&', page.Buttons[0].Text);
+        Assert.Equal(hasAsset ? "Update and restart" : "Open the release page", page.Buttons[0].Text);
+    }
+
     [Fact]
     public void ADownloadedVersionSaysSo() =>
         Assert.StartsWith(Strings.UpdateReady("0.2.0"),
-            UpdatePages.Question("0.1.0", "0.2.0", "notes", hasAsset: true, ready: true).Content);
+            UpdatePages.Question("0.1.0", "0.2.0", "notes", hasAsset: true, ready: true, asked: true).Content);
 
     [Theory]
     // the task dialog with hyperlinks would make this a link to anywhere

@@ -13,12 +13,15 @@
 //   update <mode>   on its own, against the fake update server (started here, stopped at the end) in that mode: "Check
 //               now" by message, the dialog's screenshot, then by mode: good presses "Update and restart" and waits
 //               for the restarted 99.0.0 and no .old; badhash and slow press it and expect the error or Cancel, the exe
-//               unchanged; others close the answer. twice: a second "Check now" while the dialog shows. owner: the
+//               unchanged; others close the answer. twice: a second "Check now" and --settings while the dialog
+//               shows, which open no second window. owner: the
 //               dialog over the settings window, then --exit. repeat: three checks against mode same (with --tls the
 //               refused https port), a reading after each answer closed; offline the same with no server and no
 //               --update-url, where each check is refused without a request.
-//   auto <mode> on its own: an automatic check (the last one stamped long ago), a reading before and 3 s after it;
-//               --silent turns on "Install updates without asking" and waits for the restart.
+//   auto <mode> on its own: an automatic check (the last one stamped long ago), a reading before and 3 s after it,
+//               and no dialog of its own; --silent turns on "Install updates without asking" and waits for the
+//               restart; --notray hides the tray icon, then after 10 s without input waits for the question that opens
+//               unasked, its screenshot, and "Not now".
 // --series reads at several times after each state instead of once, to see when the numbers settle. --times <n> is
 // the number of checks of repeat and offline (3).
 // --newer <exe> is the version the fake server offers (bin\99.0.0\LangBlink.exe, "build --version 99.0.0"), --port
@@ -44,7 +47,7 @@ const sleep = ms => new Promise(r => setTimeout(r, Math.max(0, ms)));
 const secs = ms => (ms / 1000).toFixed(1);
 
 function parseArgs(args) {
-  const o = { profile: null, series: false, checks: [], newer: path.join(root, "bin", "99.0.0", "LangBlink.exe"), port: 8765, times: 3, tls: false, silent: false };
+  const o = { profile: null, series: false, checks: [], newer: path.join(root, "bin", "99.0.0", "LangBlink.exe"), port: 8765, times: 3, tls: false, silent: false, notray: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--profile") o.profile = args[++i];
@@ -53,6 +56,7 @@ function parseArgs(args) {
     else if (a === "--port" && /^\d+$/.test(args[i + 1] || "")) o.port = Number(args[++i]);
     else if (a === "--tls") o.tls = true;
     else if (a === "--silent") o.silent = true;
+    else if (a === "--notray") o.notray = true;
     else if (a === "--times" && /^\d+$/.test(args[i + 1] || "")) o.times = Number(args[++i]);
     else if (a === "cycle" && /^\d+$/.test(args[i + 1] || "")) o.checks.push({ name: a, count: Number(args[++i]) });
     else if ((a === "update" || a === "auto") && /^[a-z0-9]+$/.test(args[i + 1] || "")) o.checks.push({ name: a, mode: args[++i] });
@@ -130,6 +134,7 @@ async function main() {
     if (alive(pid, 5000)) throw new Error(`process ${pid} did not exit`);
   };
   const windowShown = () => { try { winTest("wait", Settings, "0.5"); return true; } catch { return false; } };
+  const dialogShown = () => { try { winTest("wait", Dialog, "0"); return true; } catch { return false; } };
   const welcomeShown = () => { try { return /WelcomeShown\s+REG_DWORD\s+0x1/.test(run("reg", ["query", `${key}\\State`, "/v", "WelcomeShown"])); } catch { return false; } };
 
   const logText = () => { try { return fs.readFileSync(log, "utf8"); } catch { return ""; } };
@@ -159,6 +164,8 @@ async function main() {
         // stamped long ago, so the first look 1 to 5 minutes after the start checks
         run("reg", ["add", `${key}\\State`, "/v", "LastUpdateCheck", "/t", "REG_QWORD", "/d", "0", "/f"]);
         if (o.silent) run("reg", ["add", key, "/v", "UpdateAutomatically", "/t", "REG_DWORD", "/d", "1", "/f"]);
+        // TrayChoice.Hidden
+        if (o.notray) run("reg", ["add", key, "/v", "TrayStyle", "/t", "REG_DWORD", "/d", "3", "/f"]);
       }
     }
     const started = o.checks[0].name === "welcome" ? 0 : launch("--autostart", ...extra);
@@ -259,6 +266,11 @@ async function main() {
           const shown = winTest("wait", Dialog, "1");
           console.log(shown.trim());
           if (!/^#32770: 1 window/.test(shown)) throw new Error("a second dialog opened");
+          // one modal window at a time: the settings request brings the dialog to the front instead
+          app("--settings");
+          await sleep(1000);
+          if (windowShown()) throw new Error("the settings window opened while the update dialog showed");
+          console.log("no settings window while the dialog showed");
           winTest("send", Dialog, TDM_CLICK_BUTTON, ID_NOT_NOW);
         } else if (c.mode === "good") {
           winTest("send", Dialog, TDM_CLICK_BUTTON, ID_UPDATE);
@@ -300,6 +312,22 @@ async function main() {
         // while the user is away the silent install restarts the process at once, so no reading after the check
         if (!o.silent) {
           await readings("after the check", "closed");
+          if (!o.notray) {
+            // nobody asked: a notification and the menu's line, never a window that could take keys
+            if (dialogShown()) throw new Error("the automatic check opened a dialog");
+            console.log("no dialog after the automatic check");
+          } else {
+            // the app itself waits for 10 s without input, then looks at its next tick, once a minute
+            console.log("waiting for the question to open unasked");
+            winTest("wait", Dialog, "185");
+            if (!/opened unasked/.test(logText()) || !/default button "Not now"/.test(logText()))
+              throw new Error("the question did not open unasked with \"Not now\" as its default");
+            const shot = path.join(dir, "update-unprompted.png");
+            winTest("shot", Dialog, shot);
+            console.log(`screenshot ${shot}`);
+            winTest("send", Dialog, TDM_CLICK_BUTTON, ID_NOT_NOW);
+            await waitFor(() => !dialogShown(), 5000, "the dialog closed");
+          }
         } else {
           console.log("waiting for the restart: the user must be away (idle 60 s, locked or the display off)");
           await waitFor(() => restarted(), 600000, "the restart into 99.0.0");

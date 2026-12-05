@@ -45,11 +45,14 @@ internal enum UpdateStep
     WaitForAway,
     // Put the new exe in place (unless it is) and restart into it.
     Swap,
-    // The question, or the page to offer when nothing can be installed.
+    // The question the user asked for, or the page to offer when nothing can be installed: "Update and restart" is the
+    // default.
     Ask,
-    // A tray notification about the version.
+    // The question opened unasked, after a pause in the input: "Not now" is the default.
+    AskUnprompted,
+    // A tray notification about the version, which takes no focus; its click asks.
     Notify,
-    // The question waits until the user can take a dialog: the tray icon is hidden.
+    // The question waits for a pause in the input: the tray icon is hidden.
     AskLater,
     UpToDate,
     CheckFailed,
@@ -77,6 +80,8 @@ internal readonly struct UpdateView
     public bool Away { get; init; }
     // No full screen, presentation or quiet hours (SHQueryUserNotificationState).
     public bool CanTakeDialog { get; init; }
+    // No input for Tuning.UpdateAskIdleMs: the user is not typing into another window.
+    public bool Paused { get; init; }
     public bool TrayShown { get; init; }
     // An announcement that could not be shown yet.
     public bool AskWaiting { get; init; }
@@ -128,8 +133,8 @@ internal static class UpdateFlow
             return v.Away ? UpdateStep.Swap : UpdateStep.None;
         if (v.Phase != UpdatePhase.Idle)
             return UpdateStep.None;
-        if (v.AskWaiting && !v.DialogOpen && v.CanTakeDialog)
-            return UpdateStep.Ask;
+        if (v.AskWaiting && !v.DialogOpen && Unasked(v) is var step && step != UpdateStep.AskLater)
+            return step;
         return v.Due ? UpdateStep.StartCheck : UpdateStep.None;
     }
 
@@ -167,12 +172,14 @@ internal static class UpdateFlow
         };
     }
 
-    // A dialog when the user can take one, else a notification, else the question waits for a dialog. An open dialog
-    // is not interrupted: the version is then announced by a later check.
-    static UpdateStep Announce(in UpdateView v) =>
-        v.DialogOpen ? UpdateStep.None
-        : v.CanTakeDialog ? UpdateStep.Ask
-        : v.TrayShown ? UpdateStep.Notify
+    // An open dialog is not interrupted: the version is then announced by a later check.
+    static UpdateStep Announce(in UpdateView v) => v.DialogOpen ? UpdateStep.None : Unasked(v);
+
+    // Nobody asked, so no window may catch keys meant for another one: a notification, and without a tray icon the
+    // question only after a pause in the input.
+    static UpdateStep Unasked(in UpdateView v) =>
+        v.TrayShown ? UpdateStep.Notify
+        : v.CanTakeDialog && v.Paused ? UpdateStep.AskUnprompted
         : UpdateStep.AskLater;
 
     static UpdateStep Install(in UpdateView v) =>
