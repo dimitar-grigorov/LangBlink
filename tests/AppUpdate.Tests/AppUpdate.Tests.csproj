@@ -16,12 +16,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AppUpdate\AppUpdate.csproj" />
-  </ItemGroup>
-
-  <!-- The fake server and the manifest writer are file-based apps' sources, run here in-process -->
-  <ItemGroup>
-    <Compile Include="..\..\tools\FakeUpdateServer.cs" Link="Tools\FakeUpdateServer.cs" />
-    <Compile Include="..\..\tools\ManifestWriter.cs" Link="Tools\ManifestWriter.cs" />
+    <!-- run in-process; it brings the manifest writer along -->
+    <ProjectReference Include="..\..\tools\FakeUpdateServer\FakeUpdateServer.csproj" />
   </ItemGroup>
 
 </Project>

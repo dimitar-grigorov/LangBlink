@@ -19,6 +19,7 @@ WinHttpConnect
 WinHttpCrackUrl
 WinHttpOpen
 WinHttpOpenRequest
+WinHttpQueryDataAvailable
 WinHttpQueryHeaders
 WinHttpReadData
 WinHttpReceiveResponse

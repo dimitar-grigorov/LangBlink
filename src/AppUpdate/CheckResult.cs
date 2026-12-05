@@ -18,7 +18,7 @@ public enum UpdateError
     Network,
     // A status other than 200 that names no time to wait, or a redirect to a URL the protocol does not allow.
     HttpStatus,
-    // HTTP 403 or 429 with a time to wait in RetryAt.
+    // HTTP 403, 429 or 503 with a time to wait in RetryAt.
     RateLimited,
     // A manifest over 64 KB, or a download whose declared size is over the client's cap.
     TooLarge,

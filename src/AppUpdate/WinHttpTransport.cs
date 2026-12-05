@@ -122,8 +122,9 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
 
             ulong length = 0;
             uint size = sizeof(ulong);
-            if (WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER64, default, &length,
-                    &size, null) && length > (ulong)maxBytes)
+            bool hasLength = WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER64, default,
+                &length, &size, null);
+            if (hasLength && length > (ulong)maxBytes)
                 return TransferResult.Failed(UpdateError.TooLarge, length + " bytes");
 
             byte* buffer = stackalloc byte[BufferBytes];
@@ -132,11 +133,19 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
             {
                 if ((stopped = Stop(request, deadline, cancel)) is not null)
                     return stopped;
-                uint got = 0;
-                if (!WinHttpReadData(request, buffer, BufferBytes, &got))
+                // WinHttpReadData waits to fill its buffer while bytes keep coming, past any deadline; this waits only
+                // for the first of them
+                uint ready = 0, got = 0;
+                if (!WinHttpQueryDataAvailable(request, &ready))
+                    return Network("WinHttpQueryDataAvailable");
+                if (ready > 0 && !WinHttpReadData(request, buffer, Math.Min(ready, BufferBytes), &got))
                     return Network("WinHttpReadData");
                 if (got == 0)
-                    return TransferResult.Done;
+                    // WinHTTP takes a connection closed early for the end of the body
+                    return hasLength && (ulong)total < length
+                        ? TransferResult.Failed(UpdateError.Network,
+                            "the connection closed after " + total + " of " + length + " bytes")
+                        : TransferResult.Done;
                 if (got > maxBytes - total)
                     return TransferResult.Failed(UpdateError.TooLarge, "more than " + maxBytes + " bytes");
                 total += got;
@@ -170,10 +179,11 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
         return null;
     }
 
-    // A 403 or 429 that names a time to wait is a rate limit (UPDATE-PROTOCOL.md, "When to check").
+    // A 403, 429 or 503 that names a time to wait is a rate limit (UPDATE-PROTOCOL.md, "When to check"); RFC 9110
+    // defines Retry-After for 503.
     static TransferResult Refused(void* request, uint status)
     {
-        DateTimeOffset? retryAt = status is 403 or 429
+        DateTimeOffset? retryAt = status is 403 or 429 or 503
             ? RetryTime(Header(request, WINHTTP_QUERY_RETRY_AFTER), Header(request, WINHTTP_QUERY_CUSTOM, "X-RateLimit-Reset"),
                 Win32.UtcNow())
             : null;

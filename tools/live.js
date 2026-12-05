@@ -12,9 +12,10 @@
 //               screenshot into bin\, Got it, close); a second start shows nothing; a start with --autostart on a
 //               fresh profile shows nothing (a reading)
 //   update <mode>   on its own, against the fake update server (started here, stopped at the end) in that mode: "Check
-//               now" by message, the dialog's screenshot, then by mode: good presses "Update and restart" and waits
-//               for the restarted 99.0.0 and no .old; badhash and slow press it and expect the error or Cancel, the exe
-//               unchanged; others close the answer. twice: a second "Check now" and --settings while the dialog
+//               now" by message, the dialog's screenshot, then by mode: good, long and trickle press "Update and
+//               restart" and wait for the restarted 99.0.0 and no .old; badhash, stall, resetfile and short press it
+//               and expect the error (its screenshot), slow presses it and Cancel, the exe unchanged; others close the
+//               answer. twice: a second "Check now" and --settings while the dialog
 //               shows, which open no second window. owner: the
 //               dialog over the settings window, then --exit. repeat: three checks against mode same (with --tls the
 //               refused https port), a reading after each answer closed; offline the same with no server and no
@@ -38,6 +39,8 @@ const Settings = "LangBlink.Settings";
 const WELCOME_OK = "103";
 // SettingsWindow's tabs, Reset and Cancel; SettingsForm's ids: 200 plus a row's place in Schema.Rows, 400 the kept preview.
 const TABS = "100", RESET = "101", CANCEL = "104", CONTENT = "201", OPACITY = "209", KEEP_PREVIEW = "400";
+// The modes whose download succeeds, and those whose download fails after the question.
+const installs = ["good", "long", "trickle"], failsDownload = ["badhash", "stall", "resetfile", "short"];
 // A task dialog's class, its TDM_CLICK_BUTTON, UpdateDialog's button ids and InstanceCommand.CheckForUpdates.
 const Dialog = "#32770", TDM_CLICK_BUTTON = "0x466", ID_CANCEL = "2", ID_UPDATE = "100", ID_NOT_NOW = "101", CHECK_NOW = "3";
 // Seconds after a state is reached: flat from 1 s on; idle threads that end 10 to 60 s later take off up to 0.06 MB.
@@ -260,7 +263,8 @@ async function main() {
         winTest("idle", "10");
         winTest("command", CHECK_NOW);
         let at = Date.now();
-        winTest("wait", Dialog, "35");
+        // noanswer runs into the check's 30 s deadline, which WinHTTP notices up to a few seconds late
+        winTest("wait", Dialog, "45");
         await readings("dialog open", "open", at);
         const shot = c.mode === "good" ? path.join(root, "bin", "update-ask.png") : path.join(dir, `update-${c.mode}.png`);
         winTest("shot", Dialog, shot);
@@ -297,24 +301,27 @@ async function main() {
           if (windowShown()) throw new Error("the settings window opened while the update dialog showed");
           console.log("no settings window while the dialog showed");
           winTest("send", Dialog, TDM_CLICK_BUTTON, ID_NOT_NOW);
-        } else if (c.mode === "good") {
+        } else if (installs.includes(c.mode)) {
           winTest("send", Dialog, TDM_CLICK_BUTTON, ID_UPDATE);
           at = Date.now();
           await waitFor(() => restarted() && !fs.existsSync(copy + ".old"), 30000, "restarted 99.0.0 without .old");
           pid = restarted();
           console.log(`restarted as process ${pid} after ${secs(Date.now() - at)} s, ${copy}.old gone`);
           await readings("after the restart", "start", at);
-        } else if (c.mode === "badhash" || c.mode === "slow") {
+        } else if (c.mode === "slow" || failsDownload.includes(c.mode)) {
           winTest("send", Dialog, TDM_CLICK_BUTTON, ID_UPDATE);
           if (c.mode === "slow") {
             await sleep(1500);
             winTest("shot", Dialog, path.join(dir, "update-progress.png"));
             winTest("send", Dialog, TDM_CLICK_BUTTON, ID_CANCEL);
           }
-          await waitFor(() => /download (failed|stopped)/.test(logText()), 30000, "the failed download in the log");
-          if (c.mode === "badhash") {
+          // stall ends at a step's 30 s timeout
+          await waitFor(() => /download (failed|stopped)/.test(logText()), 60000, "the failed download in the log");
+          if (c.mode !== "slow") {
             await sleep(500);
-            winTest("shot", Dialog, path.join(dir, "update-badhash-error.png"));
+            const error = path.join(dir, `update-${c.mode}-error.png`);
+            winTest("shot", Dialog, error);
+            console.log(`screenshot ${error}`);
             winTest("send", Dialog, TDM_CLICK_BUTTON, ID_CANCEL);
           }
           if (fs.statSync(copy).size !== size || fs.existsSync(copy + ".new") || fs.existsSync(copy + ".old"))
@@ -325,7 +332,7 @@ async function main() {
           winTest("send", Dialog, TDM_CLICK_BUTTON, /noasset|protocol2/.test(c.mode) ? ID_NOT_NOW : ID_CANCEL);
           if (/download started/.test(logText())) throw new Error("a download started");
         }
-        if (!["good", "owner", "repeat", "offline"].includes(c.mode)) {
+        if (![...installs, "owner", "repeat", "offline"].includes(c.mode)) {
           await waitFor(() => { try { winTest("wait", Dialog, "0"); return false; } catch { return true; } }, 5000, "the dialog closed");
           await readings("dialog closed", "closed");
         }
@@ -382,7 +389,7 @@ function run(file, args) {
 
 // The fake update server with its TLS port, once it serves.
 function startServer(newer, port) {
-  const child = spawn("dotnet", ["run", "--file", path.join(__dirname, "fake-update-server.cs"), "--", newer, String(port), "--tls"],
+  const child = spawn("dotnet", ["run", "--project", path.join(__dirname, "FakeUpdateServer"), "--", newer, String(port), "--tls"],
     { cwd: root, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: "1" } });
   let text = "";
   return new Promise((resolve, reject) => {

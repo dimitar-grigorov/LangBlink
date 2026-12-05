@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A release host on loopback with a mode for each failure; the client's tests run it in-process. Program.cs says
+       how to run it alone. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AppUpdate.Tests" />
+  </ItemGroup>
+
+  <!-- shared with tools/manifest.cs, a file-based app -->
+  <ItemGroup>
+    <Compile Include="..\ManifestWriter.cs" Link="ManifestWriter.cs" />
+  </ItemGroup>
+
+</Project>

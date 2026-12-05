@@ -93,10 +93,14 @@ bin\LangBlink.exe --profile test --exit                                         
   Reset with its question, Cancel, close), `cycle [n]` (open and close
   n times), `bubbles` and `welcome` (each on its own; the others start with `--autostart`, so no welcome); `--series` reads from 1 to 60 s after each state. About 14 s for `start
   settings`, against about a minute for the earlier scratch scripts.
-- `dotnet run --file tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url
+- `dotnet run --project tools/FakeUpdateServer -- <newer LangBlink.exe> [port]` with `--update-url
   http://127.0.0.1:8765/update.json?mode=good` (`--tls` also answers on the next port with a self-signed certificate the app refuses, to
-  measure the TLS stack's memory; `build --version 99.0.0` builds the newer exe into `bin\99.0.0\`); the modes are in
-  [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on a copy outside `bin\`, since the update replaces the exe.
+  measure the TLS stack's memory; `build --version 99.0.0` builds the newer exe into `bin\99.0.0\`); the modes, the
+  network's faults among them, are in [UPDATE-PROTOCOL.md](UPDATE-PROTOCOL.md). Test on a copy outside `bin\`, since
+  the update replaces the exe. `AppUpdate.Tests` references the project and runs it in-process; `NetworkFaultTests`
+  drives each fault through the real `WinHttpTransport` with deadlines of seconds. `node tools/live.js --profile
+  <name> update <mode>` takes any mode: the faults of the download press "Update and restart" and take the error's
+  screenshot, `long` and `trickle` install.
 - `tools/layout-trigger` switches the layout of its own window with `ActivateKeyboardLayout` (no simulated
   input). It only works when started by a person from a terminal: the foreground lock keeps a background process
   from bringing a window to the front.

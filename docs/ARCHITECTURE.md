@@ -41,9 +41,9 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
   Assets/                     app.ico, app.manifest, flags.bin
 src/AppUpdate/                the reusable update client library (net10.0), no reference to LangBlink
 tests/LangBlink.Tests/        xUnit, pure logic and the renderer
-tests/AppUpdate.Tests/        xUnit, protocol logic, and the client against the fake server
-tools/                        manifest.cs, fake-update-server.cs (their code in ManifestWriter.cs and
-                              FakeUpdateServer.cs, which the tests compile in), Sheet/ (contact sheets),
+tests/AppUpdate.Tests/        xUnit, protocol logic, and the client against the fake server and its network faults
+tools/                        manifest.cs (its code in ManifestWriter.cs), FakeUpdateServer/ (the release host with
+                              its modes, which the tests reference and run in-process), Sheet/ (contact sheets),
                               layout-trigger/ (real layout switches, run by hand), WinTest/ (screenshots and
                               messages to our own windows); the Node helpers for development only: live.js,
                               measure.js, flags.js with package.json and package-lock.json
@@ -418,7 +418,7 @@ package.
 | `UpdateManifest` | Parses and validates `update.json` (`System.Text.Json`'s `JsonDocument`, no serializer) |
 | `AppVersion` | `major.minor.patch` parse and compare |
 | `UpdateSchedule` | Pure: when the next check is due, from interval, last success, last attempt, failures, a time a rate-limited reply named, and now |
-| `IUpdateTransport`, `WinHttpTransport` | One GET that hands the body to a callback, with a size cap, deadline, progress and cancel. WinHTTP with the system proxy (none for loopback); plain http only to loopback; redirects to https, or from loopback to plain http on loopback, at most 10 |
+| `IUpdateTransport`, `WinHttpTransport` | One GET that hands the body to a callback, with a size cap, deadline, progress and cancel. WinHTTP with the system proxy (none for loopback); plain http only to loopback; redirects to https, or from loopback to plain http on loopback, at most 10. It reads what has arrived, so bytes that trickle cannot hold it past the deadline, and a body short of its `Content-Length` is a network failure |
 | `UpdateSource` | The manifest URL: `GitHub(owner, repo)`, `Url(https)`; `GitLab(host, project, token)` with its request header comes with step 18. `IsLocal` says the manifest is on loopback, which alone lets the URLs inside it be plain http to loopback |
 | `IUpdateState`, `RegistryUpdateState` | Last check, notified version, last run version |
 | `UpdateClient` | `Check()` returns up to date, available, or failed with a reason, and the page to offer (the manifest's, else the app's own releases page given to the constructor); `Download()` refuses a declared size over the cap (100 MB by default), replaces a leftover `.new`, writes `.new` and checks its size and SHA-256 (BCrypt) while writing |
@@ -534,7 +534,10 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
   window), `list` (the controls in Z order), `send` (a message without a pointer), `close`, `command` (the app's own command
 message, 3 checks for updates), `trayrect` (the tray icon's rectangle, the overflow button's while hidden); a task dialog's
   buttons are pressed with `send #32770 0x466 <id>` (`TDM_CLICK_BUTTON`).
-- **Updates:** `tools/fake-update-server.cs` serves a manifest and an exe on loopback with modes for each failure.
+- **Updates:** `tools/FakeUpdateServer` serves a manifest and an exe on loopback with modes for each failure, the
+  network's faults among them (no answer, a reset, a refused port, 500 and 503, a manifest over 64 KB, a stalled,
+  reset, short, long or trickling download, an untrusted certificate); the tests run each through the real
+  transport with deadlines of seconds.
 - **Contact sheets:** `tools/Sheet` renders the bubble for a matrix of settings, languages and scales on light and
   dark backdrops into one image to look at.
 - **Real layout switches** need a person, because the foreground lock keeps a background process from taking the

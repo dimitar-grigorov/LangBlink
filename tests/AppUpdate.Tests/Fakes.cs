@@ -1,12 +1,12 @@
 namespace AppUpdate.Tests;
 
-// tools/FakeUpdateServer.cs on a free port, one per test class, offering NewExe as LangBlink.exe 0.2.0.
+// tools/FakeUpdateServer on free ports, http and TLS, one per test class, offering NewExe as LangBlink.exe 0.2.0.
 public sealed class ServerFixture : IDisposable
 {
     // big enough for mode slow to send it in 50 parts
     public static readonly byte[] NewExe = Bytes(200_000, 11);
 
-    internal FakeUpdateServer Server { get; } = new(NewExe, "LangBlink.exe", "0.2.0");
+    internal FakeUpdateServer Server { get; } = new(NewExe, "LangBlink.exe", "0.2.0", tlsPort: 0);
 
     public void Dispose() => Server.Dispose();
 
@@ -57,4 +57,12 @@ sealed class FixedTransport(byte[] body) : IUpdateTransport
         Urls.Add(url);
         return sink(body) ? TransferResult.Done : TransferResult.Failed(UpdateError.WriteFailed);
     }
+}
+
+// The real transport with a shorter deadline than the client asks for, so a fault that runs into it ends in seconds.
+sealed class Deadline(IUpdateTransport transport, TimeSpan most) : IUpdateTransport
+{
+    public TransferResult Get(string url, long maxBytes, TimeSpan limit, BodySink sink, CancelFlag? cancel = null,
+        Action<long>? progress = null) =>
+        transport.Get(url, maxBytes, limit < most ? limit : most, sink, cancel, progress);
 }

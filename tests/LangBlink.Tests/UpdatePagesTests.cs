@@ -1,3 +1,4 @@
+using AppUpdate;
 using LangBlink.Updates;
 
 namespace LangBlink.Tests;
@@ -78,6 +79,14 @@ public class UpdatePagesTests
         Assert.Equal(Strings.CheckFailedTitle, check.Instruction);
         Assert.Null(check.Details);
     }
+
+    // The errors the network's faults end in (AppUpdate.Tests' NetworkFaultTests) each have a sentence of their own.
+    [Theory]
+    [InlineData(UpdateError.Network)]
+    [InlineData(UpdateError.HttpStatus)]
+    [InlineData(UpdateError.TooLarge)]
+    public void ANetworkFaultIsNamedOnTheCheckFailedPage(UpdateError error) =>
+        Assert.NotEqual(Strings.UpdateFailure(UpdateError.None), UpdatePages.CheckFailed(Strings.UpdateFailure(error), null).Content);
 
     [Fact]
     public void TheDownloadShowsItsProgressAndOnlyCancel()

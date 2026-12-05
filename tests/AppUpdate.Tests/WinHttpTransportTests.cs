@@ -73,6 +73,21 @@ public sealed class WinHttpTransportTests(ServerFixture fixture) : IClassFixture
         Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(0.9), TimeSpan.FromSeconds(3));
     }
 
+    // A part every second never trips a step's timeout; WinHttpReadData alone would wait 16 s to fill its buffer.
+    [Fact]
+    public void StopsWhenTheTimeIsUpWhileBytesStillTrickle()
+    {
+        using var slow = new FakeUpdateServer(ServerFixture.NewExe, "LangBlink.exe", "0.2.0")
+        {
+            TrickleTime = TimeSpan.FromSeconds(200),
+        };
+        var clock = Stopwatch.StartNew();
+        (TransferResult result, byte[] body) = Get(slow.Url("/LangBlink.exe?mode=trickle"), limit: TimeSpan.FromSeconds(1));
+        Assert.Equal((UpdateError.Network, "the transfer ran out of time"), (result.Error, result.Detail));
+        Assert.InRange(body.Length, 1, 4096);
+        Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(0.9), TimeSpan.FromSeconds(3));
+    }
+
     [Fact]
     public void ACancelBeforeTheStartSendsNothing()
     {

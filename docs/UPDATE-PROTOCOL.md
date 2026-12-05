@@ -102,6 +102,8 @@ nothing and offers `page`.
   that answered is itself on loopback.
 - Limits: manifest 64 KB and 30 s; a download at most its declared `size`, with a deadline of 10 minutes. A declared
   `size` over the client's cap (100 MB unless the app sets another) is refused before anything is downloaded.
+- A body that ends before its `Content-Length` is a network failure, not a short file. A deadline holds however
+  slowly the bytes come: a client reads what has arrived instead of waiting for a full buffer.
 - A source may add one request header (a token for a private project). The token is never logged.
 
 ### When to check
@@ -114,7 +116,7 @@ nothing and offers `page`.
 - A successful check, whatever it found, stamps the time. A failed automatic check retries after 1, 2, 4... hours,
   never later than one interval; the count lasts for the run of the process.
 - A stamp from the future means the clock went back: check now.
-- HTTP 403 or 429 with `Retry-After` or `X-RateLimit-Reset` is a failure that names the time to wait. That time
+- HTTP 403, 429 or 503 with `Retry-After` or `X-RateLimit-Reset` is a failure that names the time to wait. That time
   counts when it is later than the back-off, and it too is never later than one interval.
 
 ### What a check decides
@@ -180,8 +182,9 @@ page. Levels 2 and 3 do.
 
 ## Testing a client
 
-`dotnet run --file tools/fake-update-server.cs -- <newer exe> [port]` serves `/update.json` and the file on `127.0.0.1`,
-port 8765 by default. The version it offers is the one in the exe's version resource, else 99.0.0. Modes, chosen
+`dotnet run --project tools/FakeUpdateServer -- <newer exe> [port] [--tls]` serves `/update.json` and the file on
+`127.0.0.1`, port 8765 by default; `--tls` also answers on the next port with a self-signed certificate, which a
+client must refuse. The version it offers is the one in the exe's version resource, else 99.0.0. Modes, chosen
 with `?mode=` on the manifest URL or switched at run time with `GET /mode?mode=...`:
 
 | Mode | Serves | The client must |
@@ -199,3 +202,17 @@ with `?mode=` on the manifest URL or switched at run time with `GET /mode?mode=.
 | `badredirect` | A 302 to plain `http` on another host | Refuse it |
 | `ratelimit` | 429 with `Retry-After: 1800` | Report until when, back off |
 | `garbage` | An HTML page with status 200 | Report an unexpected reply |
+| `noanswer` | Nothing: the manifest's connection stays open and silent | Give up at its deadline |
+| `reset` | The manifest's connection reset, before any reply | Report a network failure |
+| `refused` | A 302 to a port on loopback where nothing listens | Report a network failure |
+| `http500`, `http503` | That status for the manifest | Report the server's error |
+| `http503retry` | 503 with `Retry-After: 120` | Report until when, back off |
+| `bigmanifest` | A valid manifest of 64 KB and one byte | Refuse it by its `Content-Length` |
+| `stall` | Half the file, then silence | Give up at the deadline, install nothing |
+| `resetfile` | Half the file, then the connection reset | Report a network failure, install nothing |
+| `short` | Half the file, then the connection closed, short of its `Content-Length` | Report a network failure, install nothing |
+| `long` | The file, then 1000 bytes past its `Content-Length` | Take the file without them and install it |
+| `trickle` | The file in 1 KB parts over about 3 s, with `Content-Length` | Read each part as it comes, install it |
+
+A test makes the deadlines a few seconds long. WinHTTP notices a timeout up to about 2 s late (measured 2026-12-05),
+and a refused connection to loopback takes Windows about 2 s.

@@ -4,7 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 
 // update.json as docs/UPDATE-PROTOCOL.md, "The manifest", describes it. tools/manifest.cs writes a release's with it,
-// tools/FakeUpdateServer.cs also broken ones; the test project compiles this file too.
+// tools/FakeUpdateServer also broken ones, compiling this file in.
 sealed class ManifestWriter
 {
     public const string Usage = "usage: dotnet run --file tools/manifest.cs -- --out <update.json> --app <id> --version <x.y.z>" +
