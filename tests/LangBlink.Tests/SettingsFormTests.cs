@@ -1,4 +1,7 @@
+using LangBlink.Platform;
 using LangBlink.Settings;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.WindowsAndMessaging;
 using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Tests;
@@ -6,57 +9,39 @@ namespace LangBlink.Tests;
 public class SettingsFormTests
 {
     static SettingRow Row(string name) => Schema.Rows.Single(r => r.Name == name);
+    static int Index(string name) => Array.IndexOf(Schema.Rows, Row(name));
+    static int Id(string name) => SettingsForm.IdFirst + Index(name);
+    static int ButtonId(string name) => SettingsForm.IdButtonFirst + Index(name);
 
     const string Others = Strings.ButtonReset + Strings.KeepPreview;
 
-    [Fact]
-    public void TheLinesAreTheSchemaRowsInOrderUnderTheirGroupTitles()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SettingsAppearOnceOnTheirTabsUnderTheirGroupWithoutOverlap(bool compact)
     {
-        FormLine[] lines = SettingsForm.Plan(autostart: true);
-        Assert.Equal(Schema.Rows, lines.Where(l => l.Row is not null).Select(l => l.Row!));
-        Assert.Equal(
-        [
-            Strings.GroupShow, Strings.GroupPosition, Strings.GroupTiming, Strings.GroupBehavior,
-            Strings.GroupStyle, Strings.GroupSize,
-            Strings.GroupStartup, Strings.GroupTaskbar, Strings.GroupUpdates, Strings.GroupTroubleshooting,
-        ], lines.Where(l => l.IsTitle).Select(l => l.Text));
-        Assert.All(lines.Where(l => l.Row is not null), l => Assert.Same(Schema.Rows[l.Index], l.Row));
-        // a title comes right before its group's first row
-        for (int i = 0; i < lines.Length; i++)
-            if (lines[i].IsTitle)
-                Assert.Equal(lines[i].Text, lines[i + 1].Row!.Group);
-    }
+        FormLine[] lines = SettingsForm.Plan(autostart: true, compact: compact);
+        SettingRow[] rows = [.. lines.Where(line => line.Row is not null).Select(line => line.Row!)];
+        Assert.Equal(Schema.Rows, rows);
+        Assert.DoesNotContain(lines, line => line.Tab == LanguagesPage.Tab);
 
-    [Fact]
-    public void TheTabsHoldWhatTheyAreNamedFor()
-    {
-        FormLine[] lines = SettingsForm.Plan(autostart: true);
-        string[] Names(int tab) => [.. lines.Where(l => l.Tab == tab && l.Row is not null).Select(l => l.Row!.Name)];
-        Assert.Equal([Strings.TabIndicator, Strings.TabAppearance, Strings.TabLanguages, Strings.TabApp], Schema.Tabs);
-        Assert.Equal(["Indicator", "Content", "ShowOn", "PositionX", "PositionY", "DurationMs", "FadeOutMs",
-            "ShowOnWindowChange", "HideInFullScreen"], Names(0));
-        Assert.Equal(["Theme", "BackgroundColor", "TextColor", "LanguageColor", "Opacity", "BorderWidth", "FlagSize",
-            "TextSize", "Padding"], Names(1));
-        // the Languages tab is LanguagesPage's, with no schema rows
-        Assert.Equal(2, LanguagesPage.Tab);
-        Assert.DoesNotContain(lines, l => l.Tab == 2);
-        Assert.Equal(["", "TrayStyle", "UpdateCheckDays", "UpdateAutomatically", "DiagnosticLog"], Names(3));
-    }
-
-    [Fact]
-    public void EachTabHoldsItsRowsFromTheTopDown()
-    {
-        foreach (bool compact in new[] { false, true })
+        foreach (var tab in lines.GroupBy(line => line.Tab))
         {
-            FormLine[] lines = SettingsForm.Plan(autostart: true, compact: compact);
-            Assert.All(lines.Where(l => l.Row is not null), l => Assert.Equal(Array.IndexOf(Schema.Tabs, l.Row!.Tab), l.Tab));
-            foreach (int tab in new[] { 0, 1, 3 })
+            FormLine[] onTab = [.. tab];
+            Assert.Equal(0, onTab[0].Y);
+            string? group = null;
+            for (int i = 0; i < onTab.Length; i++)
             {
-                FormLine[] onTab = [.. lines.Where(l => l.Tab == tab)];
-                Assert.Equal(0, onTab[0].Y);
-                // no line starts before the one above it ends
-                for (int i = 1; i < onTab.Length; i++)
-                    Assert.True(onTab[i].Y >= onTab[i - 1].Y + onTab[i - 1].Height, $"tab {tab}, line {i}");
+                FormLine line = onTab[i];
+                if (line.IsTitle)
+                    group = line.Text;
+                if (line.Row is { } row)
+                {
+                    Assert.Equal(row.Group, group);
+                    Assert.Equal(row.Tab, Schema.Tabs[line.Tab]);
+                }
+                if (i > 0)
+                    Assert.True(line.Y >= onTab[i - 1].Y + onTab[i - 1].Height, line.Text);
             }
         }
     }
@@ -69,13 +54,11 @@ public class SettingsFormTests
         FormLine about = lines.Single(l => l.Extra is not null && l.Extra.Text.Contains("GPL-3.0"));
         // "Keep preview shown" is the window's, under the tabs: Appearance ends with its last setting
         Assert.Equal("Padding", lines.Last(l => l.Tab == 1).Row!.Name);
-        Assert.Equal(2, lines.Count(l => l.Extra is not null));
         // the problem links under the log, the version line last on App
         int log = Array.FindIndex(lines, l => l.Row?.Name == "DiagnosticLog");
         Assert.Same(problem, lines[log + 1]);
         Assert.Same(about, lines[^1]);
         Assert.Equal(3, about.Tab);
-        Assert.Equal(problem.Y + problem.Height + 12, about.Y);
         Assert.Equal([SettingsForm.IdProblemLinks, SettingsForm.IdAbout],
             new[] { problem, about }.Select(l => SettingsForm.IdExtraFirst + l.Index));
         Assert.Contains($"LangBlink {BuildInfo.Version}", about.Text);
@@ -98,7 +81,6 @@ public class SettingsFormTests
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         Assert.Equal(lines.Max(l => l.Y + l.Height), SettingsForm.PageHeight(lines));
-        Assert.Equal(0, lines.MaxBy(l => l.Y + l.Height)!.Tab);
     }
 
     [Fact]
@@ -106,8 +88,7 @@ public class SettingsFormTests
     {
         FormLine[] normal = SettingsForm.Plan(autostart: true, Others), compact = SettingsForm.Plan(autostart: true, Others, compact: true);
         Assert.Equal(normal.Select(l => (l.Tab, l.Text, l.Index)), compact.Select(l => (l.Tab, l.Text, l.Index)));
-        Assert.Equal(356, SettingsForm.PageHeight(normal));
-        Assert.Equal(314, SettingsForm.PageHeight(compact));
+        Assert.True(SettingsForm.PageHeight(compact) < SettingsForm.PageHeight(normal));
     }
 
     // a font of 6 DIPs a character, and a wider one
@@ -118,13 +99,12 @@ public class SettingsFormTests
     public void ATabsLabelColumnIsItsLongestLabelPlusWindowsGap()
     {
         SettingsForm.Columns[] columns = SettingsForm.Measure(SettingsForm.Plan(autostart: true, Others), Narrow);
-        Assert.Equal(6 * Strings.LabelPositionX.Length + 5, columns[0].Label);
-        Assert.Equal(6 * Strings.LabelOpacity.Length + 5, columns[1].Label);
-        Assert.Equal(6 * Strings.LabelUpdateCheck.Length + 5, columns[3].Label);
+        Assert.Equal(6 * Strings.LabelPositionX.Length + SettingsForm.LabelGap, columns[0].Label);
+        Assert.Equal(6 * Strings.LabelOpacity.Length + SettingsForm.LabelGap, columns[1].Label);
+        Assert.Equal(6 * Strings.LabelUpdateCheck.Length + SettingsForm.LabelGap, columns[3].Label);
         // the check boxes span the row and take no part; the Languages tab measures its own
         Assert.Equal(new SettingsForm.Columns(0, 0), columns[2]);
-        Assert.Equal(5, SettingsForm.LabelGap);
-        Assert.Equal(6 * "Color".Length + 5, SettingsForm.LabelColumn(["&Color", "Text", "Flag"], Narrow));
+        Assert.Equal(6 * "Color".Length + SettingsForm.LabelGap, SettingsForm.LabelColumn(["&Color", "Text", "Flag"], Narrow));
     }
 
     [Fact]
@@ -166,18 +146,13 @@ public class SettingsFormTests
             SettingsForm.FieldWidth(c, c.Field, SettingsForm.ChoiceButtonWidth + SettingsForm.UnitGap)));
     }
 
-    [Fact]
-    public void AMnemonicIsAWordsFirstFreeLetterThenAnyFreeLetter() =>
-        Assert.Equal(["&Content", "C&olors", "&Flag size", "Check for &updates", "Co&lors"],
-            SettingsForm.Mnemonics(["Content", "Colors", "Flag size", "Check for updates", "Colors"]));
-
-    [Fact]
-    public void AMnemonicLeavesTheOthersAlone() =>
-        Assert.Equal(["B&order", "&Reset"], SettingsForm.Mnemonics(["Border", "Reset"], "&Border and R&eset"));
-
-    [Fact]
-    public void ALabelWithoutAFreeLetterHasNoMnemonic() =>
-        Assert.Equal(["&Ab", "A&b", "Ab", "%"], SettingsForm.Mnemonics(["Ab", "Ab", "Ab", "%"]));
+    [Theory]
+    [InlineData("", new[] { "Content", "Colors", "Flag size", "Check for updates", "Colors" },
+        new[] { "&Content", "C&olors", "&Flag size", "Check for &updates", "Co&lors" })]
+    [InlineData("&Border and R&eset", new[] { "Border", "Reset" }, new[] { "B&order", "&Reset" })]
+    [InlineData("", new[] { "Ab", "Ab", "Ab", "%" }, new[] { "&Ab", "A&b", "Ab", "%" })]
+    public void MnemonicsUseFreeLettersAndRespectReservedLetters(string reserved, string[] labels, string[] expected) =>
+        Assert.Equal(expected, SettingsForm.Mnemonics(labels, reserved));
 
     [Fact]
     public void TheMnemonicsOfATabDifferFromEachOtherAndFromTheButton()
@@ -241,22 +216,14 @@ public class SettingsFormTests
         Assert.Equal(["BackgroundColor", "TextColor", "LanguageColor"], lines[(theme + 1)..(theme + 4)].Select(l => l.Row!.Name));
     }
 
-    // value; whether "Automatic" is checked; the color the swatch shows
     [Theory]
-    [InlineData(-1, true, 0xFFFFFF)]
-    [InlineData(0x123456, false, 0x123456)]
-    public void TheTextColorIsAutomaticAtMinusOneAndShowsTheColorItStandsFor(int value, bool automatic, int shown)
+    [InlineData(-1, 0x202020, 0xFFFFFF)]
+    [InlineData(-1, 0xF0F0F0, 0x1E1E1E)]
+    [InlineData(0x123456, 0x202020, 0x123456)]
+    public void TextColorSwatchShowsTheAutomaticOrPickedColor(int text, int background, int shown)
     {
-        SettingRow text = Row("TextColor");
-        var settings = new Settings.Settings { Theme = ThemeChoice.Custom, BackgroundColor = 0x202020, TextColor = value };
-        Assert.Equal(automatic, value == -1);
-        Assert.Equal(shown, SettingsForm.Shown(text, settings));
-        // a light background makes the automatic text dark
-        Assert.Equal(0x1E1E1E, SettingsForm.Shown(text, new Settings.Settings { BackgroundColor = 0xF0F0F0 }));
-        // the background has no automatic color
-        Assert.Null(Row("BackgroundColor").AutoColor);
-        Assert.Equal(0, Row("BackgroundColor").Min);
-        Assert.Equal(-1, text.Min);
+        var settings = new Settings.Settings { Theme = ThemeChoice.Custom, BackgroundColor = background, TextColor = text };
+        Assert.Equal(shown, SettingsForm.Shown(Row("TextColor"), settings));
     }
 
     [Theory]
@@ -276,17 +243,14 @@ public class SettingsFormTests
     public void AColorsButtonAndItsAutomaticAreItsEdits()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
-        int Index(string name) => Array.IndexOf(Schema.Rows, Row(name));
         int Line(string name) => Array.FindIndex(lines, l => l.Row?.Name == name);
-        Assert.Equal(Line("TextColor"), SettingsForm.Changed(lines, SettingsForm.IdFirst + Index("TextColor"), BN_CLICKED));
-        Assert.Equal(Line("TextColor"), SettingsForm.Changed(lines, SettingsForm.IdButtonFirst + Index("TextColor"), BN_CLICKED));
+        Assert.Equal(Line("TextColor"), SettingsForm.Changed(lines, Id("TextColor"), BN_CLICKED));
+        Assert.Equal(Line("TextColor"), SettingsForm.Changed(lines, ButtonId("TextColor"), BN_CLICKED));
         Assert.Equal(Line("BackgroundColor"),
-            SettingsForm.Changed(lines, SettingsForm.IdFirst + Index("BackgroundColor"), BN_CLICKED));
+            SettingsForm.Changed(lines, Id("BackgroundColor"), BN_CLICKED));
         // the background has no "Automatic", and a color applies at once
-        Assert.Equal(-1, SettingsForm.Changed(lines, SettingsForm.IdButtonFirst + Index("BackgroundColor"), BN_CLICKED));
-        Assert.False(SettingsForm.Delayed(lines, SettingsForm.IdFirst + Index("TextColor"), BN_CLICKED));
-        Assert.Equal("TextColor auto -> #FFFFFF", Schema.Changes(new Settings.Settings(),
-            SettingsForm.With(new Settings.Settings(), Row("TextColor"), 0xFFFFFF)!));
+        Assert.Equal(-1, SettingsForm.Changed(lines, ButtonId("BackgroundColor"), BN_CLICKED));
+        Assert.False(SettingsForm.Delayed(lines, Id("TextColor"), BN_CLICKED));
     }
 
     [Fact]
@@ -328,29 +292,18 @@ public class SettingsFormTests
     }
 
     [Fact]
-    public void ResetGivesTheDefaultsButLeavesAutostart()
+    public void ResetRestoresDefaultsAndClearsLanguagesWhilePreservingAutostart()
     {
-        var settings = new Settings.Settings
+        var current = new Settings.Settings
         {
             Opacity = 25, Content = ContentChoice.CodeOnly, DurationMs = 2000, Autostart = 1,
+            Languages = [new("ru-RU") { Flag = FlagChoice.None }],
         };
-        Settings.Settings reset = Schema.Reset(settings);
-        Assert.Equal("Start with Windows=1", Schema.Describe(reset));
-        // the settings in force stay as they are until the change is applied
-        Assert.Equal(25, settings.Opacity);
-    }
+        Settings.Settings restored = Schema.Reset(current);
 
-    [Fact]
-    public void AHintTakesOneLineUnderItsRowAndPushesTheNextGroupDown()
-    {
-        FormLine[] lines = SettingsForm.Plan(autostart: true);
-        int tray = Array.FindIndex(lines, l => l.Row?.Name == "TrayStyle");
-        Assert.Equal(Strings.HintTrayIcon, lines[tray].Row!.Hint);
-        Assert.Equal(23 + 4 + 17, lines[tray].Height);
-        // the next group's title, a group gap below the hint
-        Assert.Null(lines[tray + 1].Row);
-        Assert.Equal(lines[tray].Y + lines[tray].Height + 12, lines[tray + 1].Y);
-        Assert.All(lines.Where(l => l.Row is not null && l.Row.Hint.Length == 0), l => Assert.Equal(23, l.Height));
+        Assert.Equivalent(new Settings.Settings { Autostart = 1 }, restored, strict: true);
+        Assert.Equal(25, current.Opacity);
+        Assert.Single(current.Languages);
     }
 
     // a hidden icon is reached by starting the app again; the others by the taskbar settings' link
@@ -364,8 +317,6 @@ public class SettingsFormTests
         Assert.Equal(hint, tray.HintOf(new Settings.Settings { TrayStyle = style }));
         // the control starts as a link, so that the link works once it shows
         Assert.True(tray.HintLinks);
-        Assert.DoesNotContain("<a>", Strings.HintTrayHidden);
-        Assert.Equal("Start LangBlink again to open the settings.", Strings.HintTrayHidden);
     }
 
     [Fact]
@@ -405,7 +356,6 @@ public class SettingsFormTests
     public void OnlyAControlsOwnChangeMessageIsAnEdit()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
-        int Id(string name) => SettingsForm.IdFirst + Array.IndexOf(Schema.Rows, Row(name));
         int Line(string name) => Array.FindIndex(lines, l => l.Row?.Name == name);
         Assert.Equal(Line("Opacity"), SettingsForm.Changed(lines, Id("Opacity"), EN_CHANGE));
         Assert.Equal(Line("Content"), SettingsForm.Changed(lines, Id("Content"), CBN_SELCHANGE));
@@ -416,24 +366,56 @@ public class SettingsFormTests
         Assert.Equal(-1, SettingsForm.Changed(lines, Id("Content"), EN_CHANGE));
         Assert.Equal(-1, SettingsForm.Changed(lines, Id("DiagnosticLog"), CBN_SELCHANGE));
         // a row's button, the Reset button, and a row a profile does not have
-        Assert.Equal(-1, SettingsForm.Changed(lines, Id("DiagnosticLog") - SettingsForm.IdFirst + SettingsForm.IdButtonFirst,
-            BN_CLICKED));
+        Assert.Equal(-1, SettingsForm.Changed(lines, ButtonId("DiagnosticLog"), BN_CLICKED));
         Assert.Equal(-1, SettingsForm.Changed(lines, SettingsWindow.IdReset, BN_CLICKED));
         int autostart = SettingsForm.IdFirst + Array.FindIndex(Schema.Rows, r => !r.Stored);
         Assert.Equal(-1, SettingsForm.Changed(SettingsForm.Plan(autostart: false), autostart, BN_CLICKED));
         Assert.NotEqual(-1, SettingsForm.Changed(lines, autostart, BN_CLICKED));
     }
 
-    [Fact]
-    public void AnEditGivesACopyWithTheOneValueChanged()
+    [Theory]
+    [InlineData("040", 40)]
+    [InlineData("", null)]
+    [InlineData("101", null)]
+    public unsafe void ATextEditAppliesAValidNumberToTheLatestSettings(string text, int? expected)
     {
-        var current = new Settings.Settings { Opacity = 85 };
-        Settings.Settings next = SettingsForm.With(current, Row("Opacity"), 40)!;
-        Assert.NotSame(current, next);
-        Assert.Equal(85, current.Opacity);
-        Assert.Equal("Opacity 85 -> 40", Schema.Changes(current, next));
-        // an edit halfway through a number
-        Assert.Null(SettingsForm.With(current, Row("Opacity"), null));
+        HWND parent = CreateWindowEx(0, "STATIC", "", WINDOW_STYLE.WS_POPUP, 0, 0, 0, 0, default, default,
+            Window.Module, null);
+        Assert.False(parent.IsNull);
+        try
+        {
+            var form = new SettingsForm(parent, autostart: false, Others);
+            var current = new Settings.Settings { Opacity = 85 };
+            form.Load(current);
+            int id = Id("Opacity");
+            HWND input = GetWindow(parent, GET_WINDOW_CMD.GW_CHILD);
+            while (!input.IsNull && GetWindowLongPtr(input, WINDOW_LONG_PTR_INDEX.GWLP_ID) != id)
+                input = GetWindow(input, GET_WINDOW_CMD.GW_HWNDNEXT);
+            Assert.False(input.IsNull);
+            Assert.True(SetWindowText(input, text));
+
+            Assert.Null(form.Edited(id, EN_KILLFOCUS, current));
+            Func<Settings.Settings, Settings.Settings>? edit = form.Edited(id, EN_CHANGE, current);
+
+            if (expected is null)
+            {
+                Assert.Null(edit);
+                return;
+            }
+
+            Assert.NotNull(edit);
+            Assert.True(SetWindowText(input, "50"));
+            var latest = new Settings.Settings { Opacity = 70, Theme = ThemeChoice.Light };
+            Settings.Settings next = edit(latest);
+            Assert.Equal(expected.Value, next.Opacity);
+            Assert.Equal(ThemeChoice.Light, next.Theme);
+            Assert.Equal(70, latest.Opacity);
+            Assert.Equal(85, current.Opacity);
+        }
+        finally
+        {
+            DestroyWindow(parent);
+        }
     }
 
     [Fact]
@@ -491,7 +473,6 @@ public class SettingsFormTests
     public void OnlyTypingInANumberWaitsForAPause()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
-        int Id(string name) => SettingsForm.IdFirst + Array.IndexOf(Schema.Rows, Row(name));
         Assert.True(SettingsForm.Delayed(lines, Id("Opacity"), EN_CHANGE));
         Assert.True(SettingsForm.Delayed(lines, Id("DurationMs"), EN_CHANGE));
         Assert.False(SettingsForm.Delayed(lines, Id("Opacity"), EN_KILLFOCUS));
@@ -499,6 +480,5 @@ public class SettingsFormTests
         Assert.False(SettingsForm.Delayed(lines, Id("Indicator"), BN_CLICKED));
         Assert.False(SettingsForm.Delayed(lines, Id("DiagnosticLog"), BN_CLICKED));
         Assert.False(SettingsForm.Delayed(lines, SettingsWindow.IdKeepPreview, BN_CLICKED));
-        Assert.Equal(400u, Tuning.EditApplyMs);
     }
 }

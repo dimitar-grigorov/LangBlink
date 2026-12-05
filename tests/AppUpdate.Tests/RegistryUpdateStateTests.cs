@@ -2,13 +2,13 @@ using Microsoft.Win32;
 
 namespace AppUpdate.Tests;
 
-// On a scratch key of its own: never an app's real key, nor the one LangBlink.Tests uses at the same time, nor that of
-// another run of these tests in another folder, hence the process id.
+// Separate scratch keys keep registry setup and cleanup local to each test.
 public sealed class RegistryUpdateStateTests : IDisposable
 {
-    static readonly string Root = @"Software\AppUpdate.unit-tests-" + Environment.ProcessId, Key = Root + @"\State";
+    readonly string root = $@"Software\AppUpdate.unit-tests-{Environment.ProcessId}-{Guid.NewGuid():N}";
+    string Key => root + @"\State";
 
-    public void Dispose() => Registry.CurrentUser.DeleteSubKeyTree(Root, throwOnMissingSubKey: false);
+    public void Dispose() => Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
 
     [Fact]
     public void RoundTripsInTheProtocolsForm()
@@ -46,8 +46,9 @@ public sealed class RegistryUpdateStateTests : IDisposable
         state.NotifiedVersion = state.LastVersion = new AppVersion(0, 1, 0);
         state.LastCheck = null;
         state.NotifiedVersion = state.LastVersion = null;
-        using (RegistryKey key = Registry.CurrentUser.OpenSubKey(Key)!)
-            Assert.Empty(key.GetValueNames());
+        using RegistryKey? key = Registry.CurrentUser.OpenSubKey(Key);
+        Assert.NotNull(key);
+        Assert.Empty(key.GetValueNames());
         // what is not there is deleted already
         state.LastCheck = null;
         Assert.Null(state.LastCheck);

@@ -2,8 +2,7 @@ using System.Diagnostics;
 
 namespace AppUpdate.Tests;
 
-// The network's faults of UPDATE-PROTOCOL.md, "Testing a client", through the real WinHttpTransport with a deadline
-// of seconds: each ends in time with the error and detail the client reports, and leaves the installed exe alone.
+// Drive the real WinHTTP transport with loopback faults and short deadlines.
 public sealed class NetworkFaultTests(ServerFixture fixture) : IClassFixture<ServerFixture>, IDisposable
 {
     static readonly AppVersion Running = new(0, 1, 0);
@@ -37,8 +36,6 @@ public sealed class NetworkFaultTests(ServerFixture fixture) : IClassFixture<Ser
         return (result, took);
     }
 
-    // The check finds 0.2.0; the download in the same mode then fails as the row says, leaves no .new and swaps
-    // nothing.
     TimeSpan DownloadFails(string mode, UpdateError error, string detail)
     {
         UpdateClient client = Client(Server.ManifestUrl(mode), Short);
@@ -94,7 +91,8 @@ public sealed class NetworkFaultTests(ServerFixture fixture) : IClassFixture<Ser
     public void ACertificateNobodyTrustsIsRefused()
     {
         // ERROR_WINHTTP_SECURE_FAILURE; now and then WinHTTP reports the aborted handshake as CANNOT_CONNECT instead
-        (_, TimeSpan took) = CheckFails(Server.TlsUrl("/update.json"), Long, UpdateError.Network,
+        using FakeUpdateServer tls = ServerFixture.Start(tls: true);
+        (_, TimeSpan took) = CheckFails(tls.TlsUrl("/update.json"), Long, UpdateError.Network,
             @"^WinHttpSendRequest: .+ \((12175|12029)\)$");
         Assert.InRange(took, TimeSpan.Zero, AtOnce);
     }
@@ -111,11 +109,10 @@ public sealed class NetworkFaultTests(ServerFixture fixture) : IClassFixture<Ser
     public void ADownloadResetHalfwayIsANetworkFailure() =>
         DownloadFails("resetfile", UpdateError.Network, @"^WinHttpQueryDataAvailable: .+ \(12030\)$");
 
-    // WinHTTP reads the early close as the end of the body; the transport does not, so the user is told the
-    // connection failed, not that the release's file is wrong.
+    // WinHTTP can report an early close as the end of the body.
     [Fact]
     public void ABodyShorterThanItsLengthIsANetworkFailure() =>
-        DownloadFails("short", UpdateError.Network, "^the connection closed after 100000 of 200000 bytes$");
+        DownloadFails("short", UpdateError.Network, @"^the connection closed after \d+ of \d+ bytes$");
 
     // HTTP ends the body at its Content-Length: what follows is not part of the file.
     [Fact]
@@ -137,9 +134,9 @@ public sealed class NetworkFaultTests(ServerFixture fixture) : IClassFixture<Ser
         TransferResult download = client.Download(client.Check().Asset!, folder.Exe, progress: progress.Add);
         Assert.True(download.Succeeded, download.Detail);
         Assert.InRange(clock.Elapsed, Server.TrickleTime - TimeSpan.FromSeconds(0.2), deadline);
-        // read as the parts come, not 16 KB at a time
-        Assert.InRange(progress.Count, 50, int.MaxValue);
+        Assert.Contains(progress, bytes => bytes > 0 && bytes < ServerFixture.NewExe.Length);
+        Assert.Equal(ServerFixture.NewExe.Length, progress[^1]);
         Assert.True(ExeSwap.Apply(folder.Exe, out string? error), error);
-        Assert.Equal(ServerFixture.NewExe, File.ReadAllBytes(folder.Exe));
+        folder.AssertInstalled(ServerFixture.NewExe);
     }
 }

@@ -83,11 +83,14 @@ public class UpdatePagesTests
 
     // The errors the network's faults end in (AppUpdate.Tests' NetworkFaultTests) each have a sentence of their own.
     [Theory]
-    [InlineData(UpdateError.Network)]
-    [InlineData(UpdateError.HttpStatus)]
-    [InlineData(UpdateError.TooLarge)]
-    public void ANetworkFaultIsNamedOnTheCheckFailedPage(UpdateError error) =>
-        Assert.NotEqual(Strings.UpdateFailure(UpdateError.None), UpdatePages.CheckFailed(Strings.UpdateFailure(error), null).Content);
+    [InlineData(UpdateError.Network, "could not be reached")]
+    [InlineData(UpdateError.HttpStatus, "answered with an error")]
+    [InlineData(UpdateError.TooLarge, "release")]
+    public void TheCheckFailedPageExplainsTheTransferFailure(UpdateError error, string reason)
+    {
+        DialogPage page = UpdatePages.CheckFailed(Strings.UpdateFailure(error), null);
+        Assert.Contains(reason, page.Content, StringComparison.OrdinalIgnoreCase);
+    }
 
     [Fact]
     public void TheDownloadShowsItsProgressAndOnlyCancel()

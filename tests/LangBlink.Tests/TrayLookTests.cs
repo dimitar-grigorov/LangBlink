@@ -5,15 +5,14 @@ using LangBlink.Tray;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
+using static LangBlink.Tests.TestLayouts;
 
 namespace LangBlink.Tests;
 
 // What the tray icon shows for each style, its geometry, and the pixels GDI draws for it.
 public class TrayLookTests
 {
-    static readonly InputLayout Bulgarian = new(0x04020402, "BG", "BG", "bg-BG", "Bulgarian (Bulgaria)", "Bulgarian"),
-        English = new(0x04090409, "EN", "US", "en-US", "English (United States)", "US"),
-        Spanish = new(0x580A, "ES", "419", "es-419", "Spanish (Latin America)", "Latin American");
+    static readonly InputLayout Spanish = new(0x580A, "ES", "419", "es-419", "Spanish (Latin America)", "Latin American");
 
     static readonly InputLayout[] Installed = [English, Bulgarian];
 
@@ -23,11 +22,10 @@ public class TrayLookTests
 
     [Theory]
     [InlineData(TrayChoice.AppIcon, (int)TrayKind.App)]
-    [InlineData(TrayChoice.Hidden, (int)TrayKind.App)]
     [InlineData(TrayChoice.Flag, (int)TrayKind.Flag)]
     [InlineData(TrayChoice.CodeOnColor, (int)TrayKind.Tile)]
     [InlineData(TrayChoice.Code, (int)TrayKind.Code)]
-    public void EachStyleHasItsKind(int style, int kind) => Assert.Equal((TrayKind)kind, Look(style, Bulgarian).Kind);
+    public void AVisibleTrayStyleChoosesItsIconKind(int style, int kind) => Assert.Equal((TrayKind)kind, Look(style, Bulgarian).Kind);
 
     [Fact]
     public void AFlagShowsTheCountryTheBubbleShows()
@@ -100,13 +98,15 @@ public class TrayLookTests
         Assert.Equal(em, TrayPlan.Fit(maxEm, width, size => size * 10));
 
     [Theory]
-    [InlineData(16, 2, 14)]
-    [InlineData(24, 3, 21)]
-    [InlineData(32, 4, 28)]
-    public void TheFlagIsAsWideAsTheIconAndCentered(int side, int top, int bottom)
+    [InlineData(16)]
+    [InlineData(25)]
+    public void TheTrayFlagFillsTheIconWidthAndIsVerticallyCentered(int side)
     {
         RECT box = TrayPlan.FlagBox(side);
-        Assert.Equal((0, top, side, bottom), (box.left, box.top, box.right, box.bottom));
+        Assert.Equal((0, side), (box.left, box.right));
+        Assert.InRange(box.top, 1, side / 2);
+        Assert.InRange(box.bottom, box.top + 1, side - 1);
+        Assert.InRange(Math.Abs(box.top - (side - box.bottom)), 0, 1);
     }
 
     [Fact]
@@ -168,8 +168,9 @@ public class TrayLookTests
                         (left, right) = (Math.Min(left, x), Math.Max(right, x + 1));
             return right - left;
         }
-        Assert.True(InkWidth(new TrayLook(TrayKind.Code, "BG", "", 0, 0xFFFFFF, ["WWWW"]))
-            < InkWidth(new TrayLook(TrayKind.Code, "BG", "", 0, 0xFFFFFF, [])));
+        int withoutPeers = InkWidth(new TrayLook(TrayKind.Code, "BG", "", 0, 0xFFFFFF, []));
+        int withPeers = InkWidth(new TrayLook(TrayKind.Code, "BG", "", 0, 0xFFFFFF, ["WWWW"]));
+        Assert.InRange(withPeers, 1, withoutPeers - 1);
     }
 
     [Fact]

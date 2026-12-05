@@ -3,13 +3,12 @@ using Microsoft.Win32;
 
 namespace LangBlink.Tests;
 
-// A key under HKCU for one test; the process id keeps it apart from the same tests running from another folder.
+// Each test gets its own HKCU key so setup and cleanup can run independently.
 internal sealed class ScratchKey : IDisposable
 {
     public ScratchKey(string name)
     {
-        Path = $@"Software\LangBlink.unit-tests.{Environment.ProcessId}.{name}";
-        Dispose();
+        Path = $@"Software\LangBlink.unit-tests.{Environment.ProcessId}.{name}.{Guid.NewGuid():N}";
     }
 
     public string Path { get; }
@@ -39,8 +38,7 @@ internal sealed class ScratchKey : IDisposable
     }
 }
 
-// The stored values in memory, for migration steps and the languages' subkeys. A subkey exists from its first write
-// until it is deleted, as in the registry.
+// A subkey becomes visible on its first write, as in the registry.
 internal sealed class MemoryBag : ISettingsBag
 {
     readonly MemoryBag? parent;

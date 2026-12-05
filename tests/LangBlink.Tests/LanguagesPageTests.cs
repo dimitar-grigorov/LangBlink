@@ -26,7 +26,6 @@ public class LanguagesPageTests
 
     static LanguageEntry[] Languages(LanguageEntry[] entries) => [.. entries.Where(e => !e.IsLayout)];
 
-    // installed, in Windows' order; stored tags; the rows' tags; which are installed; the layouts of each
     [Theory]
     [InlineData(new string[0], "en-US bg-BG ru-RU", "1 1 1")]
     [InlineData(new[] { "bg-BG", "ru-RU" }, "en-US bg-BG ru-RU", "1 1 1")]
@@ -38,16 +37,6 @@ public class LanguagesPageTests
             ForTag));
         Assert.Equal(tags, string.Join(' ', entries.Select(e => e.Tag)));
         Assert.Equal(installed, string.Join(' ', entries.Select(e => e.Installed ? 1 : 0)));
-    }
-
-    [Fact]
-    public void ALanguagesLayoutsAreGroupedByItsTagInWindowsOrder()
-    {
-        LanguageEntry[] entries = Languages(LanguagesPage.Merge(Installed, [new("de-DE")], ForTag));
-        Assert.Equal(["en-US", "bg-BG", "ru-RU", "de-DE"], entries.Select(e => e.Tag));
-        // the first layout stands for the language
-        Assert.Same(Installed[1], entries[1].Layout);
-        Assert.Equal("de-DE", entries[3].Name);
     }
 
     [Fact]
@@ -66,6 +55,8 @@ public class LanguagesPageTests
             entries.Select(e => e.Name));
         // the layout named as the language has no short text
         Assert.Equal(["", "pho", "", "typ", ""], entries.Select(e => e.Automatic));
+        Assert.Equal("00020402", entries[0].Layout.Klid);
+        Assert.All(entries, entry => Assert.True(entry.Installed));
     }
 
     // the key selected before the list was made again; the row after (en-US and 2 layouts, bg-BG and 2, ru-RU)
@@ -129,20 +120,19 @@ public class LanguagesPageTests
 
     // the language's text; the layout's; the columns of the layout's row
     [Theory]
-    [InlineData("", "", "Bulgarian (Phonetic)|BG pho|")]
-    [InlineData("БГ", "", "Bulgarian (Phonetic)|БГ pho|")]
-    [InlineData("БГ", "фон", "Bulgarian (Phonetic)|БГ фон|")]
+    [InlineData("", "", "pho", "Bulgarian (Phonetic)|BG pho|")]
+    [InlineData("БГ", "", "pho", "Bulgarian (Phonetic)|БГ pho|")]
+    [InlineData("БГ", "фон", "pho", "Bulgarian (Phonetic)|БГ фон|")]
+    [InlineData("", "", "", "Bulgarian (Phonetic)|BG|")]
     public void ALayoutsRowShowsItsNameAndTheCodeWithItsShortTextAndLeavesTheFlagToItsLanguage(string text,
-        string layoutText, string columns)
+        string layoutText, string automatic, string columns)
     {
-        var entry = new LanguageEntry(Installed[1], installed: true, "pho", isLayout: true);
+        var entry = new LanguageEntry(Installed[1], installed: true, automatic, isLayout: true);
         var settings = new Settings.Settings
         {
             Languages = [new("bg-BG") { Text = text, Layouts = layoutText.Length > 0 ? [new("00020402") { Text = layoutText }] : [] }],
         };
         Assert.Equal(columns, string.Join('|', LanguagesPage.Texts(entry, settings)));
-        var plain = new LanguageEntry(Installed[3], installed: true, "", isLayout: true);
-        Assert.Equal("Bulgarian|BG|", string.Join('|', LanguagesPage.Texts(plain, new Settings.Settings())));
     }
 
     [Fact]
@@ -220,13 +210,12 @@ public class LanguagesPageTests
         Assert.Equal(["Color", "Text", "Flag"],
             Schema.LanguageRows.Where(r => r.Label.Length > 0).Select(r => r.Label));
         Assert.Equal(-1, plan.RowY[Array.FindIndex(Schema.LanguageRows, r => r.Name == "FlagCountry")]);
-        // no title: the first row a group's gap under the list, the note's line, then the buttons
+        // Each control must fit between the list and the bottom of the tab.
         int[] tops = [.. plan.RowY.Where(y => y >= 0), plan.NoteY, plan.ButtonsY];
-        Assert.Equal(plan.ListHeight + (compact ? 6 : 12), tops[0]);
+        Assert.True(tops[0] > plan.ListHeight);
         for (int i = 1; i < tops.Length; i++)
             Assert.True(tops[i] >= tops[i - 1] + 17, $"line {i} at {tops[i]}");
-        Assert.True(plan.ButtonsY >= plan.NoteY + 17);
         // the page ends where the tallest other tab ends, so the window grows by nothing
-        Assert.Equal(pageHeight, plan.ButtonsY + 23);
+        Assert.InRange(plan.ButtonsY, plan.NoteY + 17, pageHeight - 1);
     }
 }

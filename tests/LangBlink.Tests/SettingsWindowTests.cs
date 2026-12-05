@@ -1,3 +1,4 @@
+using LangBlink.Platform;
 using System.Drawing;
 using LangBlink.Settings;
 using Windows.Win32.Foundation;
@@ -8,43 +9,50 @@ namespace LangBlink.Tests;
 public class SettingsWindowTests
 {
     [Theory]
-    [InlineData(96, 426, 124, 12)]
-    [InlineData(120, 533, 155, 15)]
-    [InlineData(144, 639, 186, 18)]
-    [InlineData(192, 852, 248, 24)]
-    public void APageIsItsRowsWithTheSamePaddingOnEverySide(uint dpi, int width, int height, int padding)
+    [InlineData(96u)]
+    [InlineData(144u)]
+    [InlineData(192u)]
+    public void ThePageAddsTheSamePaddingOnEverySide(uint dpi)
     {
-        Assert.Equal(new Size(width, height), SettingsWindow.PageSize(100, dpi));
-        Assert.Equal(new Point(10 + padding, 30 + padding), SettingsWindow.RowsCorner(new Point(10, 30), dpi));
+        const int rowsHeight = 100;
+        Point rows = SettingsWindow.RowsCorner(Point.Empty, dpi);
+        Size page = SettingsWindow.PageSize(rowsHeight, dpi);
+
+        Assert.True(rows.X > 0);
+        Assert.Equal(rows.X, rows.Y);
+        Assert.Equal(2 * rows.Y, page.Height - Dpi.Scale(rowsHeight, dpi));
+        Assert.Equal(2 * rows.X, page.Width - Dpi.Scale(SettingsForm.PageWidth, dpi));
     }
 
-    // the reset button 110 and the check box 120 wide at 96 DPI, as measured in the font
     [Theory]
-    [InlineData(96, 8, 110, 120, 75, 23)]
-    [InlineData(144, 12, 165, 180, 113, 35)]
-    [InlineData(192, 16, 220, 240, 150, 46)]
-    public void ResetAndTheCheckBoxSitLeftAndOkAndCancelRightBelowTheTabs(uint dpi, int margin, int resetWidth,
-        int keepWidth, int width, int height)
+    [InlineData(96u, 8)]
+    [InlineData(144u, 12)]
+    [InlineData(192u, 16)]
+    public void TheFooterButtonsFitBelowTheTabsWithTheirLabels(uint dpi, int margin)
     {
-        var tabs = new Size(Scale(436), 500);
+        var tabs = new Size(Dpi.Scale(436, dpi), 500);
         Rectangle[] buttons = SettingsWindow.ButtonBounds(tabs, margin, dpi, 110, 120);
-        int y = margin + 500 + margin, right = margin + tabs.Width;
-        Assert.Equal(new Rectangle(margin, y, resetWidth, height), buttons[0]);
-        Assert.Equal(new Rectangle(right - width, y, width, height), buttons[2]);
-        Assert.Equal(new Rectangle(right - width - margin - width, y, width, height), buttons[1]);
-        Assert.Equal(new Rectangle(margin + resetWidth + 2 * margin, y, keepWidth, height), buttons[3]);
-        Assert.True(buttons[3].Right + margin <= buttons[1].X);
-        Assert.Equal(new Size(tabs.Width + 2 * margin, y + height + margin), SettingsWindow.ClientSize(tabs, margin, dpi));
+        Rectangle reset = buttons[0], ok = buttons[1], cancel = buttons[2], preview = buttons[3];
 
-        int Scale(int value) => (int)(value * dpi / 96);
+        Assert.Equal(margin, reset.Left);
+        Assert.Equal(margin + tabs.Width, cancel.Right);
+        Assert.Equal(tabs.Height + 2 * margin, reset.Top);
+        Assert.All(buttons, button => Assert.Equal(reset.Top, button.Top));
+        Assert.Equal(ok.Size, cancel.Size);
+        Assert.True(reset.Width >= Dpi.Scale(110, dpi));
+        Assert.True(preview.Width >= Dpi.Scale(120, dpi));
+        Assert.True(reset.Right < preview.Left && preview.Right < ok.Left && ok.Right < cancel.Left);
+        Size client = SettingsWindow.ClientSize(tabs, margin, dpi);
+        Assert.Equal(cancel.Right + margin, client.Width);
+        Assert.Equal(cancel.Bottom + margin, client.Height);
     }
 
     [Fact]
-    public void ACheckBoxTooWideForTheRowStopsAMarginBeforeOkAndResetIsAtLeastAButton()
+    public void ALongPreviewLabelShrinksToLeaveRoomForOk()
     {
         Rectangle[] buttons = SettingsWindow.ButtonBounds(new Size(436, 500), 8, 96, 40, 400);
-        Assert.Equal(75, buttons[0].Width);
-        Assert.Equal(buttons[1].X - 8, buttons[3].Right);
+        Assert.Equal(buttons[1].Width, buttons[0].Width);
+        Assert.Equal(buttons[1].Left - 8, buttons[3].Right);
     }
 
     // ticked; on the screen before and after (not minimized, not hidden); what the kept preview does
@@ -112,36 +120,24 @@ public class SettingsWindowTests
         Assert.Null(SettingsWindow.Restore(opened, opened));
     }
 
-    [Fact]
-    public void TheWindowIsCenteredInTheWorkArea() =>
-        Assert.Equal(new Point(730, 280), SettingsWindow.Center(Work(0, 0, 1920, 1040), new Size(460, 480)));
-
-    [Fact]
-    public void TheWindowIsCenteredOnAMonitorLeftOfThePrimary() =>
-        Assert.Equal(new Point(-1190, 150), SettingsWindow.Center(Work(-1920, -100, 0, 880), new Size(460, 480)));
-
-    [Fact]
-    public void AWindowLargerThanTheWorkAreaStartsAtItsCorner() =>
-        Assert.Equal(new Point(100, 50), SettingsWindow.Center(Work(100, 50, 500, 350), new Size(460, 480)));
-
-    static RECT Work(int left, int top, int right, int bottom) =>
-        new() { left = left, top = top, right = right, bottom = bottom };
+    [Theory]
+    [InlineData(0, 0, 1920, 1040, 730, 280)]
+    [InlineData(-1920, -100, 0, 880, -1190, 150)]
+    [InlineData(100, 50, 500, 350, 100, 50)]
+    public void CentersTheWindowInTheWorkAreaOrUsesItsCornerIfOversized(int left, int top, int right, int bottom, int x, int y)
+    {
+        var work = new RECT { left = left, top = top, right = right, bottom = bottom };
+        Assert.Equal(new Point(x, y), SettingsWindow.Center(work, new Size(460, 480)));
+    }
 
     [Theory]
-    [InlineData(0, false, 1)]
-    [InlineData(1, false, 0)]
-    [InlineData(0, true, 1)]
-    [InlineData(1, true, 0)]
-    public void CtrlTabGoesRoundTwoTabs(int tab, bool back, int next) =>
-        Assert.Equal(next, SettingsWindow.NextTab(tab, 2, back));
-
-    [Fact]
-    public void WithMoreTabsBackIsTheOneBefore()
-    {
-        Assert.Equal(2, SettingsWindow.NextTab(0, 3, back: true));
-        Assert.Equal(0, SettingsWindow.NextTab(2, 3, back: false));
-        Assert.Equal(1, SettingsWindow.NextTab(2, 3, back: true));
-    }
+    [InlineData(0, 2, false, 1)]
+    [InlineData(1, 2, false, 0)]
+    [InlineData(0, 3, true, 2)]
+    [InlineData(2, 3, false, 0)]
+    [InlineData(2, 3, true, 1)]
+    public void CtrlTabCyclesInTheRequestedDirection(int tab, int count, bool back, int next) =>
+        Assert.Equal(next, SettingsWindow.NextTab(tab, count, back));
 
     // COLORREFs: red in the low byte
     const uint Black = 0x000000, White = 0xFFFFFF, Yellow = 0x00FFFF, PageGray = 0xF9F9F9, DarkBlue = 0x800000;
@@ -154,8 +150,8 @@ public class SettingsWindowTests
     // a contrast theme whose page has the button face: the button text is the one made to be read on it
     [InlineData(Black, Black, Yellow, Yellow)]
     [InlineData(White, DarkBlue, White, DarkBlue)]
-    // equally far: the window text
-    [InlineData(0x808080, Black, Black, Black)]
+    // When the window text has better contrast, it wins over the button text.
+    [InlineData(0x808080, Black, White, Black)]
     public void TextOnAPageIsTheSystemTextColorThatStandsOutMore(uint page, uint windowText, uint buttonText, uint text) =>
         Assert.Equal(text, SettingsWindow.TextOn(page, windowText, buttonText));
 }

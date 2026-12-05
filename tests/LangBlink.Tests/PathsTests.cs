@@ -14,8 +14,7 @@ public class PathsTests
     [Fact]
     public void TheDefaultLogLivesInLocalAppDataAndItsFolderIsCreated()
     {
-        // the process id keeps it apart from the same test running from another folder
-        string name = $"LangBlink.unit-tests.{Environment.ProcessId}";
+        string name = $"LangBlink.unit-tests.{Guid.NewGuid():N}";
         string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), name);
         try
         {
@@ -24,7 +23,8 @@ public class PathsTests
         }
         finally
         {
-            Directory.Delete(folder);
+            if (Directory.Exists(folder))
+                Directory.Delete(folder);
         }
     }
 }

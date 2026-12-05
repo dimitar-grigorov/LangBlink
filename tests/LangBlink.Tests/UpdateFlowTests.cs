@@ -9,8 +9,7 @@ namespace LangBlink.Tests;
 
 public class UpdateFlowTests
 {
-    // An idle controller, the user typing at the screen with a tray icon and no dialog, nothing waiting; each row
-    // changes what it is about.
+    // Default to the idle controller with the user present and the tray visible.
     static UpdateView V(UpdatePhase phase = Idle, bool manual = false, bool silent = false, bool dialog = false,
         bool ending = false, bool due = false, bool away = false, bool canTakeDialog = true, bool paused = false,
         bool tray = true, bool askWaiting = false, CheckStatus status = CheckStatus.UpToDate, bool asset = true,
@@ -21,8 +20,7 @@ public class UpdateFlowTests
         HasAsset = asset, Policy = policy, Error = error,
     };
 
-    // why, the event, the state, the step
-    static readonly (string Why, UpdateEvent Event, UpdateView View, UpdateStep Step)[] Table =
+    static readonly (string Scenario, UpdateEvent Event, UpdateView View, UpdateStep Expected)[] Scenarios =
     [
         // the timer
         ("nothing due", Tick, V(), None),
@@ -105,7 +103,7 @@ public class UpdateFlowTests
         ("verified, the session ends", Downloaded, V(ending: true), None),
         ("verified without asking, the user at the screen", Downloaded, V(silent: true), WaitForAway),
         ("verified without asking, the user away", Downloaded, V(silent: true, away: true), Swap),
-        ("cancelled", Downloaded, V(error: UpdateError.Cancelled), CloseDialog),
+        ("canceled", Downloaded, V(error: UpdateError.Cancelled), CloseDialog),
         ("wrong hash", Downloaded, V(error: UpdateError.HashMismatch), InstallFailed),
         ("no write access", Downloaded, V(error: UpdateError.NoWriteAccess), InstallFailed),
         ("failed without asking: announced", Downloaded,
@@ -118,9 +116,17 @@ public class UpdateFlowTests
     ];
 
     [Fact]
-    public void EachEventInEachStateGivesOneStep() =>
-        Assert.Empty(Table.Where(row => UpdateFlow.Next(row.Event, row.View) != row.Step)
-            .Select(row => $"{row.Why}: {UpdateFlow.Next(row.Event, row.View)}, expected {row.Step}"));
+    public void UpdateEventsChooseTheNextStepForTheCurrentState()
+    {
+        var mismatches = new List<string>();
+        foreach (var (scenario, updateEvent, view, expected) in Scenarios)
+        {
+            UpdateStep actual = UpdateFlow.Next(updateEvent, view);
+            if (actual != expected)
+                mismatches.Add($"{updateEvent}: {scenario}, expected {expected}, got {actual}");
+        }
+        Assert.Empty(mismatches);
+    }
 
     [Fact]
     public void TheMenuHasALineOnlyWhileAVersionWaits()

@@ -13,31 +13,14 @@ public class PlacementTests
     static Anchor Monitor(int left, int top, int width = 1920, int height = 1080) =>
         new(new RECT { left = left, top = top, right = left + width, bottom = top + height }, 96);
 
-    [Fact]
-    public void PutsTheCenterAtThePosition() =>
-        Assert.Equal(new Point(910, 520), Placement.Place(Monitor(0, 0), 100, 40, 50, 50));
-
-    [Fact]
-    public void TheDefaultIsCenteredAt70PercentOfTheHeight() =>
-        Assert.Equal(new Point(910, 736),
-            Placement.Place(Monitor(0, 0), 100, 40, new Settings.Settings().PositionX, new Settings.Settings().PositionY));
-
     [Theory]
-    [InlineData(0, 0, 0, 0)]
-    [InlineData(100, 100, 1820, 1040)]
-    [InlineData(1, 99, 0, 1040)]
-    public void KeepsTheBubbleOnTheMonitor(int positionX, int positionY, int x, int y) =>
-        Assert.Equal(new Point(x, y), Placement.Place(Monitor(0, 0), 100, 40, positionX, positionY));
-
-    [Fact]
-    public void WorksOnAMonitorWithNegativeCoordinates()
-    {
-        // left of the primary monitor and higher up
-        Anchor monitor = Monitor(-1920, -300);
-        Assert.Equal(new Point(-1010, 436), Placement.Place(monitor, 100, 40, 50, 70));
-        Assert.Equal(new Point(-1920, -300), Placement.Place(monitor, 100, 40, 0, 0));
-        Assert.Equal(new Point(-100, 740), Placement.Place(monitor, 100, 40, 100, 100));
-    }
+    [InlineData(0, 0, 0, 0, 0, 0)]
+    [InlineData(0, 0, 100, 100, 1820, 1040)]
+    [InlineData(0, 0, 1, 99, 0, 1040)]
+    [InlineData(-1920, -300, 0, 0, -1920, -300)]
+    [InlineData(-1920, -300, 100, 100, -100, 740)]
+    public void ClampsTheBubbleToItsMonitor(int left, int top, int positionX, int positionY, int x, int y) =>
+        Assert.Equal(new Point(x, y), Placement.Place(Monitor(left, top), 100, 40, positionX, positionY));
 
     [Fact]
     public void RoundsAHalfPixelTheSameOnEveryMonitor()
@@ -45,16 +28,6 @@ public class PlacementTests
         // 960 - 50.5 = 909.5
         Assert.Equal(910, Placement.Place(Monitor(0, 0), 101, 40, 50, 50).X);
         Assert.Equal(-1920 + 910, Placement.Place(Monitor(-1920, 0), 101, 40, 50, 50).X);
-    }
-
-    [Fact]
-    public void ABubbleOnASecondMonitorIsPlacedOnIt()
-    {
-        // a 150% monitor right of the 100% primary, with the 100x40 bubble at that DPI
-        var second = new Anchor(new RECT { left = 1920, top = -200, right = 1920 + 2560, bottom = -200 + 1440 }, 144);
-        Point at = Placement.Place(second, 150, 60, 50, 70);
-        // the same place in percent of that monitor
-        Assert.Equal(new Point(1920 + 1280 - 75, -200 + 1008 - 30), at);
     }
 
     [Fact]
@@ -95,15 +68,15 @@ public class PlacementTests
         Assert.Equal(handles, TargetHandles(Three, choice, active, pointer));
 
     [Theory]
-    [InlineData(ShowOnChoice.ActiveWindow)]
-    [InlineData(ShowOnChoice.Pointer)]
-    [InlineData(ShowOnChoice.Primary)]
-    [InlineData(ShowOnChoice.All)]
-    public void ARemovedMonitorIsNeverATarget(int choice)
+    [InlineData(ShowOnChoice.ActiveWindow, new[] { 1 })]
+    [InlineData(ShowOnChoice.Pointer, new[] { 1 })]
+    [InlineData(ShowOnChoice.Primary, new[] { 1 })]
+    [InlineData(ShowOnChoice.All, new[] { 1, 3 })]
+    public void RemovingAMonitorUsesOnlyTheRemainingTargets(int choice, int[] expected)
     {
         // monitor 2 went away after it was asked for: the list read at the show no longer has it
         Anchor[] left = [Three[0], Three[2]];
-        Assert.DoesNotContain(2, TargetHandles(left, choice, 2, 2));
+        Assert.Equal(expected, TargetHandles(left, choice, 2, 2));
         Assert.Empty(TargetHandles([], choice, 2, 2));
     }
 

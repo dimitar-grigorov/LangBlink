@@ -10,12 +10,11 @@ public class LogCollection;
 [Collection(nameof(LogTests))]
 public sealed class LogTests : IDisposable
 {
-    readonly string folder = Path.Combine(Path.GetTempPath(), $"LangBlink.unit-tests.{Environment.ProcessId}.log");
+    readonly string folder = Directory.CreateTempSubdirectory("LangBlink.Tests-log-").FullName;
     readonly string file;
 
     public LogTests()
     {
-        Directory.CreateDirectory(folder);
         file = Path.Combine(folder, "test.log");
     }
 

@@ -30,17 +30,12 @@ public class UpdatePolicyTests
     [InlineData(false)]
     public void AVersionIsAnnouncedOnce(bool withAsset)
     {
-        var state = new MemoryState();
-        int announced = 0;
-        for (int check = 0; check < 5; check++)
-        {
-            if (UpdatePolicy.Decide(Found("0.2.0", withAsset), state.NotifiedVersion, false, null) != UpdateAction.Announce)
-                continue;
-            announced++;
-            state.NotifiedVersion = new AppVersion(0, 2, 0);
-        }
-        Assert.Equal(1, announced);
-        Assert.Equal(UpdateAction.Announce, UpdatePolicy.Decide(Found("0.3.0", withAsset), state.NotifiedVersion, false, null));
+        var announced = new AppVersion(0, 2, 0);
+        CheckResult release = Found("0.2.0", withAsset);
+
+        Assert.Equal(UpdateAction.Announce, UpdatePolicy.Decide(release, null, false, null));
+        Assert.Equal(UpdateAction.Nothing, UpdatePolicy.Decide(release, announced, false, null));
+        Assert.Equal(UpdateAction.Announce, UpdatePolicy.Decide(Found("0.3.0", withAsset), announced, false, null));
     }
 
     [Fact]

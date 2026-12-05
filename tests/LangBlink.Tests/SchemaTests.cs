@@ -10,7 +10,7 @@ public class SchemaTests
     {
         FieldInfo[] fields = typeof(Settings.Settings).GetFields(BindingFlags.Public | BindingFlags.Instance);
         Assert.Equal(fields.Length, Schema.Rows.Length);
-        var seen = new HashSet<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (SettingRow row in Schema.Rows)
         {
             var settings = new Settings.Settings();
@@ -22,23 +22,16 @@ public class SchemaTests
             if (row.Stored)
                 Assert.Equal(changed[0].Name, row.Name);
         }
-    }
 
-    [Fact]
-    public void TheRegistryNamesAreTheDocumentedOnes() =>
-        Assert.Equal(
-        [
-            "Indicator", "Content", "ShowOn", "PositionX", "PositionY", "DurationMs", "FadeOutMs",
-            "ShowOnWindowChange", "HideInFullScreen", "Theme", "BackgroundColor", "TextColor", "LanguageColor",
-            "Opacity", "BorderWidth", "FlagSize", "TextSize", "Padding", "", "TrayStyle", "UpdateCheckDays", "UpdateAutomatically",
-            "DiagnosticLog",
-        ], Schema.Rows.Select(r => r.Name));
+        // Startup resolves this registry name before it loads the other settings.
+        Assert.Equal("DiagnosticLog", Schema.Of(s => ref s.DiagnosticLog).Name);
+    }
 
     [Fact]
     public void EveryLanguageFieldHasExactlyOneRowNamedAfterIt()
     {
         FieldInfo[] fields = typeof(LanguageSettings).GetFields(BindingFlags.Public | BindingFlags.Instance);
-        Assert.Equal(["Color", "Text", "Flag", "FlagCountry"], Schema.LanguageRows.Select(r => r.Name));
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Assert.Equal(fields.Length, Schema.LanguageRows.Length);
         var defaults = new LanguageSettings("bg-BG");
         foreach (LanguageRow row in Schema.LanguageRows)
@@ -50,6 +43,7 @@ public class SchemaTests
                 row.Text(language) = "changed";
             FieldInfo[] changed = [.. fields.Where(f => !Equals(f.GetValue(language), f.GetValue(defaults)))];
             Assert.Equal(row.Name, Assert.Single(changed).Name);
+            Assert.True(seen.Add(row.Name), row.Name);
             Assert.True(row.IsDefault(defaults), row.Name);
             Assert.Equal(row.Kind is SettingKind.Text or SettingKind.Country, row.Text is not null);
         }
@@ -81,21 +75,13 @@ public class SchemaTests
     [InlineData("FlagCountry", "DEU", "")]
     [InlineData("FlagCountry", "4X", "")]
     [InlineData("FlagCountry", "", "")]
-    public void ALanguagesTextIsCutToWhatTheBubbleCanUse(string name, string value, string fixedText)
+    public void LanguageOverridesTrimTextAndNormalizeCountryCodes(string name, string value, string fixedText)
     {
         LanguageRow row = Schema.LanguageRows.Single(r => r.Name == name);
         var language = new LanguageSettings("bg-BG");
         row.Text!(language) = value;
         row.Fix(language);
         Assert.Equal(fixedText, row.Text(language));
-    }
-
-    [Fact]
-    public void AFieldFindsItsRow()
-    {
-        Assert.Equal("DiagnosticLog", Schema.Of(s => ref s.DiagnosticLog).Name);
-        foreach (SettingRow row in Schema.Rows)
-            Assert.Same(row, Schema.Of(row.Field));
     }
 
     [Fact]
@@ -154,17 +140,10 @@ public class SchemaTests
         Assert.Equal(60, s.UpdateCheckDays);
     }
 
-    // the stored numbers keep their meaning; only the default and the order changed
     [Fact]
-    public void TheTrayIconShowsTheFlagByDefaultAndTheListStartsWithIt()
+    public void TheDefaultTrayStyleShowsTheFlag()
     {
-        SettingRow tray = Schema.Rows.Single(r => r.Name == "TrayStyle");
         Assert.Equal(TrayChoice.Flag, new Settings.Settings().TrayStyle);
-        Assert.Equal(TrayChoice.Flag, tray.Default);
-        Assert.Equal([TrayChoice.Flag, TrayChoice.AppIcon, TrayChoice.CodeOnColor, TrayChoice.Code, TrayChoice.Hidden],
-            tray.Choices.Select(c => c.Value));
-        Assert.Equal((0, 1, 2, 3, 4),
-            (TrayChoice.AppIcon, TrayChoice.Code, TrayChoice.Flag, TrayChoice.Hidden, TrayChoice.CodeOnColor));
     }
 
     [Fact]

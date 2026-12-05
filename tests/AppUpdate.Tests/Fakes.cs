@@ -1,14 +1,23 @@
 namespace AppUpdate.Tests;
 
-// tools/FakeUpdateServer on free ports, http and TLS, one per test class, offering NewExe as LangBlink.exe 0.2.0.
+// Open loopback only when a test needs the real transport.
 public sealed class ServerFixture : IDisposable
 {
     // big enough for mode slow to send it in 50 parts
     public static readonly byte[] NewExe = Bytes(200_000, 11);
 
-    internal FakeUpdateServer Server { get; } = new(NewExe, "LangBlink.exe", "0.2.0", tlsPort: 0);
+    readonly Lazy<FakeUpdateServer> server = new(() => Start());
 
-    public void Dispose() => Server.Dispose();
+    internal FakeUpdateServer Server => server.Value;
+
+    internal static FakeUpdateServer Start(bool tls = false) =>
+        new(NewExe, "LangBlink.exe", "0.2.0", tlsPort: tls ? 0 : null);
+
+    public void Dispose()
+    {
+        if (server.IsValueCreated)
+            server.Value.Dispose();
+    }
 
     static byte[] Bytes(int length, int seed)
     {
@@ -41,6 +50,13 @@ sealed class ExeFolder : IDisposable
         Assert.Equal(OldExe, File.ReadAllBytes(Exe));
         Assert.False(File.Exists(New) || Directory.Exists(New));
         Assert.False(File.Exists(Old));
+    }
+
+    public void AssertInstalled(byte[] expected)
+    {
+        Assert.Equal(expected, File.ReadAllBytes(Exe));
+        Assert.Equal(OldExe, File.ReadAllBytes(Old));
+        Assert.False(File.Exists(New));
     }
 
     public void Dispose() => Directory.Delete(Path, recursive: true);

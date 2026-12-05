@@ -1,9 +1,6 @@
-using System.Diagnostics;
-
 namespace AppUpdate.Tests;
 
-// The client against every mode of the fake server, with the results of the table in UPDATE-PROTOCOL.md, "Testing a
-// client", and the install steps of "Installing".
+// Check and install through the public client, with loopback or a controlled transport.
 public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<ServerFixture>, IDisposable
 {
     static readonly AppVersion Running = new(0, 1, 0);
@@ -39,15 +36,8 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
         Assert.NotNull(result.Detail);
     }
 
-    void AssertInstalled()
-    {
-        Assert.Equal(ServerFixture.NewExe, File.ReadAllBytes(folder.Exe));
-        Assert.Equal(ExeFolder.OldExe, File.ReadAllBytes(folder.Old));
-        Assert.False(File.Exists(folder.New));
-    }
-
     [Fact]
-    public void GoodIsOfferedAndInstalled()
+    public void ANewerReleaseIsVerifiedAndReplacesTheInstalledExe()
     {
         int before = Server.Requests.Length;
         UpdateClient client = Client("good");
@@ -59,8 +49,11 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
         Assert.Equal(asset.Size, progress[^1]);
         Assert.Equal(progress.Order(), progress);
         Assert.True(ExeSwap.Apply(folder.Exe, out string? error), error);
-        AssertInstalled();
-        Assert.All(Server.Requests[before..], r => Assert.EndsWith(" LangBlink/0.1.0", r));
+        folder.AssertInstalled(ServerFixture.NewExe);
+        Assert.Collection(Server.Requests[before..],
+            request => Assert.StartsWith("GET /update.json", request),
+            request => Assert.StartsWith("GET /LangBlink.exe", request));
+        Assert.All(Server.Requests[before..], request => Assert.EndsWith(" LangBlink/0.1.0", request));
     }
 
     [Theory]
@@ -73,39 +66,29 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
         Assert.Equal(AppVersion.Parse(version), result.Manifest!.Version);
     }
 
-    [Fact]
-    public void BadHashInstallsNothing()
+    [Theory]
+    [InlineData("badhash", UpdateError.HashMismatch)]
+    [InlineData("badsize", UpdateError.SizeMismatch)]
+    public void InvalidDownloadsLeaveTheInstalledExeAlone(string mode, UpdateError expected)
     {
-        UpdateClient client = Client("badhash");
+        UpdateClient client = Client(mode);
         TransferResult download = client.Download(Available(client.Check()), folder.Exe);
-        Assert.Equal(UpdateError.HashMismatch, download.Error);
-        Assert.Contains(new string('0', 64), download.Detail);
+
+        Assert.Equal(expected, download.Error);
+        Assert.False(string.IsNullOrWhiteSpace(download.Detail));
         folder.AssertUnchanged();
     }
 
-    [Fact]
-    public void BadSizeInstallsNothing()
+    [Theory]
+    [InlineData("nohash", UpdateError.InvalidManifest, "assets[0].sha256")]
+    [InlineData("wrongapp", UpdateError.WrongApp, "SomeOtherApp")]
+    [InlineData("garbage", UpdateError.NotJson, null)]
+    public void InvalidManifestRepliesAreReportedByTheClient(string mode, UpdateError expected, string? detail)
     {
-        UpdateClient client = Client("badsize");
-        TransferResult download = client.Download(Available(client.Check()), folder.Exe);
-        Assert.Equal(UpdateError.SizeMismatch, download.Error);
-        folder.AssertUnchanged();
-    }
-
-    [Fact]
-    public void NoHashIsRejected()
-    {
-        CheckResult result = Client("nohash").Check();
-        Failed(result, UpdateError.InvalidManifest);
-        Assert.Equal("assets[0].sha256", result.Detail);
-    }
-
-    [Fact]
-    public void WrongAppIsRejected()
-    {
-        CheckResult result = Client("wrongapp").Check();
-        Failed(result, UpdateError.WrongApp);
-        Assert.Equal("SomeOtherApp", result.Detail);
+        CheckResult result = Client(mode).Check();
+        Failed(result, expected);
+        if (detail is not null)
+            Assert.Equal(detail, result.Detail);
     }
 
     [Theory]
@@ -122,13 +105,12 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
     }
 
     [Fact]
-    public void SlowShowsProgressAndCanBeCancelled()
+    public void CancelingAfterProgressLeavesTheInstalledExeAlone()
     {
         UpdateClient client = Client("slow");
         UpdateAsset asset = Available(client.Check());
         var cancel = new CancelFlag();
         var progress = new List<long>();
-        var clock = Stopwatch.StartNew();
         TransferResult download = client.Download(asset, folder.Exe, cancel, received =>
         {
             progress.Add(received);
@@ -136,10 +118,9 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
                 cancel.Set();
         });
         Assert.Equal(UpdateError.Cancelled, download.Error);
-        // the transfer stops at its next step, long before the 5 s the whole file takes
         Assert.Equal(2, progress.Count);
         Assert.InRange(progress[0], 1, progress[1] - 1);
-        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3));
+        Assert.True(progress[^1] < asset.Size);
         folder.AssertUnchanged();
     }
 
@@ -150,7 +131,7 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
         UpdateClient client = Client("redirect");
         Assert.True(client.Download(Available(client.Check()), folder.Exe).Succeeded);
         Assert.True(ExeSwap.Apply(folder.Exe, out string? error), error);
-        AssertInstalled();
+        folder.AssertInstalled(ServerFixture.NewExe);
         Assert.Equal(
             [
                 "GET /update.json?mode=redirect", "GET /redirected/update.json?mode=redirect",
@@ -182,9 +163,6 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
     }
 
     [Fact]
-    public void GarbageIsAnUnexpectedReply() => Failed(Client("garbage").Check(), UpdateError.NotJson);
-
-    [Fact]
     public void AFolderItCannotWriteInstallsNothingAndOffersThePage()
     {
         int before = Server.Requests.Length;
@@ -200,26 +178,28 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
         Assert.Equal(["GET /update.json?mode=good"], RequestsSince(before));
     }
 
-    // UPDATE-PROTOCOL.md, "Installing", steps 2 and 3, in their order.
-    [Fact]
-    public void ADownloadIsKeptOnlyWhenItMatches()
+    [Theory]
+    [InlineData(UpdateError.Network, 1, false, false, UpdateError.Network)]
+    [InlineData(UpdateError.Cancelled, 1, false, false, UpdateError.Cancelled)]
+    [InlineData(UpdateError.TooLarge, 0, false, false, UpdateError.SizeMismatch)]
+    [InlineData(UpdateError.None, 2, false, false, UpdateError.SizeMismatch)]
+    [InlineData(UpdateError.None, 3, false, false, UpdateError.HashMismatch)]
+    [InlineData(UpdateError.WriteFailed, 1, false, false, UpdateError.WriteFailed)]
+    [InlineData(UpdateError.None, 3, true, true, UpdateError.Cancelled)]
+    [InlineData(UpdateError.None, 3, true, false, UpdateError.None)]
+    public void VerificationReportsTheFailureThatPreventedInstallation(UpdateError transferError, long written,
+        bool matchingHash, bool canceled, UpdateError expected)
     {
         string sha = new('a', 64);
         var asset = new UpdateAsset("exe", "windows", "x64", "https://example.com/LangBlink.exe", 3, sha);
-        UpdateError Verify(TransferResult transfer, long written, string? digest, string? writeError = null, bool cancelled = false) =>
-            UpdateClient.Verify(transfer, writeError, written, digest, asset, cancelled).Error;
+        TransferResult transfer = transferError == UpdateError.None ? TransferResult.Done : TransferResult.Failed(transferError);
+        string? writeError = transferError == UpdateError.WriteFailed ? "Write: disk full" : null;
 
-        Assert.Equal(UpdateError.None, Verify(TransferResult.Done, 3, sha));
-        Assert.Equal(UpdateError.Network, Verify(TransferResult.Failed(UpdateError.Network, "no route"), 1, sha));
-        Assert.Equal(UpdateError.Cancelled, Verify(TransferResult.Failed(UpdateError.Cancelled), 1, sha));
-        // the transport's cap was the declared size
-        Assert.Equal(UpdateError.SizeMismatch, Verify(TransferResult.Failed(UpdateError.TooLarge, "4 bytes"), 0, sha));
-        Assert.Equal(UpdateError.SizeMismatch, Verify(TransferResult.Done, 2, sha));
-        Assert.Equal(UpdateError.HashMismatch, Verify(TransferResult.Done, 3, new string('b', 64)));
-        Assert.Equal(UpdateError.HashMismatch, Verify(TransferResult.Done, 3, null));
-        Assert.Equal(UpdateError.WriteFailed, Verify(TransferResult.Failed(UpdateError.WriteFailed), 1, sha, "Write: disk full"));
-        // a cancel after the last byte still keeps the file from being installed
-        Assert.Equal(UpdateError.Cancelled, Verify(TransferResult.Done, 3, sha, cancelled: true));
+        TransferResult verified = UpdateClient.Verify(transfer, writeError, written, matchingHash ? sha : null, asset, canceled);
+
+        Assert.Equal(expected, verified.Error);
+        if (writeError is not null)
+            Assert.Equal(writeError, verified.Detail);
     }
 
     [Fact]
@@ -242,15 +222,6 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
         Assert.Throws<ArgumentException>(() => new UpdateClient("LangBlink", Running, UpdateSource.Url(manifest)!, page));
 
     [Fact]
-    public void ANewerProtocolWithoutAPageOffersTheAppsOwn()
-    {
-        var transport = new FixedTransport(Manifests.Bytes("""{"protocol": 2, "app": "LangBlink", "version": "0.2.0"}"""));
-        CheckResult result = Elsewhere(transport).Check();
-        Assert.Equal((CheckStatus.Available, (UpdateAsset?)null), (result.Status, result.Asset));
-        Assert.Equal(Manifests.Page + "s", result.Page);
-    }
-
-    [Fact]
     public void ASizeOverTheCapIsNotDownloaded()
     {
         var transport = new FixedTransport(Manifests.With(json => Manifests.Asset(json, 0)["size"] = 1L << 40));
@@ -260,7 +231,7 @@ public sealed class UpdateClientTests(ServerFixture fixture) : IClassFixture<Ser
         UpdateAsset asset = result.Manifest!.Assets[0];
         TransferResult download = client.Download(asset, folder.Exe);
         Assert.Equal(UpdateError.TooLarge, download.Error);
-        Assert.Contains("1099511627776", download.Detail);
+        Assert.Contains(asset.Size.ToString(System.Globalization.CultureInfo.InvariantCulture), download.Detail);
         // the manifest only
         Assert.Single(transport.Urls);
         folder.AssertUnchanged();

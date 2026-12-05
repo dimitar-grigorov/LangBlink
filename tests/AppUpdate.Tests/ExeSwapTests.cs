@@ -8,25 +8,18 @@ public sealed class ExeSwapTests : IDisposable
 
     public void Dispose() => folder.Dispose();
 
-    [Fact]
-    public void MovesTheDownloadInAndKeepsTheOldExe()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InstallingMovesTheCurrentExeToTheBackupEvenWithAnOlderBackup(bool olderBackup)
     {
+        if (olderBackup)
+            File.WriteAllBytes(folder.Old, "the exe of version 0.0.1"u8.ToArray());
         File.WriteAllBytes(folder.New, NewExe);
+
         Assert.True(ExeSwap.Apply(folder.Exe, out string? error), error);
         Assert.Null(error);
-        Assert.Equal(NewExe, File.ReadAllBytes(folder.Exe));
-        Assert.Equal(ExeFolder.OldExe, File.ReadAllBytes(folder.Old));
-        Assert.False(File.Exists(folder.New));
-    }
-
-    [Fact]
-    public void ReplacesAnOldExeLeftFromBefore()
-    {
-        File.WriteAllBytes(folder.Old, "the exe of version 0.0.1"u8.ToArray());
-        File.WriteAllBytes(folder.New, NewExe);
-        Assert.True(ExeSwap.Apply(folder.Exe, out string? error), error);
-        Assert.Equal(NewExe, File.ReadAllBytes(folder.Exe));
-        Assert.Equal(ExeFolder.OldExe, File.ReadAllBytes(folder.Old));
+        folder.AssertInstalled(NewExe);
     }
 
     [Fact]
@@ -67,7 +60,7 @@ public sealed class ExeSwapTests : IDisposable
     public void CleanupWaitsForAnOldExeThatIsReleasedSoon()
     {
         File.WriteAllBytes(folder.Old, ExeFolder.OldExe);
-        FileStream open = File.Open(folder.Old, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using FileStream open = File.Open(folder.Old, FileMode.Open, FileAccess.Read, FileShare.Read);
         // as the image of an exe that has just exited
         var release = new Thread(() =>
         {
@@ -75,8 +68,9 @@ public sealed class ExeSwapTests : IDisposable
             open.Dispose();
         });
         release.Start();
-        Assert.True(ExeSwap.Cleanup(folder.Exe));
+        bool cleaned = ExeSwap.Cleanup(folder.Exe);
         release.Join();
+        Assert.True(cleaned);
         Assert.False(File.Exists(folder.Old));
     }
 
@@ -94,18 +88,17 @@ public sealed class ExeSwapTests : IDisposable
     public void WaitsForADownloadThatIsReleasedSoon()
     {
         File.WriteAllBytes(folder.New, NewExe);
-        FileStream open = File.Open(folder.New, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using FileStream open = File.Open(folder.New, FileMode.Open, FileAccess.Read, FileShare.Read);
         var release = new Thread(() =>
         {
             Thread.Sleep(400);
             open.Dispose();
         });
         release.Start();
-        Assert.True(ExeSwap.Apply(folder.Exe, out string? error), error);
+        bool installed = ExeSwap.Apply(folder.Exe, out string? error);
         release.Join();
-        Assert.Equal(NewExe, File.ReadAllBytes(folder.Exe));
-        Assert.Equal(ExeFolder.OldExe, File.ReadAllBytes(folder.Old));
-        Assert.False(File.Exists(folder.New));
+        Assert.True(installed, error);
+        folder.AssertInstalled(NewExe);
     }
 
     [Fact]

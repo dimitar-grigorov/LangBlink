@@ -2,7 +2,7 @@ using LangBlink.Settings;
 
 namespace LangBlink.Tests;
 
-// Made-up steps on bags in memory; the real list is at the end.
+// Synthetic steps keep these cases independent of the current production schema version.
 public class MigrationsTests
 {
     const string Version = Migrations.VersionName, Pending = Migrations.PendingName;
@@ -89,25 +89,21 @@ public class MigrationsTests
         Migrations.Run(values, backup, [MigrationStep.None(), Counted(2), Counted(3)]);
         Assert.Equal([0, 0, 1, 1, 0], runs);
         Assert.Equal(new Dictionary<string, uint> { ["Old"] = 4, [Version] = 3 }, values.Values);
-
-        var alone = new MemoryBag { ["Opacity"] = 25 };
-        Migrations.Run(alone, backup, [MigrationStep.None()]);
-        Assert.Equal(new Dictionary<string, uint> { ["Opacity"] = 25, [Version] = 1 }, alone.Values);
     }
 
     [Fact]
-    public void PendingStepsRunInOrderAndStamp()
+    public void LaterStepsSeeEarlierChangesAndNotesFollowMigrationOrder()
     {
         values[Version] = 1;
-        values["Old"] = 4;
-        values["HoldS"] = 2;
-        values["Gone"] = 1;
+        values["Hold"] = 2;
         values["Opacity"] = 25;
         var notes = new List<string>();
-        Migrations.Run(values, backup, Steps(), notes);
-        Assert.Equal(new Dictionary<string, uint> { [Version] = 4, ["New"] = 4, ["HoldMs"] = 2000, ["Opacity"] = 25 },
-            values.Values);
-        Assert.Equal(["renamed", "removed"], notes);
+        Migrations.Run(values, backup,
+            [MigrationStep.None(), MigrationStep.Rename("Hold", "HoldS", "renamed"),
+                MigrationStep.Convert("HoldS", "HoldMs", seconds => seconds * 1000, "converted")], notes);
+
+        Assert.Equal(new Dictionary<string, uint> { [Version] = 3, ["HoldMs"] = 2000, ["Opacity"] = 25 }, values.Values);
+        Assert.Equal(["renamed", "converted"], notes);
     }
 
     [Fact]
@@ -128,7 +124,7 @@ public class MigrationsTests
     }
 
     [Fact]
-    public void AStepIsNotRepeatedAfterACrash()
+    public void RestartRepeatsTheInterruptedStepAfterTheLastCompletedVersion()
     {
         values[Version] = 1;
         values["Opacity"] = 25;

@@ -2,6 +2,7 @@ using LangBlink.Indicator;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.Shell;
+using static Windows.Win32.UI.Shell.QUERY_USER_NOTIFICATION_STATE;
 
 namespace LangBlink.Tests;
 
@@ -18,32 +19,31 @@ public class FullScreenTests
         Array.ConvertAll(FullScreen.Uncovered(targets, (QUERY_USER_NOTIFICATION_STATE)state, (HMONITOR)(nint)game),
             m => (int)(nint)m.Handle);
 
-    // the values of QUERY_USER_NOTIFICATION_STATE in shellapi.h; the bubble on the full-screen app's monitor alone
     [Theory]
-    [InlineData(0, true)]  // not asked, as with HideInFullScreen off
-    [InlineData(1, true)]  // QUNS_NOT_PRESENT: locked, or the screen saver
-    [InlineData(2, true)]  // QUNS_BUSY: a window that covers the monitor
-    [InlineData(3, false)] // QUNS_RUNNING_D3D_FULL_SCREEN
-    [InlineData(4, false)] // QUNS_PRESENTATION_MODE
-    [InlineData(5, true)]  // QUNS_ACCEPTS_NOTIFICATIONS
-    [InlineData(6, true)]  // QUNS_QUIET_TIME
-    [InlineData(7, true)]  // QUNS_APP: a full-screen Store app
-    public void OnlyAGameOrAPresentationHides(int state, bool shows) =>
+    [InlineData(0, true)]
+    [InlineData((int)QUNS_NOT_PRESENT, true)]
+    [InlineData((int)QUNS_BUSY, true)]
+    [InlineData((int)QUNS_RUNNING_D3D_FULL_SCREEN, false)]
+    [InlineData((int)QUNS_PRESENTATION_MODE, false)]
+    [InlineData((int)QUNS_ACCEPTS_NOTIFICATIONS, true)]
+    [InlineData((int)QUNS_QUIET_TIME, true)]
+    [InlineData((int)QUNS_APP, true)]
+    public void TheIndicatorHidesForGamesAndPresentations(int state, bool shows) =>
         Assert.Equal(shows ? [1] : [], Uncovered([Two[0]], state, 1));
 
     // All monitors: a game keeps the bubble off its own monitor only; presentation mode is for the whole session
     [Theory]
-    [InlineData(3, 1, new[] { 2 })]
-    [InlineData(3, 2, new[] { 1 })]
+    [InlineData((int)QUNS_RUNNING_D3D_FULL_SCREEN, 1, new[] { 2 })]
+    [InlineData((int)QUNS_RUNNING_D3D_FULL_SCREEN, 2, new[] { 1 })]
     // the game's monitor could not be read
-    [InlineData(3, 0, new int[0])]
-    [InlineData(4, 1, new int[0])]
-    [InlineData(2, 1, new[] { 1, 2 })]
+    [InlineData((int)QUNS_RUNNING_D3D_FULL_SCREEN, 0, new int[0])]
+    [InlineData((int)QUNS_PRESENTATION_MODE, 1, new int[0])]
+    [InlineData((int)QUNS_BUSY, 1, new[] { 1, 2 })]
     public void EachMonitorIsDecidedOnItsOwn(int state, int game, int[] shown) =>
         Assert.Equal(shown, Uncovered(Two, state, game));
 
     // The pointer's or the primary monitor while a game holds the other one: the bubble shows there.
     [Fact]
     public void AGameOnAnotherMonitorLeavesTheTargetAlone() =>
-        Assert.Equal([2], Uncovered([Two[1]], 3, 1));
+        Assert.Equal([2], Uncovered([Two[1]], (int)QUNS_RUNNING_D3D_FULL_SCREEN, 1));
 }

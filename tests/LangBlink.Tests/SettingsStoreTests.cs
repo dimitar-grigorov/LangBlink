@@ -16,29 +16,24 @@ public sealed class SettingsStoreTests : IDisposable
 
     public void Dispose() => scratch.Dispose();
 
-    [Fact]
-    public void AMissingKeyGivesTheDefaultsAndIsStamped()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnUnstampedKeyLoadsDefaultsAndKeepsValuesSetByHand(bool hasOverride)
     {
-        Assert.Equal("defaults", Schema.Describe(store.Load()));
-        Assert.Equal([Version], scratch.Names());
-        Assert.Equal(Migrations.Steps.Length, scratch.Value(Version));
-        Assert.False(scratch.Exists("Backup"));
-    }
-
-    [Fact]
-    public void StoredValuesLoadOverTheDefaults()
-    {
-        using (RegistryKey key = scratch.Open())
+        if (hasOverride)
         {
+            using RegistryKey key = scratch.Open();
             key.SetValue("Opacity", 25, RegistryValueKind.DWord);
-            key.SetValue("Theme", ThemeChoice.Light, RegistryValueKind.DWord);
-            key.SetValue("ShowOnWindowChange", 0, RegistryValueKind.DWord);
         }
-        Settings.Settings s = store.Load();
-        Assert.Equal(25, s.Opacity);
-        Assert.Equal(ThemeChoice.Light, s.Theme);
-        Assert.Equal(0, s.ShowOnWindowChange);
-        Assert.Equal("ShowOnWindowChange=0 Theme=1 Opacity=25", Schema.Describe(s));
+
+        Settings.Settings loaded = store.Load();
+        Assert.Equivalent(hasOverride ? new Settings.Settings { Opacity = 25 } : new Settings.Settings(),
+            loaded, strict: true);
+        Assert.Equal(Migrations.Steps.Length, scratch.Value(Version));
+        Assert.Equal(hasOverride ? ["Opacity", Version] : [Version], scratch.Names());
+        if (!hasOverride)
+            Assert.False(scratch.Exists("Backup"));
     }
 
     [Fact]
@@ -58,7 +53,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(100, s.Opacity);
         Assert.Equal(200, s.DurationMs);
         Assert.Equal(2000, s.FadeOutMs);
-        Assert.Equal(18, s.TextSize);
+        Assert.Equal(new Settings.Settings().TextSize, s.TextSize);
         Assert.Equal(IndicatorChoice.Center, s.Indicator);
     }
 
@@ -113,16 +108,6 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(7, scratch.Value("FromTheFuture"));
         Assert.Equal(30, scratch.Value("Opacity"));
         Assert.False(scratch.Exists("Backup"));
-    }
-
-    [Fact]
-    public void ValuesSetByHandWithoutAStampAreReadAndStamped()
-    {
-        using (RegistryKey key = scratch.Open())
-            key.SetValue("Opacity", 25, RegistryValueKind.DWord);
-        Assert.Equal(25, store.Load().Opacity);
-        Assert.Equal(["Opacity", Version], scratch.Names());
-        Assert.Equal(1, scratch.Value(Version));
     }
 
     [Fact]

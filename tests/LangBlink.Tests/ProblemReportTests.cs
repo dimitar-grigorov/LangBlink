@@ -45,11 +45,17 @@ public class ProblemReportTests
     [Fact]
     public void TheIssueUrlOpensTheBugFormWithTheInfoInItsFields()
     {
-        string url = ProblemReport.IssueUrl(ProblemReport.Info("0.3.1", "10.0.26100", 168, ["EN-US 04090409", "BG-BG F0030402"]));
-        Assert.Equal("https://github.com/dimitar-grigorov/LangBlink/issues/new?template=bug.yml" +
-            "&version=LangBlink%200.3.1&windows=Windows%2010.0.26100&scale=175%20%25%20%28168%20dpi%29" +
-            "&layouts=EN-US%2004090409%2C%20BG-BG%20F0030402", url);
-        // one argument for explorer.exe and the browser: nothing that ends or splits it
+        ProblemInfo expected = ProblemReport.Info("0.3.1", "10.0.26100", 168, ["EN-US 04090409", "BG-BG F0030402"]);
+        string url = ProblemReport.IssueUrl(expected);
+        var issue = new Uri(url);
+        Dictionary<string, string> fields = IssueFields(issue);
+
+        Assert.Equal(new Uri("https://github.com/dimitar-grigorov/LangBlink/issues/new"), new Uri(issue.GetLeftPart(UriPartial.Path)));
+        Assert.Equal("bug.yml", fields["template"]);
+        Assert.Equal(expected.Version, fields["version"]);
+        Assert.Equal(expected.Windows, fields["windows"]);
+        Assert.Equal(expected.Scale, fields["scale"]);
+        Assert.Equal(expected.Layouts, fields["layouts"]);
         Assert.DoesNotContain(url, c => c is '"' or ' ' or '\n' or '#');
     }
 
@@ -57,11 +63,19 @@ public class ProblemReportTests
     [Fact]
     public void TheBugFormHasTheFieldsTheUrlFills()
     {
-        string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "global.json")))
-            root = Path.GetDirectoryName(root)!;
-        string form = File.ReadAllText(Path.Combine(root, ".github", "ISSUE_TEMPLATE", "bug.yml"));
-        foreach (string id in new[] { "version", "windows", "scale", "layouts" })
-            Assert.Contains($"id: {id}\n", form.Replace("\r", ""));
+        DirectoryInfo? root = new(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "global.json")))
+            root = root.Parent;
+        Assert.NotNull(root);
+
+        var issue = new Uri(ProblemReport.IssueUrl(ProblemReport.Info("0.3.1", "10.0.26100", 168, [])));
+        Dictionary<string, string> fields = IssueFields(issue);
+        string form = File.ReadAllText(Path.Combine(root.FullName, ".github", "ISSUE_TEMPLATE", fields["template"]));
+        foreach (string field in fields.Keys.Where(key => key != "template"))
+            Assert.Contains($"id: {field}", form.Split('\n').Select(line => line.Trim()));
     }
+
+    static Dictionary<string, string> IssueFields(Uri issue) => issue.Query[1..].Split('&')
+        .Select(field => field.Split('=', 2))
+        .ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair[1]), StringComparer.Ordinal);
 }

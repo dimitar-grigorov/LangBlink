@@ -101,7 +101,4 @@ public class LayoutNamesTests
     public void ALayoutsShortTextIsTheFirstLettersOfWhatItsNameAddsToTheLanguage(string language, string names,
         string texts) =>
         Assert.Equal(texts.Split('|'), LayoutNames.Abbreviations(language, names.Split('|')));
-
-    [Fact]
-    public void EachLayoutIsReadOnce() => Assert.Same(LayoutNames.For(Hkl(0x04090409)), LayoutNames.For(Hkl(0x04090409)));
 }

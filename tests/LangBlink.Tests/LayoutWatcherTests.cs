@@ -12,7 +12,7 @@ public class LayoutWatcherTests
     static LayoutWatcher Settled() => new(W1, L1, 0);
 
     [Fact]
-    public void NeedsStableReadings()
+    public void AStableLayoutSwitchIsReportedOnce()
     {
         LayoutWatcher w = Settled();
         Assert.False(w.Observe(W1, L2, 1000));
@@ -38,15 +38,19 @@ public class LayoutWatcherTests
         Assert.True(w.Observe(W1, typewriter, 1150));
     }
 
-    [Fact]
-    public void IgnoresFlicker()
+    [Theory]
+    [InlineData((int)L1)]
+    [InlineData((int)L3)]
+    [InlineData(0)]
+    public void AnInterruptedCandidateNeedsFreshReadings(int interruption)
     {
-        LayoutWatcher w = Settled();
-        Assert.False(w.Observe(W1, L2, 1000));
-        Assert.False(w.Observe(W1, L3, 1050));
-        Assert.False(w.Observe(W1, 0, 1100));
-        Assert.False(w.Observe(W1, L2, 1150));
-        Assert.Equal(L1, w.Current);
+        LayoutWatcher watcher = Settled();
+        Assert.False(watcher.Observe(W1, L2, 1000));
+        Assert.False(watcher.Observe(W1, interruption, 1050));
+        Assert.False(watcher.Observe(W1, L2, 1100));
+        Assert.Equal(L1, watcher.Current);
+        Assert.True(watcher.Observe(W1, L2, 1150));
+        Assert.Equal(L2, watcher.Current);
     }
 
     [Fact]

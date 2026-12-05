@@ -14,22 +14,15 @@ public class UpdateScheduleTests
         Assert.Null(UpdateSchedule.NextCheck(-1, T, null, 0, null, T + 400 * Day));
     }
 
-    // Daily, weekly and monthly from the settings, 45 as a value only the registry holds.
     [Theory]
-    [InlineData(1)]
-    [InlineData(7)]
-    [InlineData(30)]
-    [InlineData(45)]
-    public void ChecksOneIntervalAfterTheLastSuccess(int days) =>
-        Assert.Equal(T + days * Day, UpdateSchedule.NextCheck(days, T, null, 0, null, T + Hour));
-
-    [Fact]
-    public void TheIntervalIsAtMost60Days()
-    {
-        Assert.Equal(T + 60 * Day, UpdateSchedule.NextCheck(60, T, null, 0, null, T + Hour));
-        Assert.Equal(T + 60 * Day, UpdateSchedule.NextCheck(61, T, null, 0, null, T + Hour));
-        Assert.Equal(T + 60 * Day, UpdateSchedule.NextCheck(1000, T, null, 0, null, T + Hour));
-    }
+    [InlineData(1, 1)]
+    [InlineData(7, 7)]
+    [InlineData(30, 30)]
+    [InlineData(45, 45)]
+    [InlineData(60, 60)]
+    [InlineData(61, 60)]
+    public void ChecksAfterTheConfiguredIntervalUpToSixtyDays(int configuredDays, int intervalDays) =>
+        Assert.Equal(T + intervalDays * Day, UpdateSchedule.NextCheck(configuredDays, T, null, 0, null, T + Hour));
 
     [Fact]
     public void ANewInstallWaitsOneFullInterval()
@@ -46,26 +39,18 @@ public class UpdateScheduleTests
     [Fact]
     public void WithoutAStampACheckIsDueNow() => Assert.Equal(T, UpdateSchedule.NextCheck(7, null, null, 0, null, T));
 
-    [Fact]
-    public void BacksOffAfterFailedChecks()
+    [Theory]
+    [InlineData(7, 1, 1)]
+    [InlineData(7, 2, 2)]
+    [InlineData(7, 3, 4)]
+    [InlineData(7, 8, 128)]
+    [InlineData(7, 9, 168)]
+    [InlineData(1, 6, 24)]
+    [InlineData(45, int.MaxValue, 1080)]
+    public void FailureBackoffDoublesUntilTheConfiguredInterval(int days, int failures, int hours)
     {
         DateTimeOffset attempt = T + 3 * Day;
-        Assert.Equal(attempt + Hour, UpdateSchedule.NextCheck(7, T, attempt, 1, null, attempt));
-        Assert.Equal(attempt + 2 * Hour, UpdateSchedule.NextCheck(7, T, attempt, 2, null, attempt));
-        Assert.Equal(attempt + 4 * Hour, UpdateSchedule.NextCheck(7, T, attempt, 3, null, attempt));
-        Assert.Equal(attempt + 8 * Hour, UpdateSchedule.NextCheck(7, T, attempt, 4, null, attempt));
-        Assert.Equal(attempt + 128 * Hour, UpdateSchedule.NextCheck(7, T, attempt, 8, null, attempt));
-    }
-
-    [Fact]
-    public void BackOffNeverPassesOneInterval()
-    {
-        DateTimeOffset attempt = T + 3 * Day;
-        Assert.Equal(attempt + 7 * Day, UpdateSchedule.NextCheck(7, T, attempt, 9, null, attempt));
-        Assert.Equal(attempt + Day, UpdateSchedule.NextCheck(1, T, attempt, 6, null, attempt));
-        // also for absurd counts
-        Assert.Equal(attempt + Day, UpdateSchedule.NextCheck(1, T, attempt, 1000, null, attempt));
-        Assert.Equal(attempt + 45 * Day, UpdateSchedule.NextCheck(45, T, attempt, int.MaxValue, null, attempt));
+        Assert.Equal(attempt + hours * Hour, UpdateSchedule.NextCheck(days, T, attempt, failures, null, attempt));
     }
 
     [Fact]
@@ -80,15 +65,15 @@ public class UpdateScheduleTests
         Assert.Equal(now, UpdateSchedule.NextCheck(7, T, now + Hour, 2, null, now));
     }
 
-    [Fact]
-    public void ARateLimitedFailureWaitsUntilTheNamedTime()
+    [Theory]
+    [InlineData(7, 1, 300, 300)]
+    [InlineData(7, 2, 300, 300)]
+    [InlineData(7, 1, 10, 60)]
+    [InlineData(1, 1, 2880, 1440)]
+    public void RetryAfterExtendsBackoffUpToTheConfiguredInterval(int days, int failures, int retryMinutes, int waitMinutes)
     {
         DateTimeOffset attempt = T + 3 * Day;
-        Assert.Equal(attempt + 5 * Hour, UpdateSchedule.NextCheck(7, T, attempt, 1, attempt + 5 * Hour, attempt));
-        Assert.Equal(attempt + 5 * Hour, UpdateSchedule.NextCheck(7, T, attempt, 2, attempt + 5 * Hour, attempt + Hour));
-        // a sooner time does not shorten the back-off, a later one does not stretch it past the interval
-        DateTimeOffset soon = attempt + TimeSpan.FromMinutes(10);
-        Assert.Equal(attempt + Hour, UpdateSchedule.NextCheck(7, T, attempt, 1, soon, attempt));
-        Assert.Equal(attempt + Day, UpdateSchedule.NextCheck(1, T, attempt, 1, attempt + 30 * Day, attempt));
+        Assert.Equal(attempt.AddMinutes(waitMinutes),
+            UpdateSchedule.NextCheck(days, T, attempt, failures, attempt.AddMinutes(retryMinutes), attempt.AddSeconds(5)));
     }
 }

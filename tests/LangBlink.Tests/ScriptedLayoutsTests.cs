@@ -8,16 +8,13 @@ public class ScriptedLayoutsTests
     static readonly nint BG = ScriptedLayouts.LayoutOf(Bulgarian), EN = ScriptedLayouts.LayoutOf(English),
         DE = ScriptedLayouts.LayoutOf(German);
 
-    [Fact]
-    public void ALanguageGetsItsOwnLayout() => Assert.Equal(0x04020402, BG);
-
     // two layouts of one language by KLID: the handles Windows gives them, which stand in for its list
     [Fact]
     public void ALayoutNamedByItsKlidGetsItsHandle()
     {
         var script = new ScriptedLayouts([English, Bulgarian, Bulgarian], 300, 3, [0, 0x00040402, 0x00000402]);
         nint phonetic = unchecked((int)0xF0AF0402);
-        Assert.Equal(BG, script.Read(1000, out _));
+        Assert.Equal((nint)0x04020402, script.Read(1000, out _));
         Assert.Equal(EN, script.Read(1300, out _));
         Assert.Equal(phonetic, script.Read(1600, out _));
         Assert.Equal(BG, script.Read(1900, out _));

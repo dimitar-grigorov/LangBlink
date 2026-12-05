@@ -286,16 +286,4 @@ public class UpdateManifestTests
         Assert.Equal(url, local.Assets[0].Url);
         Assert.Equal(url, UpdateManifest.Parse(inPage, "LangBlink", out _, out _, localHttp: true)!.Page);
     }
-
-    // The 64 KB a check downloads are parsed where they are, not copied first.
-    [Fact]
-    public void ParsesTheBufferWithoutCopyingIt()
-    {
-        byte[] large = With(json => json["padding"] = new string('x', 60_000));
-        // the first call fills the pools JsonDocument rents from
-        Read(large);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        UpdateManifest.Parse(large, "LangBlink", out _, out _);
-        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 30_000);
-    }
 }

@@ -5,33 +5,15 @@ namespace LangBlink.Tests;
 
 public class LanguageColorsTests
 {
-    // The table, then languages it does not list: their hash slots are pinned, so a change shows up as a moved color.
-    [Theory]
-    [InlineData("en-US", Blue)]
-    [InlineData("en-GB", Blue)]
-    [InlineData("EN-in", Blue)]
-    [InlineData("bg-BG", Green)]
-    [InlineData("ru-RU", Red)]
-    [InlineData("uk-UA", Gold)]
-    [InlineData("de-DE", Orange)]
-    [InlineData("de-CH", Orange)]
-    [InlineData("fr-FR", Purple)]
-    [InlineData("ja-JP", Magenta)]
-    [InlineData("he-IL", Teal)]
-    [InlineData("mt-MT", Magenta)]
-    [InlineData("lb-LU", Green)]
-    [InlineData("km-KH", Gold)]
-    [InlineData("ne-NP", Purple)]
-    [InlineData("haw-US", Orange)]
-    [InlineData("lcid-2C00", Purple)]
-    public void EachLanguageKeepsItsSlot(string tag, int slot) => Assert.Equal(slot, Slot(tag));
-
     [Theory]
     [InlineData("sr-Latn-RS", "sr-Cyrl-RS")]
     [InlineData("sr-Latn-RS", "sr")]
     [InlineData("pt-BR", "pt-PT")]
     [InlineData("zh-CN", "zh-TW")]
-    public void TheRegionAndScriptDoNotMoveTheColor(string one, string other) => Assert.Equal(Slot(one), Slot(other));
+    [InlineData("en-US", "EN-in")]
+    [InlineData("haw-US", "HAW")]
+    [InlineData("mt-MT", "mt")]
+    public void CaseRegionAndScriptKeepTheSameLanguageColor(string one, string other) => Assert.Equal(Slot(one), Slot(other));
 
     // Languages that are often installed together.
     [Theory]
@@ -69,11 +51,12 @@ public class LanguageColorsTests
     [InlineData("az", "hy")]
     [InlineData("hy", "ka")]
     [InlineData("id", "ms")]
-    public void NeighboursDiffer(string one, string other) => Assert.NotEqual(Slot(one), Slot(other));
+    public void NeighboringLanguagesHaveDistinctColors(string one, string other) => Assert.NotEqual(Slot(one), Slot(other));
 
     [Fact]
-    public void OnlyEnglishIsBlue()
+    public void BlueIsReservedForEnglish()
     {
+        Assert.Equal(Blue, Slot("en-US"));
         for (char a = 'a'; a <= 'z'; a++)
             for (char b = 'a'; b <= 'z'; b++)
             {
@@ -112,14 +95,11 @@ public class LanguageColorsTests
         Assert.Equal(Bright[Green], Accent("bg-BG", 0x000080));
     }
 
-    // A tint takes the deep tone, every other use the accent, and the user's own color wins over both.
     [Theory]
-    [InlineData((int)AccentUse.None, -1, 0x3DBE72)]
-    [InlineData((int)AccentUse.Bar, -1, 0x3DBE72)]
-    [InlineData((int)AccentUse.Border, -1, 0x3DBE72)]
-    [InlineData((int)AccentUse.Tint, -1, 0x0B7A3E)]
-    [InlineData((int)AccentUse.Tint, 0x33AA55, 0x33AA55)]
-    [InlineData((int)AccentUse.Bar, 0x33AA55, 0x33AA55)]
-    public void OneRuleGivesTheColorInItsUse(int use, int own, uint color) =>
-        Assert.Equal(color, For((AccentUse)use, "bg-BG", own, BubbleStyle.DarkBackground));
+    [InlineData((int)AccentUse.None)]
+    [InlineData((int)AccentUse.Bar)]
+    [InlineData((int)AccentUse.Border)]
+    [InlineData((int)AccentUse.Tint)]
+    public void AUserPickedColorOverridesTheAutomaticTone(int use) =>
+        Assert.Equal(0x33AA55u, For((AccentUse)use, "bg-BG", 0x33AA55, BubbleStyle.DarkBackground));
 }

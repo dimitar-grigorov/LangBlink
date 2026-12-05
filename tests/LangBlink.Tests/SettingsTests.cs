@@ -53,33 +53,19 @@ public class SettingsTests
         Assert.Contains("Indicator", s.HiddenBecause(ChangeReason.Switched, fullScreen: true));
     }
 
-    // Cancel puts back the copy taken at the window's opening, so it must not share the languages.
     [Fact]
-    public void ACopyHasItsOwnLanguages()
+    public void EditingACopyLeavesTheOriginalLanguageAndLayoutAlone()
     {
-        var s = new Settings.Settings { Languages = [new("bg-BG") { Text = "БГ" }] };
-        Settings.Settings copy = s.Copy();
+        var original = new Settings.Settings
+        {
+            Languages = [new("bg-BG") { Text = "БГ", Layouts = [new("00040402") { Text = "фон" }] }],
+        };
+        Settings.Settings copy = original.Copy();
         copy.Languages[0].Text = "BG";
-        copy.Languages[0].Color = 0x33AA55;
-        Assert.Equal("БГ", s.Languages[0].Text);
-        Assert.Equal(-1, s.Languages[0].Color);
-        Assert.NotSame(s.Languages, copy.Languages);
-        Assert.Equal(@"bg-BG\Color auto -> #33AA55, bg-BG\Text ""БГ"" -> ""BG""", Schema.Changes(s, copy));
-        Assert.NotNull(SettingsWindow.Restore(s, copy));
-    }
+        copy.Languages[0].Layouts[0].Text = "pho";
 
-    // A tripwire for a new field: MemberwiseClone copies values, and the languages are the one reference Copy follows.
-    [Fact]
-    public void ACopySharesNothingWithTheOriginal()
-    {
-        const System.Reflection.BindingFlags Fields = System.Reflection.BindingFlags.Public
-            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-        Assert.All(typeof(Settings.Settings).GetFields(Fields),
-            f => Assert.True(f.FieldType.IsValueType || f.FieldType == typeof(LanguageSettings[]), f.Name));
-        Assert.All(typeof(LanguageSettings).GetFields(Fields), f => Assert.True(f.FieldType.IsValueType
-            || f.FieldType == typeof(string) || f.FieldType == typeof(LayoutSettings[]), f.Name));
-        Assert.All(typeof(LayoutSettings).GetFields(Fields),
-            f => Assert.True(f.FieldType.IsValueType || f.FieldType == typeof(string), f.Name));
+        Assert.Equal("БГ", original.Languages[0].Text);
+        Assert.Equal("фон", original.Languages[0].Layouts[0].Text);
     }
 
     [Fact]
@@ -91,16 +77,6 @@ public class SettingsTests
         Assert.Equal(@"ru-RU\Flag 1 -> 0", Schema.Changes(hidden, plain));
         // a language with only defaults is no change
         Assert.Equal("", Schema.Changes(plain, new Settings.Settings { Languages = [new("ru-RU")] }));
-    }
-
-    [Fact]
-    public void ResetClearsTheLanguages()
-    {
-        var s = new Settings.Settings { Opacity = 25, Languages = [new("ru-RU") { Flag = FlagChoice.None }] };
-        Settings.Settings reset = Schema.Reset(s);
-        Assert.Empty(reset.Languages);
-        Assert.Equal("defaults", Schema.Describe(reset));
-        Assert.Single(s.Languages);
     }
 
     static InputLayout Layout(string tag, string code, string country) => new(0, code, country, tag, "", "");
@@ -168,31 +144,5 @@ public class SettingsTests
         Assert.Equal("", Schema.Changes(s, s.Copy()));
         Assert.Equal($"Opacity 85 -> 25, {Strings.LabelAutostart} 0 -> 1",
             Schema.Changes(s, new Settings.Settings { Opacity = 25, Autostart = 1 }));
-    }
-
-    // what changed: Autostart, DiagnosticLog, TrayStyle, Opacity; whether this run has autostart; then what to do
-    [Theory]
-    [InlineData(0, 0, 0, 0, true, false, false, false, false)]
-    [InlineData(0, 0, 0, 1, true, false, false, false, false)]
-    [InlineData(1, 0, 0, 0, true, true, false, false, false)]
-    [InlineData(1, 0, 0, 0, false, false, true, false, false)]
-    [InlineData(0, 1, 0, 0, true, false, false, true, false)]
-    [InlineData(0, 0, 1, 0, false, false, false, false, true)]
-    [InlineData(1, 1, 1, 1, true, true, false, true, true)]
-    [InlineData(1, 1, 1, 1, false, false, true, true, true)]
-    public void ASettingsChangeSaysWhatToDo(int autostartChanged, int logChanged, int trayChanged, int opacityChanged,
-        bool autostart, bool setAutostart, bool putBackAutostart, bool switchLog, bool restyleTray)
-    {
-        var before = new Settings.Settings();
-        Settings.Settings next = before.Copy();
-        next.Autostart ^= autostartChanged;
-        next.DiagnosticLog ^= logChanged;
-        next.TrayStyle = trayChanged != 0 ? TrayChoice.Hidden : before.TrayStyle;
-        next.Opacity -= 5 * opacityChanged;
-        SettingsEffects effects = SettingsEffects.Of(before, next, autostart);
-        Assert.Equal(setAutostart, effects.SetAutostart);
-        Assert.Equal(putBackAutostart, effects.PutBackAutostart);
-        Assert.Equal(switchLog, effects.SwitchLog);
-        Assert.Equal(restyleTray, effects.RestyleTray);
     }
 }

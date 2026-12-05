@@ -26,7 +26,7 @@ public sealed class RegistryTests : IDisposable
     [Fact]
     public void ReadsOnlyDwords()
     {
-        using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Key))
+        using (var k = scratch.Open())
             k.SetValue("Opacity", "25");
         Assert.False(new Platform.Registry(Key).TryRead("Opacity", out uint value));
         Assert.Equal(0u, value);
@@ -35,11 +35,11 @@ public sealed class RegistryTests : IDisposable
     [Fact]
     public void ReadsTheMachineKeyWhenAsked()
     {
-        var version = new Platform.Registry(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", machine: true);
-        Assert.True(version.TryReadString("CurrentBuildNumber", out string build));
-        Assert.True(int.Parse(build) >= 10240);
-        Assert.True(version.TryRead("CurrentMajorVersionNumber", out uint major));
-        Assert.Equal(10u, major);
-        Assert.False(new Platform.Registry(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion").TryReadString("CurrentBuildNumber", out _));
+        const string path = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+        const string name = "CurrentBuildNumber";
+        using var machine = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(path);
+        string expected = Assert.IsType<string>(machine?.GetValue(name));
+        Assert.True(new Platform.Registry(path, machine: true).TryReadString(name, out string build));
+        Assert.Equal(expected, build);
     }
 }
