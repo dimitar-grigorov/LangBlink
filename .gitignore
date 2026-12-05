@@ -5,3 +5,11 @@ obj/
 *.user
 TestResults/
 node_modules/
+
+# Internal working notes, kept on disk only
+CLAUDE.md
+.claude/
+docs/ROADMAP.md
+REVIEW-*.md
+PROMPT-*.md
+reference/
