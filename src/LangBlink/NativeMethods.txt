@@ -232,8 +232,6 @@ WM_ENDSESSION
 ENDSESSION_CLOSEAPP
 NIN_BALLOONUSERCLICK
 SystemTimeToTzSpecificLocalTime
-FileTimeToSystemTime
-GetSystemTimeAsFileTime
 OpenClipboard
 EmptyClipboard
 SetClipboardData

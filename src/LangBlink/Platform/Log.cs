@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Windows.Win32.Foundation;
 using Windows.Win32.Storage.FileSystem;
@@ -37,12 +38,16 @@ internal static unsafe class Log
         return path is null ? null : Path.GetDirectoryName(Path.GetFullPath(path));
     }
 
-    // The last line before the process ends, written while the log is off too: then to the default log file.
-    public static void Crash(string text)
+    // For an exception that reaches a window procedure, a callback or a worker thread: the runtime would end the
+    // process without a word. The line goes to the default log file while the log is off.
+    [DoesNotReturn]
+    public static void FailFast(string where, Exception e)
     {
+        string text = CrashText(where, e);
         lock (gate)
             file ??= App is null ? null : Paths.DefaultLogFile(App);
         Line(text);
+        Environment.FailFast(text, e);
     }
 
     // The exe has no stack trace data, so the line names the code addresses the exception passed, as offsets into

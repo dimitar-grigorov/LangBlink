@@ -93,9 +93,9 @@ public sealed class NetworkFaultTests(ServerFixture fixture) : IClassFixture<Ser
     [Fact]
     public void ACertificateNobodyTrustsIsRefused()
     {
-        // ERROR_WINHTTP_SECURE_FAILURE
+        // ERROR_WINHTTP_SECURE_FAILURE; now and then WinHTTP reports the aborted handshake as CANNOT_CONNECT instead
         (_, TimeSpan took) = CheckFails(Server.TlsUrl("/update.json"), Long, UpdateError.Network,
-            @"^WinHttpSendRequest: .+ \(12175\)$");
+            @"^WinHttpSendRequest: .+ \((12175|12029)\)$");
         Assert.InRange(took, TimeSpan.Zero, AtOnce);
     }
 

@@ -18,10 +18,7 @@ internal static class Worker
             }
             catch (Exception e)
             {
-                // the runtime would end the process here without a word, as in a window procedure
-                string text = Log.CrashText($"the worker {name}", e);
-                Log.Crash(text);
-                Environment.FailFast(text, e);
+                Log.FailFast($"the worker {name}", e);
             }
             // fails only when the window is gone, as at exit, and then nobody waits
             PostMessage(window, doneMessage, default, default);

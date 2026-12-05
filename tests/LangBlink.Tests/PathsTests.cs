@@ -9,7 +9,6 @@ public class PathsTests
     {
         Assert.Equal("LangBlink", Paths.AppName(null));
         Assert.Equal("LangBlink.test", Paths.AppName("test"));
-        Assert.Equal(@"Software\LangBlink.test", Platform.Registry.ForApp(Paths.AppName("test")).Key);
     }
 
     [Fact]

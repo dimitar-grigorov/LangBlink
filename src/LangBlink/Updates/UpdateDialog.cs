@@ -8,7 +8,6 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Updates;
 
-// One page of the update dialog: what it says and which buttons it has.
 internal sealed class DialogPage
 {
     public required string Instruction { get; init; }
@@ -30,11 +29,9 @@ internal sealed class DialogPage
 // Show has finished by then. While it shows, Show navigates it to the next page.
 internal sealed unsafe class UpdateDialog
 {
-    // tools/WinTest presses them with TDM_CLICK_BUTTON.
-    public const int IdCancel = 2, IdUpdate = 100, IdNotNow = 101, IdTryAgain = 102, IdOpenPage = 103;
+    // tools/WinTest presses them with TDM_CLICK_BUTTON. IdTryAgain downloads again, IdCheckAgain checks again.
+    public const int IdCancel = 2, IdUpdate = 100, IdNotNow = 101, IdTryAgain = 102, IdOpenPage = 103, IdCheckAgain = 104;
     public const int ProgressRange = 1000;
-    // The id the C# compiler gives the ApplicationIcon among the exe's resources, as in Window.
-    const ushort AppIconId = 32512;
     // The progress text's buffer, so that the dialog never holds a freed one.
     const int ProgressChars = 128;
 
@@ -149,7 +146,6 @@ internal sealed unsafe class UpdateDialog
         return null;
     }
 
-    // On the progress page: the bar and the text.
     public void Progress(int position, string text)
     {
         if (hwnd.IsNull || page is not { Progress: true })
@@ -188,7 +184,7 @@ internal sealed unsafe class UpdateDialog
             pfCallback = &Callback,
             lpCallbackData = self,
         };
-        config.Anonymous1.pszMainIcon = next.Warning ? TD_WARNING_ICON : (char*)AppIconId;
+        config.Anonymous1.pszMainIcon = next.Warning ? TD_WARNING_ICON : (char*)Window.AppIconId;
         if (next.Progress)
             SetProgressText(next.Content);
         var buttons = (TASKDIALOG_BUTTON*)Alloc(next.Buttons.Length * sizeof(TASKDIALOG_BUTTON));
@@ -229,10 +225,7 @@ internal sealed unsafe class UpdateDialog
         }
         catch (Exception e)
         {
-            // as in a window procedure: the runtime would end the process without a word
-            string text = Log.CrashText($"the update dialog, notification {msg}", e);
-            Log.Crash(text);
-            Environment.FailFast(text, e);
+            Log.FailFast($"the update dialog, notification {msg}", e);
             return default;
         }
     }

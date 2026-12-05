@@ -50,8 +50,8 @@ internal static class UpdatePages
         Instruction = Strings.CheckFailedTitle,
         Content = why,
         Details = detail is null ? null : Plain(detail, int.MaxValue),
-        Buttons = [(UpdateDialog.IdTryAgain, Strings.ButtonTryAgain), (UpdateDialog.IdCancel, Strings.ButtonClose)],
-        DefaultButton = UpdateDialog.IdTryAgain,
+        Buttons = [(UpdateDialog.IdCheckAgain, Strings.ButtonTryAgain), (UpdateDialog.IdCancel, Strings.ButtonClose)],
+        DefaultButton = UpdateDialog.IdCheckAgain,
         Warning = true,
     };
 
@@ -81,7 +81,6 @@ internal static class UpdatePages
         return $"{tenths / 10}.{tenths % 10} MB";
     }
 
-    // How far the download is, from 0 to UpdateDialog.ProgressRange.
     public static int Position(long received, long total) =>
         total <= 0 ? 0 : (int)Math.Clamp(received * UpdateDialog.ProgressRange / total, 0, UpdateDialog.ProgressRange);
 }

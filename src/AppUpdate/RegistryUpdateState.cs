@@ -12,8 +12,6 @@ public sealed unsafe class RegistryUpdateState(string key) : IUpdateState
     const string LastCheckName = "LastUpdateCheck", NotifiedName = "NotifiedVersion", LastVersionName = "LastVersion";
     // the longest AppVersion, 2147483647.2147483647.2147483647
     const int MaxVersionChars = 32;
-    // 9999-12-31T23:59:59Z, the last second DateTimeOffset holds
-    const ulong MaxUnixSeconds = 253_402_300_799;
 
     // Unix seconds in a QWORD.
     public DateTimeOffset? LastCheck
@@ -25,7 +23,7 @@ public sealed unsafe class RegistryUpdateState(string key) : IUpdateState
             WIN32_ERROR result;
             fixed (char* k = key, n = LastCheckName)
                 result = RegGetValue(HKEY.HKEY_CURRENT_USER, k, n, REG_ROUTINE_FLAGS.RRF_RT_REG_QWORD, null, &seconds, &size);
-            return result == WIN32_ERROR.NO_ERROR && seconds <= MaxUnixSeconds
+            return result == WIN32_ERROR.NO_ERROR && seconds <= UtcTime.MaxUnixSeconds
                 ? DateTimeOffset.FromUnixTimeSeconds((long)seconds)
                 : null;
         }

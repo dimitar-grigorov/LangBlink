@@ -147,7 +147,7 @@ public class UpdateFlowTests
     [InlineData(@"C:\Users\a\AppData\Local\Programs\LangBlink\", @"C:\Users\a\AppData\Local\Programs\LangBlink\sub\LangBlink.exe", false)]
     [InlineData("", @"C:\LangBlink.exe", false)]
     public void OnlyTheInstalledCopyRecordsItsVersion(string installLocation, string exe, bool installed) =>
-        Assert.Equal(installed, UpdateController.IsInstalledCopy(installLocation, exe));
+        Assert.Equal(installed, InstalledCopy.Matches(installLocation, exe));
 
     // A test profile without --update-url never reaches the release host, not even by "Check now".
     [Theory]

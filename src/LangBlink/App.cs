@@ -10,17 +10,16 @@ using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.Shell;
 using Windows.Win32.UI.WindowsAndMessaging;
+using static LangBlink.Messages;
 using static Windows.Win32.PInvoke;
 
 namespace LangBlink;
 
 // Owns the parts and wires them together on the UI thread, behind a hidden window.
-internal sealed unsafe class App(string appName) : Window
+internal sealed unsafe class App(string appName) : Window, IUpdateHost
 {
-    const uint WM_APP_TRAY = WM_APP + 1;
     // NIN_SELECT | NINF_KEY in shellapi.h, which the metadata lacks
     const uint NIN_KEYSELECT = NIN_SELECT | NINF_KEY;
-    const nuint TimerPoll = 1, TimerRetry = 2;
 
     readonly uint taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     readonly Activity activity = new();
@@ -78,9 +77,7 @@ internal sealed unsafe class App(string appName) : Window
             Log.Line($"scripted layouts in place of the real ones: {script.Count} switches, every {script.EveryMs} ms");
         }
         StartWatching();
-        updates = new UpdateController(Hwnd, store.StateKey, BuildInfo.Version, cmd.UpdateUrl,
-            online: cmd.Profile is null || cmd.UpdateUrl is not null, cmd.RestartArguments(), () => settings,
-            () => settingsWindow.Hwnd, Away, () => tray!.Added, NotifyUpdate, Quit);
+        updates = new UpdateController(this, store.StateKey, cmd);
         AddTray("at start");
         if (!tray.Hidden && !tray.FromExe)
             Log.Line("the exe has no icon resource; the tray shows the system's application icon");
@@ -88,7 +85,9 @@ internal sealed unsafe class App(string appName) : Window
         if (!activity.LockMessages)
             StartRetries();
         Schedule();
-        NoticeUpdate(cmd.Profile is null);
+        // after an update the tray says so once
+        if (updates.RecordVersion(installedCopy: cmd.Profile is null) is { } from)
+            tray.Notify(Strings.UpdatedTitle(BuildInfo.Version), Strings.UpdatedText(from.ToString(), notes));
         updates.Start();
         if (Welcome.Due(cmd, store.State.TryRead(Welcome.ShownName, out uint shown) && shown != 0))
             ShowWelcome();
@@ -118,10 +117,10 @@ internal sealed unsafe class App(string appName) : Window
             case WM_TIMER when wp.Value == TimerRetry:
                 Retry();
                 return default;
-            case WM_TIMER when wp.Value == UpdateController.TimerUpdate:
+            case WM_TIMER when wp.Value == TimerUpdate:
                 updates!.OnTimer();
                 return default;
-            case UpdateController.WM_APP_UPDATE or UpdateController.WM_APP_PROGRESS or UpdateController.WM_APP_DIALOG:
+            case WM_APP_UPDATE or WM_APP_PROGRESS or WM_APP_DIALOG:
                 updates!.OnMessage(msg, wp.Value);
                 return default;
             // The Restart Manager asks with ENDSESSION_CLOSEAPP and closes with WM_ENDSESSION, then WM_CLOSE; the
@@ -193,32 +192,22 @@ internal sealed unsafe class App(string appName) : Window
         Log.Enable(path);
     }
 
-    // After an update the tray says so once; a first start only records the version. installed: no profile, so the
-    // uninstall entry may be the one of this copy.
-    void NoticeUpdate(bool installed)
-    {
-        IUpdateState state = updates!.State;
-        AppVersion? last = state.LastVersion;
-        AppVersion.TryParse(BuildInfo.Version, out AppVersion running);
-        if (last == running)
-            return;
-        state.LastVersion = running;
-        if (installed && Environment.ProcessPath is string exe)
-            updates.RecordVersion(exe);
-        if (last is not { } from)
-            return;
-        updateNotice = false;
-        tray!.Notify(Strings.UpdatedTitle(BuildInfo.Version), Strings.UpdatedText(from.ToString(), notes));
-    }
+    Settings.Settings IUpdateHost.Settings => settings;
 
-    void NotifyUpdate(string title, string text)
+    HWND IUpdateHost.DialogOwner => settingsWindow.Hwnd;
+
+    // An update installed without asking restarts the app only then.
+    bool IUpdateHost.Away => activity.Locked || activity.DisplayOff || Activity.InputIdleMs() >= Tuning.IdleAfterMs;
+
+    bool IUpdateHost.TrayShown => tray!.Added;
+
+    void IUpdateHost.Notify(string title, string text)
     {
         updateNotice = true;
         tray!.Notify(title, text);
     }
 
-    // An update installed without asking restarts the app only then.
-    bool Away() => activity.Locked || activity.DisplayOff || Activity.InputIdleMs() >= Tuning.IdleAfterMs;
+    void IUpdateHost.Quit(string from) => Quit(from);
 
     // Recorded as soon as the window is open, so that a crash later does not show it again.
     void ShowWelcome()

@@ -173,7 +173,7 @@ public class UpdateManifestTests
     [InlineData("0001-01-01T00:00:00Z", 1, 1, 1, 0, 0, 0)]
     public void PublishedIsInUtc(string text, int year, int month, int day, int hour, int minute, int second)
     {
-        Assert.True(UpdateManifest.TryParseUtc(text, out DateTimeOffset time));
+        Assert.True(UtcTime.TryParseUtc(text, out DateTimeOffset time));
         Assert.Equal(new DateTimeOffset(year, month, day, hour, minute, second, TimeSpan.Zero), time);
         Assert.Equal(TimeSpan.Zero, time.Offset);
     }
@@ -197,7 +197,7 @@ public class UpdateManifestTests
     [InlineData("2026-12-20T09:30:60Z")]
     [InlineData("2026-12-2OT09:30:00Z")]
     [InlineData("+026-12-20T09:30:00Z")]
-    public void PublishedRefusesOtherForms(string text) => Assert.False(UpdateManifest.TryParseUtc(text, out _));
+    public void PublishedRefusesOtherForms(string text) => Assert.False(UtcTime.TryParseUtc(text, out _));
 
     // The fake server's nohash mode is the sha256 row.
     [Theory]

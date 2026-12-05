@@ -9,9 +9,6 @@ namespace LangBlink.Platform;
 // so no handle stays open. machine: under HKEY_LOCAL_MACHINE, for TryRead and TryReadString only.
 internal sealed unsafe class Registry(string key, bool machine = false)
 {
-    // HKCU\Software\LangBlink, or HKCU\Software\LangBlink.<profile> under a profile.
-    public static Registry ForApp(string appName) => new(@"Software\" + appName);
-
     public string Key => key;
 
     HKEY Root => machine ? HKEY.HKEY_LOCAL_MACHINE : HKEY.HKEY_CURRENT_USER;

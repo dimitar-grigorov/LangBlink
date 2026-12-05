@@ -77,6 +77,7 @@ public class UpdatePagesTests
             UpdatePages.InstallFailed("Why.", null, canRetry: false).Buttons.Select(b => b.Id));
         DialogPage check = UpdatePages.CheckFailed("Why.", null);
         Assert.Equal(Strings.CheckFailedTitle, check.Instruction);
+        Assert.Equal([UpdateDialog.IdCheckAgain, UpdateDialog.IdCancel], check.Buttons.Select(b => b.Id));
         Assert.Null(check.Details);
     }
 

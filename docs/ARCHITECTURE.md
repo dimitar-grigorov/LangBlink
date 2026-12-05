@@ -28,6 +28,7 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
   Program.cs                  Main: hardening, command line, single instance
   App.cs                      owns the parts, the hidden window and its message dispatch
   Tuning.cs                   internal constants: poll cadence, settle time, fade step, retries
+  Messages.cs                 the hidden window's own message and timer ids, one table
   Strings.cs                  every text the user sees
   Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, CommandLine, Instance, Bmp,
                               WindowsTheme, Shell, Clipboard; Worker (step 12)
@@ -37,7 +38,8 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
   Tray/                       TrayIcon, TrayMenu; TrayArt (step 16)
   Settings/                   Settings, Schema, SettingsStore, Migrations, Autostart; SettingsWindow,
                               SettingsForm, WelcomeBar, ProblemReport
-  Updates/                    UpdateController, UpdateDialog (step 12)
+  Updates/                    UpdateController (with IUpdateHost), UpdateFlow, UpdateDialog, UpdatePages,
+                              InstalledCopy
   Assets/                     app.ico, app.manifest, flags.bin
 src/AppUpdate/                the reusable update client library (net10.0), no reference to LangBlink
 tests/LangBlink.Tests/        xUnit, pure logic and the renderer
@@ -433,6 +435,7 @@ package.
 | `IUpdateTransport`, `WinHttpTransport` | One GET that hands the body to a callback, with a size cap, deadline, progress and cancel. WinHTTP with the system proxy (none for loopback); plain http only to loopback; redirects to https, or from loopback to plain http on loopback, at most 10. It reads what has arrived, so bytes that trickle cannot hold it past the deadline, and a body short of its `Content-Length` is a network failure |
 | `UpdateSource` | The manifest URL: `GitHub(owner, repo)`, `Url(https)`; `GitLab(host, project, token)` with its request header comes with step 18. `IsLocal` says the manifest is on loopback, which alone lets the URLs inside it be plain http to loopback |
 | `IUpdateState`, `RegistryUpdateState` | Last check, notified version, last run version |
+| `UtcTime` | The clock (`UtcTime.Now`, public, from `GetSystemTimeAsFileTime`), the protocol's UTC form and HTTP's IMF-fixdate, without the parts of `DateTimeOffset` that bring `TimeZoneInfo` or leap-second code |
 | `UpdateClient` | `Check()` returns up to date, available, or failed with a reason, and the page to offer (the manifest's, else the app's own releases page given to the constructor); `Download()` refuses a declared size over the cap (100 MB by default), replaces a leftover `.new`, writes `.new` and checks its size and SHA-256 (BCrypt) while writing |
 | `ExeSwap` | `Apply()` renames the running exe to `.old`, moves `.new` in (for about a second while another program holds it), rolls back on failure and names a `.new` it could not delete; `Cleanup()` removes leftovers |
 | `UpdatePolicy` | Pure, for automatic checks: given state, settings and a check result, what to do: nothing, announce once, install silently; a version whose silent install failed is announced once instead. A manual check always answers |
@@ -444,15 +447,21 @@ calls them inline and may install silently.
 
 `UpdateController` owns the random 1 to 5 minute wait after start and the hourly tick, starts `Platform/Worker`
 (one plain thread per check or download), receives its result as a posted message and swaps on the UI thread so an
-exit cannot cut it in half. Every decision is `UpdateFlow.Next(event, view)`, a pure function with a table test.
+exit cannot cut it in half. Every decision is `UpdateFlow.Next(event, view)`, a pure function with a table test,
+and `Carry` carries out every step it returns; a failed download and a failed swap take one path, to the error page
+or, after a try without asking, to the announcement. The controller reaches the app only through `IUpdateHost`
+(settings, the dialog's owner, away, tray shown, notify, quit), which `App` implements; its message and timer ids
+are in `Messages`. `InstalledCopy` keeps the uninstall entry's `DisplayVersion`, and the controller's
+`RecordVersion` gives `App` the version an update replaced, for the tray's "Updated" notice.
 `UpdateDialog` is one task dialog moved between `UpdatePages`: the question ("Update and restart", "Not now", a
-link to what is new), the download with progress and Cancel, the error with "Try again" and the release page, and
-a manual check's answer. Notes are plain text, cut at 600 characters, `<` made harmless; a link opens only the
-manifest's `page`. The dialog opens from a message of its own (`WM_APP_DIALOG`), never inside the handler that asked
-for it, so no code runs after a nested modal loop; while it shows, a request for the settings window brings it to
-the front instead, and while the settings window is open the dialog is owned by it. A manual check always answers
-in the dialog, "Update and restart" the default. An automatic one asks once per version and takes no focus: a tray
-notification, whose click opens the question, and the tray menu's line. With the tray icon hidden the question
+link to what is new), the download with progress and Cancel, the error with "Try again" and the release page, a
+failed check with a "Try again" of its own button id, and a manual check's answer. Notes are plain text, cut at
+600 characters, `<` made harmless; a link opens only the manifest's `page`. The dialog opens from a message of its
+own (`WM_APP_DIALOG`), never inside the handler that asked for it, so no code runs after a nested modal loop;
+while it shows, a request for the settings window brings it to the front instead, and while the settings window is
+open the dialog is owned by it. A manual check always answers in the dialog, "Update and restart" the default.
+An automatic one asks once per version and takes no focus: a tray notification, whose click opens the question,
+and the tray menu's line. With the tray icon hidden the question
 opens on its own only after 10 s without input (`Tuning.UpdateAskIdleMs`) and outside full screen, presentation
 and quiet hours (`SHQueryUserNotificationState`), with "Not now" the default and no access key on the action
 button. "Install updates without asking" swaps when the user is away (locked, display
@@ -472,9 +481,9 @@ comctl32 and uxtheme (only the settings window needs these two) are delay-loaded
 flag, so their first call must come after `Main` restricted the search. comctl32 still finds version 6 through the
 manifest.
 
-An exception that reaches a window procedure is written to the log, to the default log file even when the log is
-off, and the process ends with `Environment.FailFast`. Without that line it would end without a word: the exe
-carries no stack trace data.
+An exception that reaches a window procedure, the update dialog's callback or a worker thread goes to
+`Log.FailFast`: written to the log, to the default log file even when the log is off, and the process ends with
+`Environment.FailFast`. Without that line it would end without a word: the exe carries no stack trace data.
 
 ```
 LangBlink.exe [--settings | --exit] [--log [file]]

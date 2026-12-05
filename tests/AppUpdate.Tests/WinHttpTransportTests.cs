@@ -202,7 +202,7 @@ public sealed class WinHttpTransportTests(ServerFixture fixture) : IClassFixture
     [InlineData("Fri, 31 Dec 9999 23:59:59 GMT", "9999-12-31T23:59:59Z")]
     public void ReadsAnImfFixdate(string text, string time)
     {
-        Assert.True(WinHttpTransport.TryParseHttpDate(text, out DateTimeOffset parsed));
+        Assert.True(UtcTime.TryParseHttpDate(text, out DateTimeOffset parsed));
         Assert.Equal(Utc(time), parsed);
     }
 
@@ -218,5 +218,5 @@ public sealed class WinHttpTransportTests(ServerFixture fixture) : IClassFixture
     [InlineData("Sun, 06 Nov 1994 24:00:00 GMT")]
     [InlineData("Sun, 06 Nov 1994 08:49:60 GMT")]
     [InlineData("Sun, 06 Nov 0000 08:49:37 GMT")]
-    public void ReadsNoOtherForm(string text) => Assert.False(WinHttpTransport.TryParseHttpDate(text, out _));
+    public void ReadsNoOtherForm(string text) => Assert.False(UtcTime.TryParseHttpDate(text, out _));
 }

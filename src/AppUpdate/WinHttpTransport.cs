@@ -13,8 +13,6 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
     // The longest wait for one step (connecting, sending, the headers, a part of the body), within the transfer's limit.
     const int StepMs = 30_000;
     const int BufferBytes = 16 * 1024;
-    // 9999-12-31T23:59:59Z, the last second DateTimeOffset holds.
-    const long MaxUnixSeconds = 253_402_300_799;
 
     public TransferResult Get(string url, long maxBytes, TimeSpan limit, BodySink sink, CancelFlag? cancel = null,
         Action<long>? progress = null)
@@ -185,7 +183,7 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
     {
         DateTimeOffset? retryAt = status is 403 or 429 or 503
             ? RetryTime(Header(request, WINHTTP_QUERY_RETRY_AFTER), Header(request, WINHTTP_QUERY_CUSTOM, "X-RateLimit-Reset"),
-                Win32.UtcNow())
+                UtcTime.Now)
             : null;
         return TransferResult.Failed(retryAt is null ? UpdateError.HttpStatus : UpdateError.RateLimited, "HTTP " + status,
             retryAt);
@@ -286,41 +284,12 @@ public sealed unsafe class WinHttpTransport(string userAgent) : IUpdateTransport
     {
         ReadOnlySpan<char> after = retryAfter.AsSpan().Trim(), reset = rateLimitReset.AsSpan().Trim();
         // the schedule waits at most one interval, 60 days at the most, whatever a server names
-        if (Seconds(after, out long seconds))
+        if (UtcTime.Digits(after, out long seconds))
             return now + TimeSpan.FromSeconds(Math.Min(seconds, UpdateSchedule.MaxDays * 86_400L));
-        if (TryParseHttpDate(after, out DateTimeOffset date))
+        if (UtcTime.TryParseHttpDate(after, out DateTimeOffset date))
             return date;
-        if (Seconds(reset, out long unix) && unix <= MaxUnixSeconds)
+        if (UtcTime.Digits(reset, out long unix) && unix <= UtcTime.MaxUnixSeconds)
             return DateTimeOffset.FromUnixTimeSeconds(unix);
         return null;
-    }
-
-    // RFC 9110's IMF-fixdate, "Sun, 06 Nov 1994 08:49:37 GMT"; the obsolete forms are not read.
-    internal static bool TryParseHttpDate(ReadOnlySpan<char> s, out DateTimeOffset time)
-    {
-        time = default;
-        if (s.Length != 29 || s[3] != ',' || s[4] != ' ' || s[7] != ' ' || s[11] != ' ' || s[16] != ' ' || s[19] != ':' ||
-            s[22] != ':' || !s.EndsWith(" GMT", StringComparison.Ordinal))
-            return false;
-        int month = "JanFebMarAprMayJunJulAugSepOctNovDec".AsSpan().IndexOf(s.Slice(8, 3), StringComparison.Ordinal);
-        return month >= 0 && month % 3 == 0 && UpdateManifest.Digits(s.Slice(5, 2), out int day) &&
-            UpdateManifest.Digits(s.Slice(12, 4), out int year) && UpdateManifest.Digits(s.Slice(17, 2), out int hour) &&
-            UpdateManifest.Digits(s.Slice(20, 2), out int minute) && UpdateManifest.Digits(s.Slice(23, 2), out int second) &&
-            UpdateManifest.TryUtc(year, month / 3 + 1, day, hour, minute, second, out time);
-    }
-
-    // 1 to 18 ASCII digits, so the value fits a long.
-    static bool Seconds(ReadOnlySpan<char> s, out long value)
-    {
-        value = 0;
-        if (s.IsEmpty || s.Length > 18)
-            return false;
-        foreach (char c in s)
-        {
-            if (!char.IsAsciiDigit(c))
-                return false;
-            value = value * 10 + (c - '0');
-        }
-        return true;
     }
 }

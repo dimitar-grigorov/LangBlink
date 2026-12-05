@@ -4,40 +4,43 @@ using LangBlink.Platform;
 using LangBlink.Tray;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Shell;
+using static LangBlink.Messages;
 using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Updates;
 
-// Checks for updates, asks and installs, on the UI thread; UpdateFlow decides. Check and Download block, so each runs
-// on a worker thread of its own, which posts its result back; the exe swap and the restart happen on the UI thread,
-// so an exit cannot cut them in half.
+internal interface IUpdateHost
+{
+    HWND Hwnd { get; }
+    Settings.Settings Settings { get; }
+    // The settings window while it is open, so that the dialog sits on it.
+    HWND DialogOwner { get; }
+    // Idle, locked or the display off.
+    bool Away { get; }
+    bool TrayShown { get; }
+    // A tray notification whose click opens the question.
+    void Notify(string title, string text);
+    void Quit(string from);
+}
+
+// Checks for updates, asks and installs; UpdateFlow decides. Check and Download block, so each runs on a worker thread
+// that posts its result back; the swap and the restart happen on the UI thread, so an exit cannot cut them in half.
 internal sealed unsafe class UpdateController
 {
-    // App's messages and timer ids above its own.
-    public const uint WM_APP_UPDATE = WM_APP + 2, WM_APP_PROGRESS = WM_APP + 3, WM_APP_DIALOG = WM_APP + 4;
-    public const nuint TimerUpdate = 3;
-    public const string App = "LangBlink";
+    const string App = "LangBlink";
     const string GitHubOwner = "dimitar-grigorov", GitHubRepo = "LangBlink";
     // Offered when a manifest names no page.
     const string ReleasesPage = "https://github.com/dimitar-grigorov/LangBlink/releases";
-    // Where Inno Setup records the installed copy (AppId LangBlink).
-    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LangBlink_is1";
 
+    readonly IUpdateHost host;
     readonly HWND window;
     readonly IUpdateState state;
     readonly AppVersion running;
-    // Null for a build of version 0.0.0, which does not update itself.
     readonly UpdateClient? client;
     // Why there is no client: the answer to "Check now".
     readonly string? off;
-    readonly bool automatic;
     readonly string restartArguments;
     readonly UpdateDialog dialog;
-    readonly Func<Settings.Settings> settings;
-    readonly Func<HWND> owner;
-    readonly Func<bool> away, trayShown;
-    readonly Action<string, string> notify;
-    readonly Action<string> quit;
 
     UpdatePhase phase;
     // The check that runs was asked for; the download that runs installs without asking.
@@ -59,45 +62,47 @@ internal sealed unsafe class UpdateController
     volatile TransferResult? downloadResult;
     CancelFlag? cancel;
 
-    // updateUrl: the manifest's URL from the command line, null for the release host; online: false under a profile
-    // without an update URL, so that a test never reaches the release host, not even by "Check now".
-    public UpdateController(HWND window, string stateKey, string version, string? updateUrl, bool online,
-        string restartArguments, Func<Settings.Settings> settings, Func<HWND> owner, Func<bool> away,
-        Func<bool> trayShown, Action<string, string> notify, Action<string> quit)
+    public UpdateController(IUpdateHost host, string stateKey, CommandLine cmd)
     {
-        this.window = window;
+        this.host = host;
+        window = host.Hwnd;
         state = new RegistryUpdateState(stateKey);
-        if (!AppVersion.TryParse(version, out running))
+        if (!AppVersion.TryParse(BuildInfo.Version, out running))
             running = default;
-        UpdateSource source = updateUrl is null ? UpdateSource.GitHub(GitHubOwner, GitHubRepo) : UpdateSource.Url(updateUrl)!;
-        off = Off(running, online);
+        UpdateSource source = cmd.UpdateUrl is null ? UpdateSource.GitHub(GitHubOwner, GitHubRepo)
+            : UpdateSource.Url(cmd.UpdateUrl)!;
+        // a test profile never reaches the release host, not even by "Check now"
+        off = Off(running, online: cmd.Profile is null || cmd.UpdateUrl is not null);
         client = off is null ? new UpdateClient(App, running, source, ReleasesPage) : null;
-        automatic = client is not null;
-        this.restartArguments = restartArguments;
-        this.settings = settings;
-        this.owner = owner;
-        this.away = away;
-        this.trayShown = trayShown;
-        this.notify = notify;
-        this.quit = quit;
+        restartArguments = cmd.RestartArguments();
         dialog = new UpdateDialog(window, WM_APP_DIALOG, Pressed, () => Shell.OpenPage(found?.Page));
         Log.Line(client is not null ? $"updates from {source.ManifestUrl}"
             : running == default ? "updates off: a build of version 0.0.0"
             : "updates off: a profile without --update-url");
     }
 
-    public IUpdateState State => state;
+    // The version an update replaced, once, at the first start after it; else null. installedCopy: no profile, so the
+    // uninstall entry may be this copy's.
+    public AppVersion? RecordVersion(bool installedCopy)
+    {
+        AppVersion? last = state.LastVersion;
+        if (last == running)
+            return null;
+        state.LastVersion = running;
+        if (installedCopy && Environment.ProcessPath is string exe)
+            InstalledCopy.Record(running, exe);
+        return last;
+    }
 
     // The first look comes 1 to 5 minutes after the start; a new install's first check waits a full interval.
     public void Start()
     {
-        UpdateSchedule.StampFirstStart(state, UtcNow());
+        UpdateSchedule.StampFirstStart(state, UtcTime.Now);
         uint first = Tuning.UpdateFirstMs + (uint)(Environment.TickCount64 % Tuning.UpdateSpreadMs);
         SetCoalescableTimer(window, TimerUpdate, first, null, Tuning.UpdateFirstMs / 4);
         tickMs = first;
     }
 
-    // At exit: a running transfer stops at its next step, an open dialog closes.
     public void Stop()
     {
         KillTimer(window, TimerUpdate);
@@ -129,7 +134,7 @@ internal sealed unsafe class UpdateController
         Log.Line($"update check requested by {from}");
         if (off is not null)
         {
-            ShowDialog(UpdatePages.Answer(Strings.UpdatesOffTitle, off));
+            dialog.Show(UpdatePages.Answer(Strings.UpdatesOffTitle, off));
             return;
         }
         Do(UpdateEvent.CheckNow);
@@ -152,7 +157,7 @@ internal sealed unsafe class UpdateController
     public void OnMessage(uint msg, nuint wp)
     {
         if (msg == WM_APP_DIALOG)
-            dialog.Run(owner());
+            dialog.Run(host.DialogOwner);
         else if (msg == WM_APP_PROGRESS && found?.Asset is { } asset)
             dialog.Progress(UpdatePages.Position((long)wp, asset.Size),
                 Strings.UpdateDownloading(UpdatePages.Size((long)wp), UpdatePages.Size(asset.Size)));
@@ -162,29 +167,9 @@ internal sealed unsafe class UpdateController
             Downloaded();
     }
 
-    // Inno Setup's uninstall entry names the version it installed; after a self-update this copy keeps it right.
-    public void RecordVersion(string exePath)
-    {
-        var uninstall = new Registry(UninstallKey);
-        if (!uninstall.TryReadString("InstallLocation", out string folder) || !IsInstalledCopy(folder, exePath))
-            return;
-        if (uninstall.TryReadString("DisplayVersion", out string shown) && shown == running.ToString())
-            return;
-        Log.Line(uninstall.WriteString("DisplayVersion", running.ToString())
-            ? $"uninstall entry now names version {running}" : "uninstall entry not updated");
-    }
-
     // Why this process never checks, or null; online is false under a profile without an update URL.
     internal static string? Off(AppVersion running, bool online) =>
         running == default ? Strings.UpdatesOff : online ? null : Strings.UpdatesOffProfile;
-
-    // The installer's folder, with or without its trailing backslash, against the exe's.
-    internal static bool IsInstalledCopy(string installLocation, string exePath)
-    {
-        string folder = installLocation.TrimEnd('\\');
-        int slash = exePath.LastIndexOf('\\');
-        return folder.Length > 0 && slash > 0 && exePath.AsSpan(0, slash).Equals(folder, StringComparison.OrdinalIgnoreCase);
-    }
 
     UpdateView View(CheckStatus status = CheckStatus.Failed, UpdateAction policy = UpdateAction.Nothing,
         UpdateError error = UpdateError.None) => new()
@@ -195,11 +180,11 @@ internal sealed unsafe class UpdateController
         DialogOpen = dialog.IsOpen,
         Ending = ending,
         Due = Due(),
-        Away = away(),
+        Away = host.Away,
         CanTakeDialog = SHQueryUserNotificationState(out QUERY_USER_NOTIFICATION_STATE user).Succeeded
             && user == QUERY_USER_NOTIFICATION_STATE.QUNS_ACCEPTS_NOTIFICATIONS,
         Paused = Activity.InputIdleMs() >= Tuning.UpdateAskIdleMs,
-        TrayShown = trayShown(),
+        TrayShown = host.TrayShown,
         AskWaiting = askWaiting,
         Status = status,
         HasAsset = found?.Asset is not null,
@@ -209,18 +194,26 @@ internal sealed unsafe class UpdateController
 
     bool Due()
     {
-        if (!automatic)
+        if (client is null)
             return false;
-        DateTimeOffset now = UtcNow();
+        DateTimeOffset now = UtcTime.Now;
         return NextCheck(now) is { } next && next <= now;
     }
 
     DateTimeOffset? NextCheck(DateTimeOffset now) =>
-        UpdateSchedule.NextCheck(settings().UpdateCheckDays, state.LastCheck, lastAttempt, failures, retryAt, now);
+        UpdateSchedule.NextCheck(host.Settings.UpdateCheckDays, state.LastCheck, lastAttempt, failures, retryAt, now);
 
     void Do(UpdateEvent e) => Carry(UpdateFlow.Next(e, View()), asked: e == UpdateEvent.CheckNow);
 
-    void Carry(UpdateStep step, bool asked = false)
+    // A failed check, download or swap: the error page's text, its details and whether "Try again" can help.
+    sealed class Failure(string why, string? detail, bool canRetry = true)
+    {
+        public string Why => why;
+        public string? Detail => detail;
+        public bool CanRetry => canRetry;
+    }
+
+    void Carry(UpdateStep step, bool asked = false, Failure? failure = null)
     {
         switch (step)
         {
@@ -246,12 +239,12 @@ internal sealed unsafe class UpdateController
                 bool unprompted = step == UpdateStep.AskUnprompted;
                 Announced(unprompted ? $"in the dialog, opened unasked after {Tuning.UpdateAskIdleMs / 1000} s without input"
                     : "in the dialog");
-                ShowDialog(UpdatePages.Question(running.ToString(), Found, found!.Manifest!.Notes, found.Asset is not null,
+                dialog.Show(UpdatePages.Question(running.ToString(), Found, found!.Manifest!.Notes, found.Asset is not null,
                     phase is UpdatePhase.Ready or UpdatePhase.Installed, asked: !unprompted));
                 break;
             case UpdateStep.Notify:
                 Announced("by a tray notification and the tray menu's line, no dialog");
-                notify(Strings.UpdateAvailable(Found), Strings.UpdateNotifyText);
+                host.Notify(Strings.UpdateAvailable(Found), Strings.UpdateNotifyText);
                 break;
             case UpdateStep.AskLater:
                 askWaiting = true;
@@ -259,7 +252,13 @@ internal sealed unsafe class UpdateController
                 Rearm();
                 break;
             case UpdateStep.UpToDate:
-                ShowDialog(UpdatePages.Answer(Strings.UpToDateTitle, Strings.UpToDate(running.ToString())));
+                dialog.Show(UpdatePages.Answer(Strings.UpToDateTitle, Strings.UpToDate(running.ToString())));
+                break;
+            case UpdateStep.CheckFailed:
+                dialog.Show(UpdatePages.CheckFailed(failure!.Why, failure.Detail));
+                break;
+            case UpdateStep.InstallFailed:
+                dialog.Show(UpdatePages.InstallFailed(failure!.Why, failure.Detail, failure.CanRetry));
                 break;
             case UpdateStep.FrontDialog:
                 Log.Line("update dialog shows already: it comes to the front");
@@ -273,7 +272,7 @@ internal sealed unsafe class UpdateController
 
     string Found => found!.Manifest!.Version.ToString();
 
-    // Announced once per version, however many checks see it; the menu keeps the offer.
+    // Once per version, however many checks see it; the menu keeps the offer.
     void Announced(string how)
     {
         askWaiting = false;
@@ -284,13 +283,13 @@ internal sealed unsafe class UpdateController
     static string Reason(CheckResult r) =>
         r.Manifest!.Protocol > 1 ? $"protocol {r.Manifest.Protocol}" : "no file for this machine";
 
-    // asked: by the user; an automatic check counts for the schedule's back-off.
+    // Only an automatic check counts for the schedule's back-off.
     void StartCheck(bool asked)
     {
         manual = asked;
         var flag = cancel = new CancelFlag();
         if (!asked)
-            lastAttempt = UtcNow();
+            lastAttempt = UtcTime.Now;
         Log.Line($"update check started ({(asked ? "manual" : "automatic")})");
         phase = UpdatePhase.Checking;
         if (!Worker.Start("update check", () => checkResult = client!.Check(flag), window, WM_APP_UPDATE))
@@ -306,7 +305,7 @@ internal sealed unsafe class UpdateController
         checkResult = null;
         cancel = null;
         phase = UpdatePhase.Idle;
-        DateTimeOffset now = UtcNow();
+        DateTimeOffset now = UtcTime.Now;
         UpdateAction policy = UpdateAction.Nothing;
         if (r.Status == CheckStatus.Failed)
         {
@@ -327,17 +326,13 @@ internal sealed unsafe class UpdateController
             Log.Line(found is null ? $"update check: {running} is up to date (the release is {r.Manifest!.Version})"
                 : $"update check: {Found} is available{(r.Asset is null ? ", its page only: " + Reason(r) : "")}");
             if (!manual)
-                policy = UpdatePolicy.Decide(r, state.NotifiedVersion, settings().UpdateAutomatically != 0, failedVersion);
+                policy = UpdatePolicy.Decide(r, state.NotifiedVersion, host.Settings.UpdateAutomatically != 0, failedVersion);
         }
-        if (automatic && NextCheck(now) is { } next)
+        if (NextCheck(now) is { } next)
             Log.Line($"next automatic update check at {Local(next)}");
         UpdateView view = View(r.Status, policy);
         manual = false;
-        UpdateStep step = UpdateFlow.Next(UpdateEvent.Checked, view);
-        if (step == UpdateStep.CheckFailed)
-            ShowDialog(UpdatePages.CheckFailed(Strings.UpdateFailure(r.Error), r.Detail));
-        else
-            Carry(step);
+        Carry(UpdateFlow.Next(UpdateEvent.Checked, view), failure: new(Strings.UpdateFailure(r.Error), r.Detail));
     }
 
     void StartDownload(bool withoutAsking)
@@ -364,7 +359,7 @@ internal sealed unsafe class UpdateController
             return;
         }
         if (!silent)
-            ShowDialog(UpdatePages.Downloading(Found, asset.Size));
+            dialog.Show(UpdatePages.Downloading(Found, asset.Size));
     }
 
     void Downloaded()
@@ -372,36 +367,32 @@ internal sealed unsafe class UpdateController
         TransferResult r = downloadResult!;
         downloadResult = null;
         cancel = null;
-        phase = UpdatePhase.Idle;
-        UpdateAction policy = UpdateAction.Nothing;
-        if (r.Succeeded)
-        {
-            phase = UpdatePhase.Ready;
-            Log.Line($"update {Found}: downloaded and verified");
-        }
-        else
+        if (!r.Succeeded)
         {
             Log.Line(r.Error == UpdateError.Cancelled
                 ? $"update {Found}: download stopped"
                 : $"update {Found}: download failed: {Describe(r.Error)}: {r.Detail}");
-            if (silent)
-                policy = FailedWithoutAsking();
+            InstallFailed(r.Error, Strings.UpdateFailure(r.Error), r.Detail);
+            return;
         }
-        UpdateStep step = UpdateFlow.Next(UpdateEvent.Downloaded, View(policy: policy, error: r.Error));
-        if (step == UpdateStep.InstallFailed)
-            ShowDialog(UpdatePages.InstallFailed(Strings.UpdateFailure(r.Error), r.Detail,
-                r.Error != UpdateError.NoWriteAccess));
-        else
-            Carry(step);
-        if (phase != UpdatePhase.Ready)
-            silent = false;
+        phase = UpdatePhase.Ready;
+        Log.Line($"update {Found}: downloaded and verified");
+        Carry(UpdateFlow.Next(UpdateEvent.Downloaded, View()));
     }
 
-    UpdateAction FailedWithoutAsking()
+    // A failed download or swap: the error page, or after a try without asking the version is announced instead.
+    void InstallFailed(UpdateError error, string why, string? detail)
     {
-        failedVersion = found!.Manifest!.Version;
-        silent = true;
-        return UpdatePolicy.Decide(found, state.NotifiedVersion, installWithoutAsking: true, failedVersion);
+        phase = UpdatePhase.Idle;
+        UpdateAction policy = UpdateAction.Nothing;
+        if (silent)
+        {
+            failedVersion = found!.Manifest!.Version;
+            policy = UpdatePolicy.Decide(found, state.NotifiedVersion, installWithoutAsking: true, failedVersion);
+        }
+        Carry(UpdateFlow.Next(UpdateEvent.Downloaded, View(policy: policy, error: error)),
+            failure: new(why, detail, error != UpdateError.NoWriteAccess));
+        silent = false;
     }
 
     // Puts the new exe in place unless it is, then starts it with --restarted and exits; the new process waits for
@@ -414,15 +405,7 @@ internal sealed unsafe class UpdateController
             if (!ExeSwap.Apply(exe, out string? error))
             {
                 Log.Line($"update {Found}: swap failed: {error}");
-                phase = UpdatePhase.Idle;
-                if (silent)
-                {
-                    Carry(UpdateFlow.Next(UpdateEvent.Downloaded,
-                        View(policy: FailedWithoutAsking(), error: UpdateError.WriteFailed)));
-                    silent = false;
-                }
-                else
-                    ShowDialog(UpdatePages.InstallFailed(Strings.SwapFailed, error, canRetry: true));
+                InstallFailed(UpdateError.WriteFailed, Strings.SwapFailed, error);
                 return;
             }
             phase = UpdatePhase.Installed;
@@ -431,27 +414,27 @@ internal sealed unsafe class UpdateController
         }
         if (Shell.Run(exe, restartArguments))
         {
-            quit("the update");
+            host.Quit("the update");
             return;
         }
         // the old process still runs from .old; the new exe is in place for the next start
         if (dialog.IsOpen)
-            ShowDialog(UpdatePages.Answer(Strings.RestartFailedTitle, Strings.RestartFailed));
+            dialog.Show(UpdatePages.Answer(Strings.RestartFailedTitle, Strings.RestartFailed));
         else
-            notify(Strings.RestartFailedTitle, Strings.RestartFailed);
+            host.Notify(Strings.RestartFailedTitle, Strings.RestartFailed);
     }
 
-    // A button of the dialog; true keeps it open.
+    // True keeps the dialog open.
     bool Pressed(int id)
     {
-        DialogPage? page = dialog.Page;
         switch (id)
         {
-            case UpdateDialog.IdTryAgain when page?.Instruction == Strings.CheckFailedTitle:
+            case UpdateDialog.IdCheckAgain:
                 // after the dialog closed, so that the answer can open it again
                 Instance.PostOwn(InstanceCommand.CheckForUpdates);
                 return false;
             case UpdateDialog.IdUpdate or UpdateDialog.IdTryAgain:
+                DialogPage? page = dialog.Page;
                 Install("the dialog");
                 // open on the page that follows, progress or error; a restart ends it with the process
                 return dialog.Page != page;
@@ -468,9 +451,6 @@ internal sealed unsafe class UpdateController
                 return false;
         }
     }
-
-    // Never blocks: the dialog opens from its own message, after the handler that got here has finished.
-    void ShowDialog(DialogPage page) => dialog.Show(page);
 
     // Hourly, but every minute while something waits for the user.
     void Rearm()
@@ -499,29 +479,21 @@ internal sealed unsafe class UpdateController
         _ => "none",
     };
 
-    // 1601-01-01, where FILETIME counts from, in DateTime ticks.
-    const long FileTimeEpoch = 504_911_232_000_000_000;
-
-    // DateTimeOffset.UtcNow brings code of its own into the exe, as AppUpdate found.
-    static DateTimeOffset UtcNow()
-    {
-        GetSystemTimeAsFileTime(out System.Runtime.InteropServices.ComTypes.FILETIME t);
-        return new DateTimeOffset(((long)(uint)t.dwHighDateTime << 32 | (uint)t.dwLowDateTime) + FileTimeEpoch,
-            TimeSpan.Zero);
-    }
-
-    // A UTC time in the log's own form, local time, without TimeZoneInfo (about 210 KB of exe).
+    // In the log's own form, local time, without TimeZoneInfo (about 210 KB of exe).
     static string Local(DateTimeOffset utc)
     {
-        long fileTime = utc.UtcTicks - FileTimeEpoch;
-        var ft = new System.Runtime.InteropServices.ComTypes.FILETIME
+        DateTime u = utc.UtcDateTime;
+        var system = new SYSTEMTIME
         {
-            dwLowDateTime = (int)(uint)fileTime,
-            dwHighDateTime = (int)(uint)(fileTime >> 32),
+            wYear = (ushort)u.Year,
+            wMonth = (ushort)u.Month,
+            wDay = (ushort)u.Day,
+            wHour = (ushort)u.Hour,
+            wMinute = (ushort)u.Minute,
+            wSecond = (ushort)u.Second,
         };
-        if (!FileTimeToSystemTime(ft, out Windows.Win32.Foundation.SYSTEMTIME u)
-            || !SystemTimeToTzSpecificLocalTime(null, u, out Windows.Win32.Foundation.SYSTEMTIME t))
-            return $"{utc.Year:D4}-{utc.Month:D2}-{utc.Day:D2} {utc.Hour:D2}:{utc.Minute:D2}:{utc.Second:D2} UTC";
+        if (!SystemTimeToTzSpecificLocalTime(null, system, out SYSTEMTIME t))
+            return $"{u.Year:D4}-{u.Month:D2}-{u.Day:D2} {u.Hour:D2}:{u.Minute:D2}:{u.Second:D2} UTC";
         return $"{t.wYear:D4}-{t.wMonth:D2}-{t.wDay:D2} {t.wHour:D2}:{t.wMinute:D2}:{t.wSecond:D2}";
     }
 }

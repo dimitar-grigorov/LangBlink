@@ -3,13 +3,12 @@ using LangBlink.Tray;
 
 namespace LangBlink.Updates;
 
-// What the update controller is doing.
 internal enum UpdatePhase
 {
     Idle,
     Checking,
     Downloading,
-    // A verified <exe>.new waits for the swap: an install without asking waits for the user to be away.
+    // A verified <exe>.new waits for the swap; one installed without asking waits for the user to be away.
     Ready,
     // The new exe is in place, but it did not start; the next start or "Restart" uses it.
     Installed,
@@ -17,17 +16,13 @@ internal enum UpdatePhase
 
 internal enum UpdateEvent
 {
-    // The update timer: a check may be due, or a question or a swap that waited may go ahead.
     Tick,
-    // "Check now" from the menu, the settings window or a message.
     CheckNow,
-    // The worker's check is back.
     Checked,
-    // A click on the notification about a version: the question.
+    // A click on the notification about a version.
     Open,
     // "Update and restart", "Try again", "Install version X", "Restart to use version X".
     Install,
-    // The worker's download is back.
     Downloaded,
 }
 
@@ -37,29 +32,24 @@ internal enum UpdateStep
     StartCheck,
     // A manual check while an automatic one runs: that one is answered when it is back.
     AnswerWhenBack,
-    // With the dialog's progress page.
     StartDownload,
-    // Without asking and without a dialog.
     StartSilentDownload,
-    // Keep the verified file until the user is away.
     WaitForAway,
-    // Put the new exe in place (unless it is) and restart into it.
+    // Put the new exe in place, unless it is, and restart into it.
     Swap,
-    // The question the user asked for, or the page to offer when nothing can be installed: "Update and restart" is the
-    // default.
+    // The question, or the page when nothing can be installed; the action is the default.
     Ask,
     // The question opened unasked, after a pause in the input: "Not now" is the default.
     AskUnprompted,
-    // A tray notification about the version, which takes no focus; its click asks.
+    // A tray notification, which takes no focus; its click asks.
     Notify,
     // The question waits for a pause in the input: the tray icon is hidden.
     AskLater,
     UpToDate,
     CheckFailed,
     InstallFailed,
-    // The dialog that shows comes to the front.
     FrontDialog,
-    // A cancelled download: the dialog goes.
+    // A cancelled download.
     CloseDialog,
 }
 
@@ -67,14 +57,12 @@ internal enum UpdateStep
 internal readonly struct UpdateView
 {
     public UpdatePhase Phase { get; init; }
-    // The check that runs or came back was asked for by the user.
     public bool Manual { get; init; }
-    // The download that runs or came back installs without asking.
+    // The download installs without asking.
     public bool Silent { get; init; }
     public bool DialogOpen { get; init; }
     // WM_QUERYENDSESSION came: Windows is ending the session or an installer closes the app.
     public bool Ending { get; init; }
-    // Tick: the schedule says an automatic check is due.
     public bool Due { get; init; }
     // Idle, locked or the display off.
     public bool Away { get; init; }
@@ -83,20 +71,16 @@ internal readonly struct UpdateView
     // No input for Tuning.UpdateAskIdleMs: the user is not typing into another window.
     public bool Paused { get; init; }
     public bool TrayShown { get; init; }
-    // An announcement that could not be shown yet.
     public bool AskWaiting { get; init; }
-    // Checked: what the check found.
     public CheckStatus Status { get; init; }
     // The version found has a file this copy can install.
     public bool HasAsset { get; init; }
-    // Checked, automatic, and Downloaded after a failed silent install: UpdatePolicy.Decide's answer.
+    // UpdatePolicy.Decide's answer after an automatic check or a failed install without asking.
     public UpdateAction Policy { get; init; }
-    // Downloaded: None when the file is verified.
     public UpdateError Error { get; init; }
 }
 
-// The update controller's decisions: an event in a state gives one step. The Win32 and WinHTTP calls stay in
-// UpdateController, which carries the step out.
+// The controller's decisions, pure: an event in a state gives one step, which UpdateController carries out.
 internal static class UpdateFlow
 {
     public static UpdateStep Next(UpdateEvent e, in UpdateView v) => e switch
@@ -112,8 +96,7 @@ internal static class UpdateFlow
         _ => UpdateStep.None,
     };
 
-    // The menu's update line, only while a version waits for the user; found is the newer version, null for none.
-    // A check runs from the settings window's "Check now", and a download shows in its dialog.
+    // A line only while a version waits for the user: a check runs from the settings window, a download in its dialog.
     public static MenuItem? Menu(UpdatePhase phase, string? found, bool hasAsset) => phase switch
     {
         UpdatePhase.Ready or UpdatePhase.Installed when found is not null =>
@@ -151,7 +134,6 @@ internal static class UpdateFlow
             _ => UpdateStep.None,
         };
 
-    // A manual check always answers; an automatic one follows UpdatePolicy.
     static UpdateStep Checked(in UpdateView v)
     {
         if (v.Ending)
@@ -190,6 +172,7 @@ internal static class UpdateFlow
             _ => UpdateStep.None,
         };
 
+    // A failed swap comes here too, as a download that failed with WriteFailed.
     static UpdateStep Downloaded(in UpdateView v)
     {
         if (v.Error == UpdateError.None)

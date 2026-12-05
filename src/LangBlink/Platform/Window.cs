@@ -11,7 +11,6 @@ namespace LangBlink.Platform;
 // is marshalled; the object reaches it as a GC handle through CreateWindowEx, kept in GWLP_USERDATA until WM_NCDESTROY.
 internal abstract unsafe class Window
 {
-    // The exe's module, for classes and resources.
     public static readonly HINSTANCE Module = (HINSTANCE)GetModuleHandle(default(PCWSTR)).Value;
 
     GCHandle self;
@@ -19,7 +18,7 @@ internal abstract unsafe class Window
     public HWND Hwnd { get; private set; }
 
     // The id the C# compiler gives the ApplicationIcon among the exe's resources.
-    const ushort AppIconId = 32512;
+    public const ushort AppIconId = 32512;
 
     // The exe's icon at a size, for the caller to destroy; null when the exe has none.
     public static HICON AppIcon(int size) =>
@@ -65,10 +64,7 @@ internal abstract unsafe class Window
         }
         catch (Exception e)
         {
-            // the runtime would end the process here without a word
-            string text = Log.CrashText($"a window procedure, message {msg:X4}", e);
-            Log.Crash(text);
-            Environment.FailFast(text, e);
+            Log.FailFast($"a window procedure, message {msg:X4}", e);
             return default;
         }
     }
