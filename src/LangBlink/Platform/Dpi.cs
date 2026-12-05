@@ -24,5 +24,8 @@ internal static class Dpi
     // exception, 65 KB of exe.
     public static int Scale(int length, uint dpi) => (int)((length * dpi + Standard / 2) / Standard);
 
+    // Back to 96 DPI rounded up, so that a measured text scaled again is not cut by a pixel.
+    public static int FromPixels(int pixels, uint dpi) => (int)((pixels * Standard + dpi - 1) / dpi);
+
     public static int FromPoints(int points, uint dpi) => (int)((points * dpi + 36) / 72);
 }

@@ -184,7 +184,7 @@ and `BubbleRenderer.Compose`, and `TrayPlan` holds its geometry as pure function
 ### The settings window
 
 Plain Win32: a tab control with the Indicator, Appearance, Languages and App tabs. `SettingsForm` builds a tab's
-rows from the schema, with `FormExtra` entries for the lines that are not settings. `LanguagesPage` is a list view of
+rows from the schema, with `FormExtra` entries for the lines of links. `LanguagesPage` is a list view of
 the languages with the selected one's rows from `Schema.LanguageRows` below it; it reads Windows' layouts again when
 the window comes to the front and once a second while it is open, since no message tells of a change to the list. `ColorPicker` wraps Windows'
 color dialog, and `WelcomeBar` is the first start's note.
@@ -193,6 +193,9 @@ color dialog, and `WelcomeBar` is the first start's note.
   `App.EditSettings`, which applies, previews and returns the settings in force. Cancel puts back the settings from
   when the window opened (`SettingsWindow.Restore`).
 - Per-monitor DPI with a new layout on `WM_DPICHANGED`, and full keyboard access through `IsDialogMessage`.
+- A tab's label column is its longest label plus the 5 relative pixels Windows' layout guidelines put before a
+  control, and its lists and color buttons share the width of the widest entry, measured in the window's font at
+  its DPI (`SettingsForm.Measure`).
 - The window stays in the tray process, created when opened and destroyed when closed, followed by a `GC.Collect`:
   with the small heap limit each open would otherwise leave garbage counted as private memory.
 - A folder or a web page opens by starting `explorer.exe` with `CreateProcess`. `ShellExecute` would run on the UI

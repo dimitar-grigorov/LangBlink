@@ -7,7 +7,7 @@ public class SettingsFormTests
 {
     static SettingRow Row(string name) => Schema.Rows.Single(r => r.Name == name);
 
-    const string Others = Strings.ButtonReset + Strings.ButtonTaskbarSettings + Strings.ButtonGotIt;
+    const string Others = Strings.ButtonReset + Strings.KeepPreview + Strings.ButtonTaskbarSettings + Strings.ButtonGotIt;
 
     [Fact]
     public void TheLinesAreTheSchemaRowsInOrderUnderTheirGroupTitles()
@@ -65,22 +65,19 @@ public class SettingsFormTests
     public void TheWindowsOwnLinesSitWhereTheyBelong()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
-        FormLine keep = lines.Single(l => l.Extra?.Text == Strings.KeepPreview);
         FormLine problem = lines.Single(l => l.Extra?.Text == Strings.ProblemLinks);
-        FormLine about = lines.Single(l => l.Extra?.Kind == ExtraKind.Links && l.Extra.Text.Contains("GPL-3.0"));
-        // the preview's check box last on Appearance, in a group without a title
-        Assert.Same(keep, lines.Last(l => l.Tab == 1));
-        FormLine textSize = lines.Single(l => l.Row?.Name == "TextSize");
-        Assert.Equal(textSize.Y + textSize.Height + 12, keep.Y);
-        Assert.True(keep.IsCheckBox);
+        FormLine about = lines.Single(l => l.Extra is not null && l.Extra.Text.Contains("GPL-3.0"));
+        // "Keep preview shown" is the window's, under the tabs: Appearance ends with its last setting
+        Assert.Equal("TextSize", lines.Last(l => l.Tab == 1).Row!.Name);
+        Assert.Equal(2, lines.Count(l => l.Extra is not null));
         // the problem links under the log, the version line last on App
         int log = Array.FindIndex(lines, l => l.Row?.Name == "DiagnosticLog");
         Assert.Same(problem, lines[log + 1]);
         Assert.Same(about, lines[^1]);
         Assert.Equal(3, about.Tab);
         Assert.Equal(problem.Y + problem.Height + 12, about.Y);
-        Assert.Equal([SettingsForm.IdKeepPreview, SettingsForm.IdProblemLinks, SettingsForm.IdAbout],
-            new[] { keep, problem, about }.Select(l => SettingsForm.IdExtraFirst + l.Index));
+        Assert.Equal([SettingsForm.IdProblemLinks, SettingsForm.IdAbout],
+            new[] { problem, about }.Select(l => SettingsForm.IdExtraFirst + l.Index));
         Assert.Contains($"LangBlink {BuildInfo.Version}", about.Text);
         Assert.Contains("<a>GitHub</a>", about.Text);
         Assert.Equal(2, problem.Text.Split("<a>").Length - 1);
@@ -113,6 +110,52 @@ public class SettingsFormTests
         Assert.Equal(314, SettingsForm.PageHeight(compact));
     }
 
+    // a font of 6 DIPs a character, and a wider one
+    static int Narrow(string text) => 6 * text.Length;
+    static int Wide(string text) => 11 * text.Length;
+
+    [Fact]
+    public void ATabsLabelColumnIsItsLongestLabelPlusWindowsGap()
+    {
+        SettingsForm.Columns[] columns = SettingsForm.Measure(SettingsForm.Plan(autostart: true, Others), Narrow);
+        Assert.Equal(6 * Strings.LabelPositionX.Length + 5, columns[0].Label);
+        Assert.Equal(6 * Strings.LabelOpacity.Length + 5, columns[1].Label);
+        Assert.Equal(6 * Strings.LabelUpdateCheck.Length + 5, columns[3].Label);
+        // the check boxes span the row and take no part; the Languages tab measures its own
+        Assert.Equal(new SettingsForm.Columns(0, 0), columns[2]);
+        Assert.Equal(5, SettingsForm.LabelGap);
+        Assert.Equal(6 * "Color".Length + 5, SettingsForm.LabelColumn(["&Color", "Text", "Flag"], Narrow));
+    }
+
+    [Fact]
+    public void ATabsListsAndColorButtonsShareTheWidthOfTheWidestEntry()
+    {
+        SettingsForm.Columns[] columns = SettingsForm.Measure(SettingsForm.Plan(autostart: true, Others), Narrow);
+        Assert.Equal(6 * Strings.ShowOnActiveWindow.Length + 32, columns[0].Field);
+        Assert.Equal(6 * Strings.ThemeFollowWindows.Length + 32, columns[1].Field);
+        Assert.Equal(6 * Strings.TrayCodeOnColor.Length + 32, columns[3].Field);
+        // a number the list names only when it holds it counts too
+        Assert.Equal(6 * "Every 60 days".Length + 32, SettingsForm.ListWidth(Row("UpdateCheckDays"), Narrow));
+        Assert.Equal(20 + 6 * Strings.ButtonChangeColor.Length + 24, SettingsForm.ColorButtonWidth(Narrow));
+        Assert.True(columns[1].Field >= SettingsForm.ColorButtonWidth(Narrow));
+    }
+
+    [Fact]
+    public void AFieldStaysOnThePageAndIsNoWiderThanItsContent()
+    {
+        foreach (Func<string, int> width in new[] { Narrow, Wide })
+            foreach (SettingsForm.Columns column in SettingsForm.Measure(SettingsForm.Plan(autostart: true, Others), width))
+            {
+                int reserve = SettingsForm.ChoiceButtonWidth + SettingsForm.UnitGap;
+                int field = SettingsForm.FieldWidth(column, column.Field, reserve);
+                Assert.True(field <= column.Field);
+                Assert.True(SettingsForm.Indent + column.Label + field + reserve <= SettingsForm.PageWidth);
+            }
+        // in the narrow font nothing is cut: every tab's lists keep their width beside "Check now"
+        Assert.All(SettingsForm.Measure(SettingsForm.Plan(autostart: true, Others), Narrow), c => Assert.Equal(c.Field,
+            SettingsForm.FieldWidth(c, c.Field, SettingsForm.ChoiceButtonWidth + SettingsForm.UnitGap)));
+    }
+
     [Fact]
     public void AMnemonicIsAWordsFirstFreeLetterThenAnyFreeLetter() =>
         Assert.Equal(["&Content", "C&olors", "&Flag size", "Check for &updates", "Co&lors"],
@@ -137,13 +180,14 @@ public class SettingsFormTests
                 string[] labels = [.. lines.Where(l => l.Tab == tab && (l.Row is not null || l.IsCheckBox)).Select(l => l.Text)];
                 Assert.All(labels, l => Assert.Single(l, c => c == '&'));
                 string[] buttons = [.. lines.Where(l => l.Tab == tab && l.Row is { Button.Length: > 0 }).Select(l => l.Row!.Button)];
-                char[] letters = [.. labels.Concat(buttons).Append(Strings.ButtonReset).Append(Strings.ButtonTaskbarSettings)
+                char[] letters = [.. labels.Concat(buttons).Append(Strings.ButtonReset).Append(Strings.KeepPreview)
+                    .Append(Strings.ButtonTaskbarSettings)
                     .Append(Strings.ButtonGotIt).Select(l => char.ToUpperInvariant(l[l.IndexOf('&') + 1]))];
                 Assert.Equal(letters.Length, letters.Distinct().Count());
             }
             Assert.All(lines.Where(l => l.Row is not null), l => Assert.Equal(l.Row!.Label, l.Text.Replace("&", "")));
             // a link takes no mnemonic
-            Assert.All(lines.Where(l => l.Extra?.Kind == ExtraKind.Links), l => Assert.Equal(l.Extra!.Text, l.Text));
+            Assert.All(lines.Where(l => l.Extra is not null), l => Assert.Equal(l.Extra!.Text, l.Text));
         }
     }
 
@@ -288,12 +332,12 @@ public class SettingsFormTests
     }
 
     [Fact]
-    public void AHintTakesThreeLinesUnderItsRowAndPushesTheNextGroupDown()
+    public void AHintTakesOneLineUnderItsRowAndPushesTheNextGroupDown()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         int tray = Array.FindIndex(lines, l => l.Row?.Name == "TrayStyle");
         Assert.Equal(Strings.HintTrayIcon, lines[tray].Row!.Hint);
-        Assert.Equal(23 + 4 + 48, lines[tray].Height);
+        Assert.Equal(23 + 4 + 17, lines[tray].Height);
         // the next group's title, a group gap below the hint
         Assert.Null(lines[tray + 1].Row);
         Assert.Equal(lines[tray].Y + lines[tray].Height + 12, lines[tray + 1].Y);
@@ -374,7 +418,7 @@ public class SettingsFormTests
         SettingRow tray = Row("TrayStyle");
         int index = Array.IndexOf(Schema.Rows, tray);
         Assert.True(tray.HintLinks);
-        Assert.Contains("<a>Taskbar settings › Other system tray icons</a>", tray.Hint);
+        Assert.Equal("Not in view? <a>Taskbar settings › Other system tray icons</a>", tray.Hint);
         Assert.NotNull(tray.Press);
         Assert.Single(Schema.Rows, r => r.HintLinks);
         // NM_CLICK, for a click and for Enter
@@ -430,7 +474,7 @@ public class SettingsFormTests
         Assert.False(SettingsForm.Delayed(lines, Id("Content"), CBN_SELCHANGE));
         Assert.False(SettingsForm.Delayed(lines, Id("Indicator"), BN_CLICKED));
         Assert.False(SettingsForm.Delayed(lines, Id("DiagnosticLog"), BN_CLICKED));
-        Assert.False(SettingsForm.Delayed(lines, SettingsForm.IdKeepPreview, BN_CLICKED));
+        Assert.False(SettingsForm.Delayed(lines, SettingsWindow.IdKeepPreview, BN_CLICKED));
         Assert.Equal(400u, Tuning.EditApplyMs);
     }
 }

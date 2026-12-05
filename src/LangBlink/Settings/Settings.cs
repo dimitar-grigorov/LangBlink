@@ -68,7 +68,7 @@ internal sealed class Settings
 
     // Mirrors the Run key through Autostart rather than being stored with the rest.
     public int Autostart;
-    public int TrayStyle = TrayChoice.AppIcon;
+    public int TrayStyle = TrayChoice.Flag;
     // 0 for never.
     public int UpdateCheckDays = 7;
     public int UpdateAutomatically;

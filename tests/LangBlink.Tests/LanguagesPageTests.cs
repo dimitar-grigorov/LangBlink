@@ -157,11 +157,13 @@ public class LanguagesPageTests
         Assert.Equal(["Color", "Text", "Flag", "Show the bubble for this language"],
             Schema.LanguageRows.Where(r => r.Label.Length > 0).Select(r => r.Label));
         Assert.Equal(-1, plan.RowY[Array.FindIndex(Schema.LanguageRows, r => r.Name == "FlagCountry")]);
-        int[] tops = [plan.TitleY, .. plan.RowY.Where(y => y >= 0), plan.NoteY, plan.KeepY];
-        Assert.True(plan.TitleY > plan.ListHeight);
+        // no title: the first row a group's gap under the list, the note's line, then the buttons
+        int[] tops = [.. plan.RowY.Where(y => y >= 0), plan.NoteY, plan.ButtonsY];
+        Assert.Equal(plan.ListHeight + (compact ? 6 : 12), tops[0]);
         for (int i = 1; i < tops.Length; i++)
-            Assert.True(tops[i] >= tops[i - 1] + 19, $"line {i} at {tops[i]}");
+            Assert.True(tops[i] >= tops[i - 1] + 17, $"line {i} at {tops[i]}");
+        Assert.True(plan.ButtonsY >= plan.NoteY + 17);
         // the page ends where the tallest other tab ends, so the window grows by nothing
-        Assert.Equal(pageHeight, plan.KeepY + 23);
+        Assert.Equal(pageHeight, plan.ButtonsY + 23);
     }
 }

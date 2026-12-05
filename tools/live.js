@@ -16,12 +16,14 @@ const winTestExe = path.join(__dirname, 'WinTest', 'bin', 'Debug', 'net11.0-wind
 const Settings = 'LangBlink.Settings';
 // WelcomeBar.IdOk in the exe, "Got it"
 const WELCOME_OK = '103';
-// SettingsWindow's tabs, Reset and Cancel; SettingsForm's ids: 200 plus a row's place in Schema.Rows, 400 the kept preview;
+// SettingsWindow's tabs, Reset, Cancel and "Keep preview shown"; SettingsForm's ids: 200 plus a row's place in Schema.Rows;
 // LanguagesPage's: 510 plus a row's place in Schema.LanguageRows, so 511 the selected language's text.
-const TABS = '100', RESET = '101', CANCEL = '104', CONTENT = '201', OPACITY = '213', KEEP_PREVIEW = '400';
+const TABS = '100', RESET = '101', CANCEL = '104', CONTENT = '201', OPACITY = '213', KEEP_PREVIEW = '105';
 const LANGUAGES_TAB = '2', LANGUAGE_TEXT = '511';
 // The modes whose download succeeds, and those whose download fails after the question.
 const installs = ['good', 'long', 'trickle'], failsDownload = ['badhash', 'stall', 'resetfile', 'short'];
+// WM_SYSCOMMAND with SC_MINIMIZE and SC_RESTORE, for the settings window.
+const WM_SYSCOMMAND = '0x0112', SC_MINIMIZE = '0xF020', SC_RESTORE = '0xF120';
 // A task dialog's class, its TDM_CLICK_BUTTON, UpdateDialog's button ids and InstanceCommand.CheckForUpdates.
 const Dialog = '#32770', TDM_CLICK_BUTTON = '0x466', ID_CANCEL = '2', ID_UPDATE = '100', ID_NOT_NOW = '101', CHECK_NOW = '3';
 // Seconds after a state is reached: flat from 1 s on; idle threads that end 10 to 60 s later take off up to 0.06 MB.
@@ -169,13 +171,13 @@ async function main() {
         await readings('settings open', 'open');
         // PrintWindow draws the window also while the session is locked and the display off, but a shot taken at once
         // may catch the page half drawn
-        for (const [i, tab] of ['indicator', 'appearance', 'languages', 'general'].entries()) {
+        for (const [i, tab] of ['indicator', 'appearance', 'languages', 'app'].entries()) {
           winTest('set', Settings, TABS, String(i));
           await sleep(1500);
           winTest('shot', Settings, path.join(root, 'bin', `settings-${tab}.png`));
         }
         winTest('set', Settings, TABS, '0');
-        console.log(`screenshots settings-indicator.png, settings-appearance.png, settings-languages.png, settings-general.png in ${path.join(root, 'bin')}`);
+        console.log(`screenshots settings-indicator.png, settings-appearance.png, settings-languages.png, settings-app.png in ${path.join(root, 'bin')}`);
         // a typed number applies after the pause, not at once
         const changes = () => (logText().match(/settings changed: Opacity/g) || []).length;
         winTest('set', Settings, OPACITY, '25');
@@ -194,6 +196,14 @@ async function main() {
         winTest('set', Settings, KEEP_PREVIEW, '1');
         winTest('set', Settings, CONTENT, 'Code only');
         await sleep(300);
+        // minimized, the window takes the kept preview along; restored, it brings it back
+        const hidden = () => (logText().match(/bubble hidden/g) || []).length, kept = () => (logText().match(/kept beside/g) || []).length;
+        const [hiddenBefore, keptBefore] = [hidden(), kept()];
+        winTest('send', Settings, WM_SYSCOMMAND, SC_MINIMIZE);
+        await waitFor(() => hidden() > hiddenBefore, 5000, 'the kept preview hidden on minimize');
+        winTest('send', Settings, WM_SYSCOMMAND, SC_RESTORE);
+        await waitFor(() => kept() > keptBefore, 5000, 'the kept preview back on restore');
+        console.log('minimized: the kept preview hid; restored: it came back');
         winTest('set', Settings, KEEP_PREVIEW, '0');
         // Reset asks first; the message box's OK is IDOK
         winTest('send', Settings, '0x0111', RESET);

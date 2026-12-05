@@ -294,3 +294,7 @@ CompareStringEx
 CreateIconIndirect
 CreateBitmap
 SetTextCharacterExtra
+WM_SIZE
+SIZE_MINIMIZED
+WM_SHOWWINDOW
+IsWindowVisible

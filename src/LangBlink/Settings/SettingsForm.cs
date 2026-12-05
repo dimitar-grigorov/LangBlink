@@ -8,15 +8,11 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
-internal enum ExtraKind { Check, Links }
-
-// A line of the window that is no setting, placed after a schema row: a check box of the window's own, or links. An
-// empty group starts a group without a title.
-internal sealed class FormExtra(string after, string group, ExtraKind kind, string text)
+// A line of links of the window's own, placed after a schema row. An empty group starts a group without a title.
+internal sealed class FormExtra(string after, string group, string text)
 {
     public string After => after;
     public string Group => group;
-    public ExtraKind Kind => kind;
     public string Text => text;
 }
 
@@ -35,7 +31,7 @@ internal sealed class FormLine(int tab, int y, int height, string text, SettingR
     public int Index => index;
     public FormExtra? Extra => extra;
     public bool IsTitle => row is null && extra is null;
-    public bool IsCheckBox => row?.CheckBox ?? extra?.Kind == ExtraKind.Check;
+    public bool IsCheckBox => row?.CheckBox ?? false;
 }
 
 // The rows of the settings window's tabs, built from the schema. Where the lines go and what a control's value means
@@ -44,25 +40,28 @@ internal sealed unsafe class SettingsForm
 {
     // Plus the setting's place in Schema.Rows, or the extra's in Extras, which tools/WinTest addresses the controls by.
     public const int IdFirst = 200, IdButtonFirst = 300, IdExtraFirst = 400;
-    public const int IdKeepPreview = IdExtraFirst, IdProblemLinks = IdExtraFirst + 1, IdAbout = IdExtraFirst + 2;
+    public const int IdProblemLinks = IdExtraFirst, IdAbout = IdExtraFirst + 1;
 
     // The window's own lines; the ids above follow this order.
     public static readonly FormExtra[] Extras =
     [
-        new("TextSize", "", ExtraKind.Check, Strings.KeepPreview),
-        new("DiagnosticLog", Strings.GroupTroubleshooting, ExtraKind.Links, Strings.ProblemLinks),
-        new("DiagnosticLog", "", ExtraKind.Links, Strings.About(BuildInfo.Version)),
+        new("DiagnosticLog", Strings.GroupTroubleshooting, Strings.ProblemLinks),
+        new("DiagnosticLog", "", Strings.About(BuildInfo.Version)),
     ];
 
     // At 96 DPI, for the Languages page too. Compact spacing is for a work area too low for the window, as 1080p at
     // 175 %.
     public const int RowHeight = 23, SwitchGap = 1, LinksHeight = 18;
-    public const int Indent = 12, LabelWidth = 150, EditWidth = 64, UnitGap = 6, UnitWidth = 90, ChoiceWidth = 240;
+    public const int Indent = 12, EditWidth = 64, UnitGap = 6, UnitWidth = 90, PageWidth = 402;
     // TextDrop puts a text beside an edit on its base line; a combo box's height is its open list's.
     public const int TextDrop = 4, TextHeight = 17, ListHeight = 200;
-    // A hint is three lines; a list's button ("Check now") is narrower and takes its room from the list.
-    public const int HintHeight = 48, ButtonWidth = 120, ChoiceButtonWidth = 84;
-    public const int PageWidth = Indent + LabelWidth + ChoiceWidth;
+    // A hint is one line; a list's button ("Check now") is narrower than a check box's.
+    public const int HintHeight = TextHeight, ButtonWidth = 120, ChoiceButtonWidth = 84;
+    // Windows' layout guidelines put a label 5 relative pixels before its control. Beside the text: a list's arrow and
+    // edges, a check box's box, a button's edges.
+    public const int LabelGap = 5, ListChrome = 32, CheckChrome = 24, ButtonPadding = 24;
+    // A color button's swatch, a small icon (ColorPicker.SwatchSide) and the gap to the text.
+    public const int SwatchWidth = 16 + 4;
 
     public readonly record struct Spacing(int RowGap, int TitleHeight, int GroupGap, int HintGap);
     static readonly Spacing Normal = new(6, 22, 12, 4), Compact = new(3, 19, 6, 2);
@@ -115,9 +114,9 @@ internal sealed unsafe class SettingsForm
                 if (Extras[e].After == row.Name && row.Stored)
                 {
                     FormExtra extra = Extras[e];
-                    int index = e, lineHeight = extra.Kind == ExtraKind.Check ? RowHeight : LinksHeight;
-                    Add(row.Tab, extra.Group, extra.Kind == ExtraKind.Check, lineHeight,
-                        (t, top) => new FormLine(t, top, lineHeight, extra.Text, null, index, extra));
+                    int index = e;
+                    Add(row.Tab, extra.Group, false, LinksHeight,
+                        (t, top) => new FormLine(t, top, LinksHeight, extra.Text, null, index, extra));
                 }
         }
         for (int t = 0; t < Schema.Tabs.Length; t++)
@@ -141,7 +140,7 @@ internal sealed unsafe class SettingsForm
     }
 
     // A link has no mnemonic.
-    static bool Mnemonic(FormLine line) => line.Row is not null || line.Extra?.Kind == ExtraKind.Check;
+    static bool Mnemonic(FormLine line) => line.Row is not null;
 
     // The height of the tallest tab's lines, at 96 DPI.
     public static int PageHeight(FormLine[] lines)
@@ -151,6 +150,51 @@ internal sealed unsafe class SettingsForm
             height = Math.Max(height, line.Y + line.Height);
         return height;
     }
+
+    // A tab's label column, its longest label plus the gap, and the width its lists and color buttons share; at 96 DPI.
+    public readonly record struct Columns(int Label, int Field);
+
+    // width: a text's width in the window's font, at 96 DPI.
+    public static Columns[] Measure(FormLine[] lines, Func<string, int> width)
+    {
+        var columns = new Columns[Schema.Tabs.Length];
+        foreach (FormLine line in lines)
+        {
+            if (line.Row is not SettingRow row || row.CheckBox)
+                continue;
+            int field = row.Kind == SettingKind.Choice ? ListWidth(row, width)
+                : row.Kind == SettingKind.Color ? ColorButtonWidth(width) : 0;
+            Columns had = columns[line.Tab];
+            columns[line.Tab] = new(Math.Max(had.Label, LabelColumn([line.Text], width)), Math.Max(had.Field, field));
+        }
+        return columns;
+    }
+
+    public static int LabelColumn(IEnumerable<string> labels, Func<string, int> width)
+    {
+        int widest = 0;
+        foreach (string label in labels)
+            widest = Math.Max(widest, width(label.Replace("&", "")));
+        return widest + LabelGap;
+    }
+
+    // The widest entry, also of a number the list names only when it holds it, as "Every 60 days".
+    public static int ListWidth(SettingRow row, Func<string, int> width)
+    {
+        int widest = row.AnyInRange && row.OtherLabel is not null ? width(row.OtherLabel(row.Max)) : 0;
+        foreach (SettingChoice choice in row.Choices)
+            if (choice.Available)
+                widest = Math.Max(widest, width(choice.Label));
+        return widest + ListChrome;
+    }
+
+    // The swatch beside "Change...".
+    public static int ColorButtonWidth(Func<string, int> width) =>
+        SwatchWidth + width(Strings.ButtonChangeColor) + ButtonPadding;
+
+    // A field from the label column on, as wide as its content but within the page; reserve: what follows it.
+    public static int FieldWidth(Columns columns, int content, int reserve) =>
+        Math.Min(content, PageWidth - Indent - columns.Label - reserve);
 
     // A word's first free letter before one inside a word; a label without a free letter stays as it is.
     public static string[] Mnemonics(IReadOnlyList<string> labels, string others = "")
@@ -253,6 +297,7 @@ internal sealed unsafe class SettingsForm
     readonly bool autostart;
     readonly string others;
     FormLine[] lines;
+    Columns[] columns = new Columns[Schema.Tabs.Length];
     readonly Controls[] controls;
     // while the form writes into its controls, their change messages are not the user's
     bool loading;
@@ -270,11 +315,9 @@ internal sealed unsafe class SettingsForm
         {
             FormLine line = lines[i];
             Controls c = controls[i] = new Controls();
-            if (line.Extra is FormExtra extra)
+            if (line.Extra is not null)
             {
-                c.Input = extra.Kind == ExtraKind.Check
-                    ? Child("BUTTON", line.Text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)BS_AUTOCHECKBOX, IdExtraFirst + line.Index)
-                    : Child(WC_LINK, line.Text, WINDOW_STYLE.WS_TABSTOP, IdExtraFirst + line.Index);
+                c.Input = Child(WC_LINK, line.Text, WINDOW_STYLE.WS_TABSTOP, IdExtraFirst + line.Index);
                 continue;
             }
             int id = IdFirst + line.Index;
@@ -325,6 +368,9 @@ internal sealed unsafe class SettingsForm
     // The same lines, closer together or back to normal; the next Layout places the controls.
     public void Space(bool compact) => lines = Plan(autostart, others, compact);
 
+    // In the font the window just set; the next Layout uses it.
+    public void Measure(Func<string, int> width) => columns = Measure(lines, width);
+
     HWND Child(string className, string text, WINDOW_STYLE style, int id = 0, WINDOW_EX_STYLE exStyle = 0) =>
         CreateWindowEx(exStyle, className, text, WINDOW_STYLE.WS_CHILD | style, 0, 0, 0, 0, parent, (HMENU)(nint)id,
             Window.Module, null);
@@ -339,37 +385,37 @@ internal sealed unsafe class SettingsForm
         {
             Controls c = controls[i];
             FormLine line = lines[i];
-            int y = line.Y;
+            Columns column = columns[line.Tab];
+            int y = line.Y, field = Indent + column.Label, labelWidth = column.Label - LabelGap;
             if (line.IsTitle)
                 Place(c.Label, 0, y, PageWidth, TextHeight);
             else if (line.Extra is not null)
                 Place(c.Input, Indent, y, PageWidth - Indent, line.Height);
             else if (line.IsCheckBox)
+            {
                 Place(c.Input, Indent, y, PageWidth - Indent - (c.Button.IsNull ? 0 : ButtonWidth + UnitGap), RowHeight);
+                if (!c.Button.IsNull)
+                    Place(c.Button, PageWidth - ButtonWidth, y, ButtonWidth, RowHeight);
+            }
             else if (line.Row!.Kind == SettingKind.Number)
             {
-                Place(c.Label, Indent, y + TextDrop, LabelWidth, TextHeight);
-                Place(c.Input, Indent + LabelWidth, y, EditWidth, RowHeight);
+                Place(c.Label, Indent, y + TextDrop, labelWidth, TextHeight);
+                Place(c.Input, field, y, EditWidth, RowHeight);
                 // the up-down moves into the edit's right edge when told its buddy again
                 SendMessage(c.Spin, UDM_SETBUDDY, (nuint)(nint)c.Input.Value, 0);
-                Place(c.Unit, Indent + LabelWidth + EditWidth + UnitGap, y + TextDrop, UnitWidth, TextHeight);
-            }
-            else if (line.Row.Kind == SettingKind.Color)
-            {
-                Place(c.Label, Indent, y + TextDrop, LabelWidth, TextHeight);
-                Place(c.Input, Indent + LabelWidth, y, ChoiceWidth - ChoiceButtonWidth - 2 * UnitGap, RowHeight);
-                if (!c.Auto.IsNull)
-                    Place(c.Auto, PageWidth - ChoiceButtonWidth - UnitGap, y, ChoiceButtonWidth + UnitGap, RowHeight);
+                Place(c.Unit, field + EditWidth + UnitGap, y + TextDrop, UnitWidth, TextHeight);
             }
             else
             {
-                Place(c.Label, Indent, y + TextDrop, LabelWidth, TextHeight);
-                Place(c.Input, Indent + LabelWidth, y, ChoiceWidth - (c.Button.IsNull ? 0 : ChoiceButtonWidth + UnitGap),
-                    ListHeight);
+                // a list or a color's button, with "Check now" or "Automatic" right after it
+                bool color = line.Row.Kind == SettingKind.Color;
+                HWND after = color ? c.Auto : c.Button;
+                int width = FieldWidth(column, column.Field, after.IsNull ? 0 : ChoiceButtonWidth + UnitGap);
+                Place(c.Label, Indent, y + TextDrop, labelWidth, TextHeight);
+                Place(c.Input, field, y, width, color ? RowHeight : ListHeight);
+                if (!after.IsNull)
+                    Place(after, field + width + UnitGap, y, ChoiceButtonWidth, RowHeight);
             }
-            int buttonWidth = line.Row?.Kind == SettingKind.Choice && !line.IsCheckBox ? ChoiceButtonWidth : ButtonWidth;
-            if (!c.Button.IsNull)
-                Place(c.Button, PageWidth - buttonWidth, y, buttonWidth, RowHeight);
             if (!c.Hint.IsNull)
                 Place(c.Hint, Indent, y + RowHeight + (line.Height - RowHeight - HintHeight), PageWidth - Indent, HintHeight);
         }
@@ -508,11 +554,6 @@ internal sealed unsafe class SettingsForm
         }
         return false;
     }
-
-    // Whether the input with the id, a check box, is checked.
-    public bool IsChecked(int id) => SendMessage(GetDlgItem(parent, id), BM_GETCHECK, 0, 0) != 0;
-
-    public void Check(int id, bool on) => SendMessage(GetDlgItem(parent, id), BM_SETCHECK, on ? 1u : 0u, 0);
 
     // Whether a message comes from one of the up-down buttons, whose arrows apply at once.
     public bool IsSpin(HWND control)

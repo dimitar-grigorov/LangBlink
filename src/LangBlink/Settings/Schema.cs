@@ -216,8 +216,8 @@ internal static class Schema
         Switch("", s => ref s.Autostart, Strings.TabApp, Strings.GroupStartup, Strings.LabelAutostart),
         Choice("TrayStyle", s => ref s.TrayStyle, Strings.TabApp, Strings.GroupTaskbar, Strings.LabelTrayStyle,
         [
-            new(TrayChoice.AppIcon, Strings.TrayAppIcon),
             new(TrayChoice.Flag, Strings.TrayFlag),
+            new(TrayChoice.AppIcon, Strings.TrayAppIcon),
             new(TrayChoice.CodeOnColor, Strings.TrayCodeOnColor),
             new(TrayChoice.Code, Strings.TrayCode),
             new(TrayChoice.Hidden, Strings.TrayHidden),

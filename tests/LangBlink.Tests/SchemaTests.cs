@@ -137,6 +137,19 @@ public class SchemaTests
         Assert.Equal(60, s.UpdateCheckDays);
     }
 
+    // the stored numbers keep their meaning; only the default and the order changed
+    [Fact]
+    public void TheTrayIconShowsTheFlagByDefaultAndTheListStartsWithIt()
+    {
+        SettingRow tray = Schema.Rows.Single(r => r.Name == "TrayStyle");
+        Assert.Equal(TrayChoice.Flag, new Settings.Settings().TrayStyle);
+        Assert.Equal(TrayChoice.Flag, tray.Default);
+        Assert.Equal([TrayChoice.Flag, TrayChoice.AppIcon, TrayChoice.CodeOnColor, TrayChoice.Code, TrayChoice.Hidden],
+            tray.Choices.Select(c => c.Value));
+        Assert.Equal((0, 1, 2, 3, 4),
+            (TrayChoice.AppIcon, TrayChoice.Code, TrayChoice.Flag, TrayChoice.Hidden, TrayChoice.CodeOnColor));
+    }
+
     [Fact]
     public void AChoiceThisBuildDoesNotOfferBecomesTheDefault()
     {

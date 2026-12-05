@@ -26,8 +26,8 @@ Windows has put it under the ^ arrow, drag it onto the taskbar.
 
 "Tray icon" on the App tab chooses what the icon shows:
 
-- LangBlink icon: the app's own icon.
 - Flag: the current language's flag, as the bubble shows it. A language without a flag shows its code instead.
+- LangBlink icon: the app's own icon.
 - Code on language color: the code, or the language's own text, on a square of the language's color.
 - Code only: the code alone, as large as it fits, dark on a light taskbar and white on a dark one.
 - Hidden: no icon.
@@ -43,8 +43,11 @@ While the icon is hidden, start LangBlink again from the Start menu to open the 
 ## Settings
 
 Every change applies at once and shows the bubble as a preview. OK keeps the changes, and so do Escape and the
-window's close button; Cancel puts back what was there when the window opened. "Reset all to defaults" asks first
-and leaves "Start with Windows" as it is.
+window's close button; Cancel puts back what was there when the window opened. "Restore defaults" asks first,
+resets every tab including the languages, and leaves "Start with Windows" as it is.
+
+"Keep preview shown", beside "Restore defaults", keeps the bubble beside the settings window while you try settings
+on any tab. It hides while the window is minimized and comes back when you restore it.
 
 ### Indicator
 
@@ -52,11 +55,11 @@ and leaves "Start with Windows" as it is.
 |---|---|---|
 | Show the indicator | on | In the center of the screen, or off |
 | Content | Flag and code | Flag and code, Code only, Flag only |
-| Show on | The monitor of the active window | Also the monitor with the mouse pointer, the primary monitor, or all monitors |
-| Horizontal position, Vertical position | 50 %, 70 % | Where the bubble's center sits, in percent of the monitor's width and height |
+| Show on | Active window's monitor | Also the mouse pointer's monitor, the primary monitor, or all monitors |
+| Position: Horizontal, Vertical | 50 %, 70 % | Where the bubble's center sits, in percent of the monitor's width and height |
 | Duration | 800 ms | 200 to 5000 ms on screen before the fade |
 | Fade-out | 150 ms | 0 to 2000 ms |
-| Also show when switching to a window with another language | on | |
+| Also show when switching windows changes the language | on | |
 | Hide in games and presentations | on | A full-screen game hides the bubble on its own monitor only; presentation mode on all |
 
 ### Appearance
@@ -69,8 +72,7 @@ and leaves "Start with Windows" as it is.
 | Border | 0 px | 0 to 4 px, more on a scaled display |
 | Flag size, Text size | 16 pt, 18 pt | 8 to 48 pt |
 
-"Keep the preview shown" keeps the bubble beside the settings window while you try settings. Under a Windows
-contrast theme the bubble uses the theme's colors.
+Under a Windows contrast theme the bubble uses the theme's colors.
 
 ### Languages
 
@@ -88,7 +90,7 @@ Automatic colors are the same for a language everywhere (English is always blue)
 | Setting | Default | Choices |
 |---|---|---|
 | Start with Windows | as chosen in setup | Also follows the Startup apps page of Windows Settings and Task Manager |
-| Tray icon | LangBlink icon | LangBlink icon, Flag, Code on language color, Code only, Hidden; see [The tray icon](#the-tray-icon) |
+| Tray icon | Flag | Flag, LangBlink icon, Code on language color, Code only, Hidden; see [The tray icon](#the-tray-icon) |
 | Check for updates | Weekly | Never, Daily, Weekly, Monthly; another number of days up to 60 set in the registry shows as "Every N days". "Check now" checks at once |
 | Install updates without asking | off | See [Updates](#updates) |
 | Write a diagnostic log | off | "Open log folder" shows the file |

@@ -26,15 +26,14 @@ internal sealed class LanguageEntry(InputLayout layout, string layouts, bool ins
 }
 
 // Where the page's parts go, at 96 DPI: the list takes the height the other parts leave.
-internal sealed class LanguagesLayout(int listHeight, int titleY, int[] rowY, int noteY, int keepY)
+internal sealed class LanguagesLayout(int listHeight, int[] rowY, int noteY, int buttonsY)
 {
     public int ListHeight => listHeight;
-    public int TitleY => titleY;
     // Per row of Schema.LanguageRows; -1 for a row without a control of its own.
     public int[] RowY => rowY;
-    // The note "Same color as" with "Reset this language"; "Reset all languages" goes under that button.
+    // The note "Same color as", then "Reset this language" and "Reset all languages" at the right.
     public int NoteY => noteY;
-    public int KeepY => keepY;
+    public int ButtonsY => buttonsY;
 }
 
 // The Languages tab: the list of languages, and under it the selected one's own look, its controls made from
@@ -44,8 +43,7 @@ internal sealed unsafe class LanguagesPage
     public static readonly int Tab = Array.IndexOf(Schema.Tabs, Strings.TabLanguages);
 
     // A row's input is IdRowFirst plus its place in Schema.LanguageRows, a color's "Automatic" IdAutoFirst plus it.
-    public const int IdList = 500, IdReset = 501, IdKeepPreview = 502, IdResetAll = 503, IdRowFirst = 510,
-        IdAutoFirst = 520;
+    public const int IdList = 500, IdReset = 501, IdResetAll = 503, IdRowFirst = 510, IdAutoFirst = 520;
 
     // At 96 DPI; the language column takes the rest of the list's width.
     const int ShowsWidth = 50, FlagWidth = 50, BubbleWidth = 64, ResetWidth = 140;
@@ -147,14 +145,14 @@ internal sealed unsafe class LanguagesPage
         language.FlagCountry = index >= 2 && index - 2 < countries.Length ? countries[index - 2] : "";
     }
 
-    // From the top: the list, a group's gap, the selected language's name as a title, the rows, the note's line, and
-    // after another gap "Keep the preview shown"; the list is as high as the rest leaves of pageHeight.
+    // From the top: the list, a group's gap, the selected language's rows, the note's line and the buttons' row; the
+    // list is as high as the rest leaves of pageHeight. The selected row names the language, so no title repeats it.
     public static LanguagesLayout Plan(int pageHeight, bool compact)
     {
         SettingsForm.Spacing space = SettingsForm.SpacingFor(compact);
         LanguageRow[] rows = Schema.LanguageRows;
         var rowY = new int[rows.Length];
-        int y = space.TitleHeight;
+        int y = 0;
         bool first = true, lastCheck = false;
         for (int i = 0; i < rows.Length; i++)
         {
@@ -168,16 +166,16 @@ internal sealed unsafe class LanguagesPage
             y += SettingsForm.RowHeight;
             (first, lastCheck) = (false, check);
         }
-        int noteY = y + space.RowGap, keepY = noteY + SettingsForm.RowHeight + space.GroupGap;
-        int detail = keepY + SettingsForm.RowHeight, titleY = pageHeight - detail;
+        int noteY = y + space.RowGap, buttonsY = noteY + SettingsForm.TextHeight + space.RowGap;
+        int top = pageHeight - buttonsY - SettingsForm.RowHeight;
         for (int i = 0; i < rowY.Length; i++)
             if (rowY[i] >= 0)
-                rowY[i] += titleY;
-        return new LanguagesLayout(titleY - space.GroupGap, titleY, rowY, titleY + noteY, titleY + keepY);
+                rowY[i] += top;
+        return new LanguagesLayout(top - space.GroupGap, rowY, top + noteY, top + buttonsY);
     }
 
     readonly HWND parent;
-    readonly HWND list, title, note, reset, resetAll, keep;
+    readonly HWND list, note, reset, resetAll;
     // Per row of Schema.LanguageRows: its label, input, a color's "Automatic" and a text's hint; null where none.
     readonly HWND[] labels, inputs, autos, hints;
     InputLayout[] installed;
@@ -191,6 +189,7 @@ internal sealed unsafe class LanguagesPage
     uint[] colors = [];
     string[][] texts = [];
     LanguagesLayout plan;
+    SettingsForm.Columns columns;
     HIMAGELIST images;
     Swatch swatch;
     int imageSide, selected;
@@ -212,7 +211,6 @@ internal sealed unsafe class LanguagesPage
         foreach (LanguageRow row in rows)
             if (row.Label.Length > 0)
                 texts.Add(row.Label);
-        texts.Add(Strings.KeepPreview);
         string[] marked = SettingsForm.Mnemonics(texts, others + Strings.ButtonResetLanguage
             + Strings.ButtonResetAllLanguages);
 
@@ -228,7 +226,6 @@ internal sealed unsafe class LanguagesPage
                 var column = new LVCOLUMNW { mask = LVCOLUMNW_MASK.LVCF_TEXT, pszText = text };
                 SendMessage(list, LVM_INSERTCOLUMNW, (nuint)i, (nint)(&column));
             }
-        title = Child("STATIC", "", (WINDOW_STYLE)STATIC_STYLES.SS_ENDELLIPSIS);
         int next = 0;
         for (int i = 0; i < rows.Length; i++)
         {
@@ -269,7 +266,6 @@ internal sealed unsafe class LanguagesPage
         note = Child("STATIC", "", (WINDOW_STYLE)STATIC_STYLES.SS_ENDELLIPSIS);
         reset = Child("BUTTON", Strings.ButtonResetLanguage, WINDOW_STYLE.WS_TABSTOP, IdReset);
         resetAll = Child("BUTTON", Strings.ButtonResetAllLanguages, WINDOW_STYLE.WS_TABSTOP, IdResetAll);
-        keep = Child("BUTTON", marked[next], WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)BS_AUTOCHECKBOX, IdKeepPreview);
         plan = Plan(0, compact: false);
     }
 
@@ -334,52 +330,63 @@ internal sealed unsafe class LanguagesPage
     // pageHeight: the other tabs' tallest page, so that this one adds no height; the next Layout places the controls.
     public void Space(int pageHeight, bool compact) => plan = Plan(pageHeight, compact);
 
+    // The label column and the color button's width as on the other tabs, in the font the window just set.
+    public void Measure(Func<string, int> width)
+    {
+        var labels = new List<string>();
+        foreach (LanguageRow row in Schema.LanguageRows)
+            if (row.Label.Length > 0 && row.Kind != SettingKind.Switch)
+                labels.Add(row.Label);
+        columns = new(SettingsForm.LabelColumn(labels, width), SettingsForm.ColorButtonWidth(width));
+    }
+
     public void Layout(uint dpi, Point origin)
     {
         this.dpi = dpi;
-        const int Indent = SettingsForm.Indent, Field = SettingsForm.Indent + SettingsForm.LabelWidth;
-        const int RowHeight = SettingsForm.RowHeight, TextDrop = SettingsForm.TextDrop, TextHeight = SettingsForm.TextHeight;
-        const int PageWidth = SettingsForm.PageWidth, Gap = SettingsForm.UnitGap, AutoWidth = SettingsForm.ChoiceButtonWidth;
+        const int Indent = SettingsForm.Indent, RowHeight = SettingsForm.RowHeight, TextDrop = SettingsForm.TextDrop;
+        const int TextHeight = SettingsForm.TextHeight, PageWidth = SettingsForm.PageWidth, Gap = SettingsForm.UnitGap;
+        const int AutoWidth = SettingsForm.ChoiceButtonWidth;
+        int field = Indent + columns.Label, rest = PageWidth - field;
         Place(list, 0, 0, PageWidth, plan.ListHeight);
         int[] widths = [0, ShowsWidth, FlagWidth, BubbleWidth];
-        int rest = Dpi.Scale(PageWidth, dpi) - 2 * GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXEDGE, dpi)
+        int nameColumn = Dpi.Scale(PageWidth, dpi) - 2 * GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXEDGE, dpi)
             - GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXVSCROLL, dpi);
         for (int i = 1; i < widths.Length; i++)
         {
             SendMessage(list, LVM_SETCOLUMNWIDTH, (nuint)i, Dpi.Scale(widths[i], dpi));
-            rest -= Dpi.Scale(widths[i], dpi);
+            nameColumn -= Dpi.Scale(widths[i], dpi);
         }
-        SendMessage(list, LVM_SETCOLUMNWIDTH, 0, rest);
-        Place(title, 0, plan.TitleY, PageWidth, TextHeight);
+        SendMessage(list, LVM_SETCOLUMNWIDTH, 0, nameColumn);
         for (int i = 0; i < inputs.Length; i++)
         {
             int y = plan.RowY[i];
             if (y < 0)
                 continue;
-            Place(labels[i], Indent, y + TextDrop, SettingsForm.LabelWidth, TextHeight);
+            Place(labels[i], Indent, y + TextDrop, columns.Label - SettingsForm.LabelGap, TextHeight);
             switch (Schema.LanguageRows[i].Kind)
             {
                 case SettingKind.Switch:
                     Place(inputs[i], Indent, y, PageWidth - Indent, RowHeight);
                     break;
                 case SettingKind.Color:
-                    Place(inputs[i], Field, y, SettingsForm.ChoiceWidth - AutoWidth - 2 * Gap, RowHeight);
-                    Place(autos[i], PageWidth - AutoWidth - Gap, y, AutoWidth + Gap, RowHeight);
+                    int width = SettingsForm.FieldWidth(columns, columns.Field, AutoWidth + Gap);
+                    Place(inputs[i], field, y, width, RowHeight);
+                    Place(autos[i], field + width + Gap, y, AutoWidth, RowHeight);
                     break;
                 case SettingKind.Text:
-                    Place(inputs[i], Field, y, SettingsForm.EditWidth, RowHeight);
-                    Place(hints[i], Field + SettingsForm.EditWidth + Gap, y + TextDrop,
-                        SettingsForm.ChoiceWidth - SettingsForm.EditWidth - Gap, TextHeight);
+                    Place(inputs[i], field, y, SettingsForm.EditWidth, RowHeight);
+                    Place(hints[i], field + SettingsForm.EditWidth + Gap, y + TextDrop,
+                        rest - SettingsForm.EditWidth - Gap, TextHeight);
                     break;
                 default:
-                    Place(inputs[i], Field, y, SettingsForm.ChoiceWidth, SettingsForm.ListHeight);
+                    // the countries' names are long, so the flag's list takes the row
+                    Place(inputs[i], field, y, rest, SettingsForm.ListHeight);
                     break;
             }
         }
-        Place(note, Indent, plan.NoteY + TextDrop, PageWidth - Indent - ResetWidth - Gap, TextHeight);
-        Place(reset, PageWidth - ResetWidth, plan.NoteY, ResetWidth, RowHeight);
-        Place(keep, Indent, plan.KeepY, PageWidth - Indent - ResetWidth - Gap, RowHeight);
-        Place(resetAll, PageWidth - ResetWidth, plan.KeepY, ResetWidth, RowHeight);
+        Place(note, Indent, plan.NoteY, PageWidth - Indent, TextHeight);
+        Place(reset, PageWidth - 2 * ResetWidth - Gap, plan.ButtonsY, ResetWidth, RowHeight);
+        Place(resetAll, PageWidth - ResetWidth, plan.ButtonsY, ResetWidth, RowHeight);
 
         void Place(HWND control, int x, int y, int width, int height)
         {
@@ -390,14 +397,12 @@ internal sealed unsafe class LanguagesPage
         }
     }
 
-    public void SetTitleFont(HFONT font) => SendMessage(title, WM_SETFONT, (nuint)(nint)font.Value, 1);
-
     public void Show(bool shown)
     {
         if (shown && !countriesListed)
             ListCountries();
         SHOW_WINDOW_CMD show = shown ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE;
-        foreach (HWND control in (HWND[])[list, title, note, reset, resetAll, keep, .. labels, .. inputs, .. autos,
+        foreach (HWND control in (HWND[])[list, note, reset, resetAll, .. labels, .. inputs, .. autos,
             .. hints])
             if (!control.IsNull)
                 ShowWindow(control, show);
@@ -513,7 +518,6 @@ internal sealed unsafe class LanguagesPage
         if (Selected is not LanguageEntry entry)
             return;
         LanguageSettings language = shownLanguage = settings.Language(entry.Tag) ?? new LanguageSettings(entry.Tag);
-        SetText(title, Strings.LanguageTitle(entry.Installed ? entry.Name : Strings.NotInstalled(entry.Name), entry.Layouts));
         for (int i = 0; i < inputs.Length; i++)
         {
             LanguageRow row = Schema.LanguageRows[i];
@@ -634,7 +638,7 @@ internal sealed unsafe class LanguagesPage
     // A text or a check box on the page, which takes the page's color.
     public bool OnPage(HWND control)
     {
-        if (control == title || control == note || control == keep)
+        if (control == note)
             return true;
         for (int i = 0; i < inputs.Length; i++)
             if (control == labels[i] || control == hints[i] || control == autos[i]
@@ -642,10 +646,6 @@ internal sealed unsafe class LanguagesPage
                 return true;
         return false;
     }
-
-    public bool KeepChecked => SendMessage(keep, BM_GETCHECK, 0, 0) != 0;
-
-    public void Keep(bool on) => SendMessage(keep, BM_SETCHECK, on ? 1u : 0u, 0);
 
     // After the controls are gone.
     public void Free() => swatch.Free();

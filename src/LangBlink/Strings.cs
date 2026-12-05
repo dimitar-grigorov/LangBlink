@@ -93,11 +93,12 @@ internal static class Strings
     }
 
     public const string SettingsTitle = $"{Title} settings";
-    // At the bottom of every tab; "&" marks a mnemonic, which the labels' automatic ones leave alone.
-    public const string ButtonReset = "&Reset all to defaults";
+    // At the bottom of the window, for every tab; "&" marks a mnemonic, which the labels' automatic ones leave alone.
+    public const string ButtonReset = "&Restore defaults";
+    public const string KeepPreview = "&Keep preview shown";
     public const string ButtonOk = "OK";
     public const string ResetQuestion =
-        "Reset all settings to their defaults, each language's color, text and flag included?\n\n" +
+        "Restore all settings to their defaults, languages included?\n\n" +
         "Start with Windows stays as it is.";
 
     // The bar on top of the settings window at the first start the user makes.
@@ -126,7 +127,6 @@ internal static class Strings
     public const string GroupTroubleshooting = "Troubleshooting";
 
     // Lines of the window that are not settings. <a> marks a link.
-    public const string KeepPreview = "Keep the preview shown";
     public const string ProblemLinks = "<a>Report a problem</a>  ·  <a>Copy diagnostic info</a>";
     public static string About(string version) => $"{Title} {version}  ·  GPL-3.0 license  ·  <a>GitHub</a>";
 
@@ -146,7 +146,7 @@ internal static class Strings
 
     public const string LabelIndicator = "Show the indicator";
     public const string IndicatorCenter = "In the center of the screen";
-    public const string IndicatorCaretOrCenter = "At the text caret, in the center when no caret is found";
+    public const string IndicatorCaretOrCenter = "At the text caret, else in the center";
     public const string IndicatorCaretOnly = "At the text caret only";
     public const string IndicatorNever = "Never";
 
@@ -156,13 +156,14 @@ internal static class Strings
     public const string ContentFlagOnly = "Flag only";
 
     public const string LabelShowOn = "Show on";
-    public const string ShowOnActiveWindow = "The monitor of the active window";
-    public const string ShowOnPointer = "The monitor with the mouse pointer";
-    public const string ShowOnPrimary = "The primary monitor";
+    public const string ShowOnActiveWindow = "Active window's monitor";
+    public const string ShowOnPointer = "Mouse pointer's monitor";
+    public const string ShowOnPrimary = "Primary monitor";
     public const string ShowOnAll = "All monitors";
 
-    public const string LabelPositionX = "Horizontal position";
-    public const string LabelPositionY = "Vertical position";
+    // Under the group Position, which says what they place.
+    public const string LabelPositionX = "Horizontal";
+    public const string LabelPositionY = "Vertical";
 
     public const string LabelTheme = "Colors";
     public const string ThemeDark = "Dark";
@@ -197,7 +198,7 @@ internal static class Strings
 
     public const string LabelDuration = "Duration";
     public const string LabelFadeOut = "Fade-out";
-    public const string LabelShowOnWindowChange = "Also show when switching to a window with another language";
+    public const string LabelShowOnWindowChange = "Also show when switching windows changes the language";
     public const string LabelHideInFullScreen = "Hide in games and presentations";
 
     public const string LabelTrayStyle = "Tray icon";
@@ -207,9 +208,7 @@ internal static class Strings
     public const string TrayCode = "Code only";
     public const string TrayHidden = "Hidden";
     // <a> marks the link, which opens the taskbar settings.
-    public const string HintTrayIcon =
-        "Not in view? <a>Taskbar settings › Other system tray icons</a>\n" +
-        $"While it is hidden, start {Title} again from the Start menu to open the settings.";
+    public const string HintTrayIcon = "Not in view? <a>Taskbar settings › Other system tray icons</a>";
 
     public const string LabelUpdateAutomatically = "Install updates without asking";
     public const string LabelDiagnosticLog = "Write a diagnostic log";
@@ -225,8 +224,6 @@ internal static class Strings
     public const string FlagNoneShort = "none";
     public const string BubbleShown = "shown";
     public const string BubbleHidden = "hidden";
-    public static string LanguageTitle(string language, string layouts) =>
-        layouts.Length > 0 ? $"{language}: {layouts}" : language;
     public const string LabelLanguageOwnColor = "Color";
     public const string LabelLanguageText = "Text";
     public static string HintLanguageText(string code) => $"Leave empty to show {code}";

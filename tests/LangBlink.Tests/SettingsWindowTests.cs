@@ -17,20 +17,48 @@ public class SettingsWindowTests
         Assert.Equal(new Point(10 + padding, 30 + padding), SettingsWindow.RowsCorner(new Point(10, 30), dpi));
     }
 
+    // the reset button 110 and the check box 120 wide at 96 DPI, as measured in the font
     [Theory]
-    [InlineData(96, 8, 160, 75, 23)]
-    [InlineData(144, 12, 240, 113, 35)]
-    [InlineData(192, 16, 320, 150, 46)]
-    public void ResetSitsLeftAndOkAndCancelRightBelowTheTabs(uint dpi, int margin, int resetWidth, int width, int height)
+    [InlineData(96, 8, 110, 120, 75, 23)]
+    [InlineData(144, 12, 165, 180, 113, 35)]
+    [InlineData(192, 16, 220, 240, 150, 46)]
+    public void ResetAndTheCheckBoxSitLeftAndOkAndCancelRightBelowTheTabs(uint dpi, int margin, int resetWidth,
+        int keepWidth, int width, int height)
     {
-        var tabs = new Size(400, 500);
+        var tabs = new Size(Scale(436), 500);
         Assert.Equal(margin, SettingsWindow.TabsTop(0, dpi));
-        Rectangle[] buttons = SettingsWindow.ButtonBounds(tabs, margin, dpi);
-        int y = margin + 500 + margin;
+        Rectangle[] buttons = SettingsWindow.ButtonBounds(tabs, margin, dpi, 110, 120);
+        int y = margin + 500 + margin, right = margin + tabs.Width;
         Assert.Equal(new Rectangle(margin, y, resetWidth, height), buttons[0]);
-        Assert.Equal(new Rectangle(margin + 400 - width, y, width, height), buttons[2]);
-        Assert.Equal(new Rectangle(margin + 400 - width - margin - width, y, width, height), buttons[1]);
-        Assert.Equal(new Size(400 + 2 * margin, y + height + margin), SettingsWindow.ClientSize(tabs, margin, dpi));
+        Assert.Equal(new Rectangle(right - width, y, width, height), buttons[2]);
+        Assert.Equal(new Rectangle(right - width - margin - width, y, width, height), buttons[1]);
+        Assert.Equal(new Rectangle(margin + resetWidth + 2 * margin, y, keepWidth, height), buttons[3]);
+        Assert.True(buttons[3].Right + margin <= buttons[1].X);
+        Assert.Equal(new Size(tabs.Width + 2 * margin, y + height + margin), SettingsWindow.ClientSize(tabs, margin, dpi));
+
+        int Scale(int value) => (int)(value * dpi / 96);
+    }
+
+    [Fact]
+    public void ACheckBoxTooWideForTheRowStopsAMarginBeforeOkAndResetIsAtLeastAButton()
+    {
+        Rectangle[] buttons = SettingsWindow.ButtonBounds(new Size(436, 500), 8, 96, 40, 400);
+        Assert.Equal(75, buttons[0].Width);
+        Assert.Equal(buttons[1].X - 8, buttons[3].Right);
+    }
+
+    // ticked; on the screen before and after (not minimized, not hidden); what the kept preview does
+    [Theory]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, true, true, null)]
+    [InlineData(true, false, false, null)]
+    [InlineData(false, true, false, null)]
+    [InlineData(false, false, true, null)]
+    public void AMinimizedOrHiddenWindowTakesTheKeptPreviewAlong(bool ticked, bool before, bool after, bool? show)
+    {
+        Assert.Equal(show, SettingsWindow.KeptAfter(ticked, before, after));
+        Assert.Equal(ticked && after, SettingsWindow.Kept(ticked, after));
     }
 
     [Theory]
@@ -41,7 +69,7 @@ public class SettingsWindowTests
         var tabs = new Size(400, 500);
         int top = SettingsWindow.TabsTop(120, dpi);
         Assert.Equal(margin + 120 + margin, top);
-        Assert.All(SettingsWindow.ButtonBounds(tabs, top, dpi), b => Assert.Equal(margin + 120 + margin + 500 + margin, b.Y));
+        Assert.All(SettingsWindow.ButtonBounds(tabs, top, dpi, 100, 100), b => Assert.Equal(margin + 120 + margin + 500 + margin, b.Y));
         Assert.Equal(SettingsWindow.ClientSize(tabs, margin, dpi).Height + 120 + margin,
             SettingsWindow.ClientSize(tabs, top, dpi).Height);
     }

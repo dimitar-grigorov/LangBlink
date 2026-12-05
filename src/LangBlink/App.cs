@@ -313,7 +313,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         return settings;
     }
 
-    // "Keep the preview shown": on shows the bubble beside the window to stay, off hides it.
+    // "Keep preview shown": on shows the bubble beside the window to stay, off hides it, as when the window is minimized.
     void KeepPreview(bool on)
     {
         if (on)
