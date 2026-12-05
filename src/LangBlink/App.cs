@@ -353,7 +353,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
     void OnLayoutChanged(LayoutChange change)
     {
         Log.Line($"change {Describe(change.Previous)} -> {Describe(change.Current)}, {change.ReasonText}");
-        if (settings.HiddenBecause(change.Reason, fullScreen: false) is string why)
+        if (settings.HiddenBecause(change.Reason, fullScreen: false, change.Current.Tag) is string why)
             Log.Line($"no bubble for {change.Current.Code}: {why}");
         else
             // a preview goes to the settings window's monitor, where the user looks; a kept one, and any bubble while
@@ -372,19 +372,20 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         QUERY_USER_NOTIFICATION_STATE state = settings.HideInFullScreen != 0 && change.Reason != ChangeReason.Preview
             ? FullScreen.Now(out game) : default;
         Anchor[] shown = FullScreen.Uncovered(targets, state, game);
-        if (settings.HiddenBecause(change.Reason, fullScreen: shown.Length == 0) is string why)
+        if (settings.HiddenBecause(change.Reason, fullScreen: shown.Length == 0, change.Current.Tag) is string why)
         {
             Log.Line($"no bubble for {change.Current.Code}: {why}");
             return;
         }
         if (shown.Length < targets.Length)
             Log.Line($"no bubble for {change.Current.Code} on the monitor of a full-screen app (HideInFullScreen)");
+        InputLayout layout = change.Current;
         BubbleStyle style = settings.Style(settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight(),
-            WindowsTheme.Contrast());
+            WindowsTheme.Contrast(), layout.Tag);
         RECT? beside = null;
         if (settingsWindow.KeepPreview && GetWindowRect(settingsWindow.Hwnd, out RECT window))
             beside = window;
-        bubble!.Show(change.Current.Code, change.Current.Country, style, shown, beside);
+        bubble!.Show(settings.Code(layout), settings.Country(layout), style, shown, beside);
     }
 
     // EN US 04090409; the handle's low 32 bits, since Windows sign-extends a variant layout's on x64.

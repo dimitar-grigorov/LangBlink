@@ -17,7 +17,12 @@ internal static class ContentChoice
 
 internal static class ThemeChoice
 {
-    public const int Dark = 0, Light = 1, MatchWindows = 2;
+    public const int Dark = 0, Light = 1, MatchWindows = 2, Custom = 3;
+}
+
+internal static class LanguageColourChoice
+{
+    public const int None = 0, Bar = 1, Tint = 2, Border = 3;
 }
 
 internal static class ShowOnChoice
@@ -45,6 +50,11 @@ internal sealed class Settings
     public int HideInFullScreen = 1;
 
     public int Theme = ThemeChoice.Dark;
+    // 0xRRGGBB, for ThemeChoice.Custom; the text -1 for white or near-black, whichever reads better.
+    public int BackgroundColour = (int)BubbleStyle.DarkBackground;
+    public int TextColour = -1;
+    // How each language's colour shows on the bubble.
+    public int LanguageColour = LanguageColourChoice.None;
     // Of the background, in percent.
     public int Opacity = 85;
     // In DIPs, 0 for none.
@@ -61,14 +71,28 @@ internal sealed class Settings
     public int UpdateAutomatically;
     public int DiagnosticLog;
 
-    // A changed copy goes through App.ApplySettings. Shallow, which is a full copy while every field is an int.
-    public Settings Copy() => (Settings)MemberwiseClone();
+    // The languages with a setting of their own. A property, so the fields stay the schema's ints.
+    public LanguageSettings[] Languages { get; set; } = [];
+
+    // A changed copy goes through App.ApplySettings; the languages are copied too, or Cancel could not put them back.
+    public Settings Copy()
+    {
+        var copy = (Settings)MemberwiseClone();
+        copy.Languages = new LanguageSettings[Languages.Length];
+        for (int i = 0; i < Languages.Length; i++)
+            copy.Languages[i] = Languages[i].Copy();
+        return copy;
+    }
+
+    // Null when the language has only defaults.
+    public LanguageSettings? Language(string tag) => LanguageSettings.Find(Languages, tag);
 
     // For the log; null when the bubble shows. A preview shows whatever the settings say, or the settings window could
     // not show the look. fullScreen: a full-screen app holds every monitor the bubble would go to.
-    public string? HiddenBecause(ChangeReason reason, bool fullScreen) =>
+    public string? HiddenBecause(ChangeReason reason, bool fullScreen, string tag) =>
         reason == ChangeReason.Preview ? null
         : Indicator == IndicatorChoice.Never ? "the indicator is off (Indicator)"
+        : Language(tag) is { Hide: not 0 } ? $@"this language is hidden (Languages\{tag} Hide)"
         : reason == ChangeReason.WindowChanged && ShowOnWindowChange == 0
             ? "another window came to the front (ShowOnWindowChange is off)"
         : fullScreen && HideInFullScreen != 0 ? "a full-screen app or a presentation (HideInFullScreen)"
@@ -86,16 +110,35 @@ internal sealed class Settings
     public bool LightColours(bool windowsLight) =>
         Theme == ThemeChoice.Light || Theme == ThemeChoice.MatchWindows && windowsLight;
 
-    // Made at each show. contrast: the system's colours while a contrast theme is on, which the bubble then takes,
-    // fully opaque and with a 1 DIP border.
-    public BubbleStyle Style(bool windowsLight, ContrastColours? contrast = null)
+    // Made at each show, for the language of tag. contrast: the system's colours while a contrast theme is on, which
+    // the bubble then takes, fully opaque and with a 1 DIP border, without the language's colour.
+    public BubbleStyle Style(bool windowsLight, ContrastColours? contrast = null, string tag = "")
     {
-        bool light = LightColours(windowsLight);
+        bool light = LightColours(windowsLight), custom = Theme == ThemeChoice.Custom;
+        uint background = custom ? (uint)BackgroundColour
+            : light ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground;
+        uint text = !custom ? (light ? BubbleStyle.LightText : BubbleStyle.DarkText)
+            : TextColour >= 0 ? (uint)TextColour : BubbleColours.TextOn(background);
+        var theme = new BubbleColours
+        {
+            Background = background, Text = text, Border = text, Opacity = Opacity, BorderWidth = BorderWidth,
+            BorderOpacity = BubbleStyle.GnomeBorderOpacity,
+        };
+        AccentUse use = LanguageColour switch
+        {
+            LanguageColourChoice.Bar => AccentUse.Bar,
+            LanguageColourChoice.Tint => AccentUse.Tint,
+            LanguageColourChoice.Border => AccentUse.Border,
+            _ => AccentUse.None,
+        };
+        BubbleColours colours = BubbleColours.Resolve(theme, use, tag, Language(tag)?.Colour ?? -1, contrast);
         return new()
         {
-            Background = contrast?.Window ?? (light ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground),
-            Text = contrast?.Text ?? (light ? BubbleStyle.LightText : BubbleStyle.DarkText),
-            Opacity = contrast is null ? Opacity : 100,
+            Background = colours.Background,
+            Text = colours.Text,
+            Border = colours.Border,
+            Bar = colours.Bar,
+            Opacity = colours.Opacity,
             Content = Content switch
             {
                 ContentChoice.CodeOnly => BubbleContent.CodeOnly,
@@ -104,14 +147,26 @@ internal sealed class Settings
             },
             FlagSize = FlagSize,
             TextSize = TextSize,
-            BorderWidth = contrast is null ? BorderWidth : 1,
-            BorderOpacity = contrast is null ? BubbleStyle.GnomeBorderOpacity : 100,
+            BorderWidth = colours.BorderWidth,
+            BorderOpacity = colours.BorderOpacity,
             PositionX = PositionX,
             PositionY = PositionY,
             DurationMs = (uint)DurationMs,
             FadeOutMs = (uint)FadeOutMs,
         };
     }
+
+    // What the bubble shows in place of the code: the language's own text, else the code.
+    public string Code(InputLayout layout) =>
+        Language(layout.Tag) is { Text.Length: > 0 } language ? language.Text : layout.Code;
+
+    // The flag's country: the layout's, another the language names, or none, which shows the code instead.
+    public string Country(InputLayout layout) => Language(layout.Tag) switch
+    {
+        { Flag: FlagChoice.None } => "",
+        { Flag: FlagChoice.Other, FlagCountry.Length: 2 } language => language.FlagCountry,
+        _ => layout.Country,
+    };
 }
 
 // What a change of the settings asks of the app beyond saving them; App.ApplySettings acts on it.

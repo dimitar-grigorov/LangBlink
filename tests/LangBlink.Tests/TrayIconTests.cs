@@ -28,7 +28,7 @@ public class TrayIconTests
 
     static TrayIcon Icon(Taskbar taskbar) => new(default, 0x8001, taskbar.Call);
 
-    static readonly InputLayout Bulgarian = new(0x04020402, "BG", "BG", "Bulgarian (Bulgaria)", "Bulgarian");
+    static readonly InputLayout Bulgarian = new(0x04020402, "BG", "BG", "bg-BG", "Bulgarian (Bulgaria)", "Bulgarian");
 
     [Fact]
     public void AnAddedIconTakesTheVersion4Messages()

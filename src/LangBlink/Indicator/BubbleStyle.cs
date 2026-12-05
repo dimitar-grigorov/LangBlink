@@ -21,6 +21,9 @@ internal sealed class BubbleStyle
     // code is a share of the text size.
     public const int FlagHeightPercent = 90, FlagGapPercent = 30, FlagRadius = 2;
 
+    // The language's bar, as the predecessor's card has it, in DIPs from the inner edge; its height is a share of the text size.
+    public const int BarLeft = 10, BarWidth = 4, BarGap = 8, BarRadius = 2, BarHeightPercent = 90;
+
     // GNOME's look, and the dark look's grey as the text on a light grey. 0xRRGGBB.
     public const uint DarkBackground = 0x1E1E1E, DarkText = 0xFFFFFF, LightBackground = 0xF3F3F3, LightText = 0x1E1E1E;
 
@@ -30,6 +33,10 @@ internal sealed class BubbleStyle
     // 0xRRGGBB.
     public required uint Background { get; init; }
     public required uint Text { get; init; }
+    public required uint Border { get; init; }
+
+    // The language's colour as a bar before the flag; null for none.
+    public uint? Bar { get; init; }
 
     // Of the background, in percent; the text is always opaque.
     public required int Opacity { get; init; }
@@ -43,7 +50,7 @@ internal sealed class BubbleStyle
     // In DIPs, 0 for none. It adds to the size, as a CSS border does.
     public required int BorderWidth { get; init; }
 
-    // The border is the text colour at this opacity, in percent.
+    // In percent.
     public required int BorderOpacity { get; init; }
 
     // Where the bubble's centre sits, in percent of the monitor's width and height.

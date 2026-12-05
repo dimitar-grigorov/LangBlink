@@ -26,6 +26,21 @@ public class LayoutNamesTests
         Assert.Equal(country, layout.Country);
     }
 
+    // a variant layout keeps its language's tag
+    [Theory]
+    [InlineData(0x04020402u, "bg-BG")]
+    [InlineData(0xF0AF0402u, "bg-BG")]
+    [InlineData(0x08090409u, "en-US")]
+    [InlineData(0x08090809u, "en-GB")]
+    public void TheTagIsTheLocaleName(uint hkl, string tag) => Assert.Equal(tag, LayoutNames.Read(Hkl(hkl)).Tag);
+
+    [Fact]
+    public void ALanguageWithoutALocaleNameIsTaggedByItsId()
+    {
+        Assert.Equal("lcid-2C00", LayoutNames.Tag("", 0x2C00));
+        Assert.Equal("bg-BG", LayoutNames.Tag("bg-BG", 0x0402));
+    }
+
     [Fact]
     public void LayoutsHaveNames()
     {

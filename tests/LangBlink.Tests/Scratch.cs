@@ -39,10 +39,20 @@ internal sealed class ScratchKey : IDisposable
     }
 }
 
-// The stored values in memory, for migration steps.
+// The stored values in memory, for migration steps and the languages' subkeys. A subkey exists from its first write
+// until it is deleted, as in the registry.
 internal sealed class MemoryBag : ISettingsBag
 {
+    readonly MemoryBag? parent;
+    readonly string name = "";
+
+    public MemoryBag() { }
+
+    MemoryBag(MemoryBag parent, string name) => (this.parent, this.name) = (parent, name);
+
     public Dictionary<string, uint> Values { get; } = [];
+    public Dictionary<string, string> Texts { get; } = [];
+    public Dictionary<string, MemoryBag> Children { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     // Called before each write: a test throws from it to stand in for a crash.
     public Action<string>? BeforeWrite { get; set; }
@@ -55,12 +65,48 @@ internal sealed class MemoryBag : ISettingsBag
 
     public bool TryRead(string name, out uint value) => Values.TryGetValue(name, out value);
 
-    public void Write(string name, uint value)
+    public bool Write(string name, uint value)
     {
         BeforeWrite?.Invoke(name);
+        Texts.Remove(name);
         Values[name] = value;
+        Attach();
+        return true;
     }
 
-    public void Delete(string name) => Values.Remove(name);
-    public string[] Names() => [.. Values.Keys];
+    public bool TryReadText(string name, out string value) => Texts.TryGetValue(name, out value!);
+
+    public bool WriteText(string name, string value)
+    {
+        BeforeWrite?.Invoke(name);
+        Values.Remove(name);
+        Texts[name] = value;
+        Attach();
+        return true;
+    }
+
+    public bool Delete(string name)
+    {
+        Values.Remove(name);
+        Texts.Remove(name);
+        return true;
+    }
+
+    public string[] Names() => [.. Values.Keys, .. Texts.Keys];
+    public ISettingsBag Child(string name) => Children.TryGetValue(name, out MemoryBag? child) ? child : new(this, name);
+    public string[] ChildNames() => [.. Children.Keys];
+
+    public bool DeleteChild(string name)
+    {
+        Children.Remove(name);
+        return true;
+    }
+
+    void Attach()
+    {
+        if (parent is null || parent.Children.ContainsKey(name))
+            return;
+        parent.Children[name] = this;
+        parent.Attach();
+    }
 }

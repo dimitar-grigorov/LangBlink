@@ -40,17 +40,34 @@ public class SettingsRulesTests
         {
             Indicator = indicator, ShowOnWindowChange = showOnWindowChange, HideInFullScreen = hideInFullScreen,
         };
-        Assert.Equal(shows, s.HiddenBecause((ChangeReason)reason, fullScreen) is null);
+        Assert.Equal(shows, s.HiddenBecause((ChangeReason)reason, fullScreen, "en-US") is null);
+    }
+
+    // reason, Hide of the language that came up
+    [Theory]
+    [InlineData(Switched, 1, false)]
+    [InlineData(WindowChanged, 1, false)]
+    [InlineData(Switched, 0, true)]
+    // the settings window shows the look of a hidden language too
+    [InlineData(Preview, 1, true)]
+    public void AHiddenLanguageShowsNoBubble(int reason, int hide, bool shows)
+    {
+        var s = new Settings.Settings { Languages = [new("ru-RU") { Hide = hide }] };
+        Assert.Equal(shows, s.HiddenBecause((ChangeReason)reason, false, "ru-RU") is null);
+        // the tag is a registry key name, so its case does not matter
+        Assert.Equal(shows, s.HiddenBecause((ChangeReason)reason, false, "RU-ru") is null);
+        Assert.Null(s.HiddenBecause((ChangeReason)reason, false, "bg-BG"));
     }
 
     [Fact]
     public void AHiddenBubbleNamesItsSetting()
     {
-        var s = new Settings.Settings { ShowOnWindowChange = 0 };
-        Assert.Contains("ShowOnWindowChange", s.HiddenBecause(ChangeReason.WindowChanged, fullScreen: true));
-        Assert.Contains("HideInFullScreen", s.HiddenBecause(ChangeReason.Switched, fullScreen: true));
+        var s = new Settings.Settings { ShowOnWindowChange = 0, Languages = [new("ru-RU") { Hide = 1 }] };
+        Assert.Contains("ShowOnWindowChange", s.HiddenBecause(ChangeReason.WindowChanged, fullScreen: true, ""));
+        Assert.Contains("HideInFullScreen", s.HiddenBecause(ChangeReason.Switched, fullScreen: true, ""));
+        Assert.Contains(@"Languages\ru-RU Hide", s.HiddenBecause(ChangeReason.Switched, fullScreen: true, "ru-RU"));
         s.Indicator = IndicatorChoice.Never;
-        Assert.Contains("Indicator", s.HiddenBecause(ChangeReason.Switched, fullScreen: true));
+        Assert.Contains("Indicator", s.HiddenBecause(ChangeReason.Switched, fullScreen: true, ""));
     }
 
     [Fact]
@@ -62,6 +79,68 @@ public class SettingsRulesTests
         Assert.Equal(25, copy.Opacity);
         Assert.Equal(IndicatorChoice.Centre, s.Indicator);
         Assert.Equal("Indicator 0 -> 3", Schema.Changes(s, copy));
+    }
+
+    // Cancel puts back the copy taken at the window's opening, so it must not share the languages.
+    [Fact]
+    public void ACopyHasItsOwnLanguages()
+    {
+        var s = new Settings.Settings { Languages = [new("bg-BG") { Text = "БГ" }] };
+        Settings.Settings copy = s.Copy();
+        copy.Languages[0].Text = "BG";
+        copy.Languages[0].Colour = 0x33AA55;
+        Assert.Equal("БГ", s.Languages[0].Text);
+        Assert.Equal(-1, s.Languages[0].Colour);
+        Assert.NotSame(s.Languages, copy.Languages);
+        Assert.Equal(@"bg-BG\Colour auto -> #33AA55, bg-BG\Text ""БГ"" -> ""BG""", Schema.Changes(s, copy));
+        Assert.NotNull(SettingsWindow.Restore(s, copy));
+    }
+
+    [Fact]
+    public void ChangesNameALanguageAddedOrResetAsTheDefaultsOnTheOtherSide()
+    {
+        var plain = new Settings.Settings();
+        var hidden = new Settings.Settings { Languages = [new("ru-RU") { Hide = 1 }] };
+        Assert.Equal(@"ru-RU\Hide 0 -> 1", Schema.Changes(plain, hidden));
+        Assert.Equal(@"ru-RU\Hide 1 -> 0", Schema.Changes(hidden, plain));
+        // a language with only defaults is no change
+        Assert.Equal("", Schema.Changes(plain, new Settings.Settings { Languages = [new("ru-RU")] }));
+    }
+
+    [Fact]
+    public void ResetClearsTheLanguages()
+    {
+        var s = new Settings.Settings { Opacity = 25, Languages = [new("ru-RU") { Hide = 1 }] };
+        Settings.Settings reset = Schema.Reset(s);
+        Assert.Empty(reset.Languages);
+        Assert.Equal("defaults", Schema.Describe(reset));
+        Assert.Single(s.Languages);
+    }
+
+    static InputLayout Layout(string tag, string code, string country) => new(0, code, country, tag, "", "");
+
+    // Flag, FlagCountry; the country the bubble draws the flag of
+    [Theory]
+    [InlineData(FlagChoice.Auto, "", "BG")]
+    [InlineData(FlagChoice.Auto, "EU", "BG")]
+    [InlineData(FlagChoice.None, "", "")]
+    [InlineData(FlagChoice.Other, "EU", "EU")]
+    // another country without a country named: the language's own
+    [InlineData(FlagChoice.Other, "", "BG")]
+    public void ALanguageMayShowAnotherFlagOrNone(int flag, string flagCountry, string country)
+    {
+        var s = new Settings.Settings { Languages = [new("bg-BG") { Flag = flag, FlagCountry = flagCountry }] };
+        Assert.Equal(country, s.Country(Layout("bg-BG", "BG", "BG")));
+        Assert.Equal("US", s.Country(Layout("en-US", "EN", "US")));
+    }
+
+    [Fact]
+    public void ALanguagesOwnTextTakesThePlaceOfTheCode()
+    {
+        var s = new Settings.Settings { Languages = [new("bg-BG") { Text = "БГ" }, new("ru-RU") { Hide = 1 }] };
+        Assert.Equal("БГ", s.Code(Layout("bg-BG", "BG", "BG")));
+        Assert.Equal("RU", s.Code(Layout("ru-RU", "RU", "RU")));
+        Assert.Equal("EN", s.Code(Layout("en-US", "EN", "US")));
     }
 
     [Fact]
@@ -81,6 +160,7 @@ public class SettingsRulesTests
     [InlineData(ThemeChoice.Light, true, true)]
     [InlineData(ThemeChoice.MatchWindows, false, false)]
     [InlineData(ThemeChoice.MatchWindows, true, true)]
+    [InlineData(ThemeChoice.Custom, true, false)]
     public void TheThemePicksTheColours(int theme, bool windowsLight, bool light)
     {
         var s = new Settings.Settings { Theme = theme };
@@ -88,7 +168,49 @@ public class SettingsRulesTests
         BubbleStyle style = s.Style(windowsLight);
         Assert.Equal(light ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground, style.Background);
         Assert.Equal(light ? BubbleStyle.LightText : BubbleStyle.DarkText, style.Text);
+        Assert.Equal(style.Text, style.Border);
         Assert.Equal(BubbleStyle.GnomeBorderOpacity, style.BorderOpacity);
+        Assert.Null(style.Bar);
+    }
+
+    // background, text setting; the text drawn
+    [Theory]
+    [InlineData(0x1E1E1E, -1, 0xFFFFFF)]
+    [InlineData(0xFFEB3B, -1, 0x1E1E1E)]
+    [InlineData(0x0D47A1, -1, 0xFFFFFF)]
+    // a text colour the user picked, even an unreadable one
+    [InlineData(0x0D47A1, 0x0D47A1, 0x0D47A1)]
+    public void TheCustomThemeTakesItsColoursAndAReadableTextByDefault(int background, int text, int drawn)
+    {
+        BubbleStyle style = new Settings.Settings
+        {
+            Theme = ThemeChoice.Custom, BackgroundColour = background, TextColour = text,
+        }.Style(windowsLight: true);
+        Assert.Equal((uint)background, style.Background);
+        Assert.Equal((uint)drawn, style.Text);
+    }
+
+    [Fact]
+    public void TheLanguagesColourReachesTheStyleInTheChosenUse()
+    {
+        var s = new Settings.Settings
+        {
+            Theme = ThemeChoice.MatchWindows, LanguageColour = LanguageColourChoice.Bar,
+            Languages = [new("bg-BG") { Colour = 0x33AA55 }],
+        };
+        Assert.Equal(0x33AA55u, s.Style(false, null, "bg-BG").Bar);
+        Assert.Equal(LanguageColours.Accent("ru-RU", BubbleStyle.DarkBackground), s.Style(false, null, "ru-RU").Bar);
+        Assert.Equal(LanguageColours.Accent("ru-RU", BubbleStyle.LightBackground), s.Style(true, null, "ru-RU").Bar);
+        s.LanguageColour = LanguageColourChoice.Tint;
+        Assert.Equal(0x33AA55u, s.Style(false, null, "bg-BG").Background);
+        s.LanguageColour = LanguageColourChoice.Border;
+        BubbleStyle bordered = s.Style(false, null, "bg-BG");
+        Assert.Equal((0x33AA55u, 2, 100), (bordered.Border, bordered.BorderWidth, bordered.BorderOpacity));
+        // none is the look without languages
+        s.LanguageColour = LanguageColourChoice.None;
+        BubbleStyle plain = s.Style(false, null, "bg-BG");
+        Assert.Equal((BubbleStyle.DarkBackground, BubbleStyle.DarkText, (uint?)null),
+            (plain.Background, plain.Border, plain.Bar));
     }
 
     [Fact]

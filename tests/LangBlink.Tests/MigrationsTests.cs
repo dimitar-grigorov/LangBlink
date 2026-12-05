@@ -216,6 +216,42 @@ public class MigrationsTests
         Assert.Equal(new Dictionary<string, uint> { [Version] = 1, ["Old"] = 4 }, backup.Values);
     }
 
+    MemoryBag Language(string tag) => (MemoryBag)values.Child(Schema.LanguagesKey).Child(tag);
+
+    [Fact]
+    public void ALanguageStepRunsInEachLanguagesKeyUnderTheOneStamp()
+    {
+        values[Version] = 1;
+        values["Opacity"] = 25;
+        Language("bg-BG").Write("Hidden", 1);
+        Language("bg-BG").WriteText("Text", "БГ");
+        Language("ru-RU").Write("Hidden", 0);
+        var notes = new List<string>();
+        Migrations.Run(values, backup,
+            [MigrationStep.None(), MigrationStep.EachLanguage(MigrationStep.Rename("Hidden", "Hide", "renamed"))], notes);
+        Assert.Equal(new Dictionary<string, uint> { ["Hide"] = 1 }, Language("bg-BG").Values);
+        Assert.Equal(new Dictionary<string, string> { ["Text"] = "БГ" }, Language("bg-BG").Texts);
+        Assert.Equal(new Dictionary<string, uint> { ["Hide"] = 0 }, Language("ru-RU").Values);
+        Assert.Equal(new Dictionary<string, uint> { [Version] = 2, ["Opacity"] = 25 }, values.Values);
+        Assert.Equal(["renamed"], notes);
+    }
+
+    [Fact]
+    public void TheBackupHoldsTheLanguagesToo()
+    {
+        values[Version] = 1;
+        Language("bg-BG").Write("Hidden", 1);
+        Language("bg-BG").WriteText("Text", "БГ");
+        // a stale copy of a language goes with the old backup
+        ((MemoryBag)backup.Child(Schema.LanguagesKey).Child("de-DE")).Write("Hide", 1);
+        Migrations.Run(values, backup, [MigrationStep.None(), MigrationStep.EachLanguage(MigrationStep.Remove("Hidden"))]);
+        MemoryBag languages = backup.Children[Schema.LanguagesKey];
+        Assert.Equal(["bg-BG"], languages.ChildNames());
+        Assert.Equal(new Dictionary<string, uint> { ["Hidden"] = 1 }, languages.Children["bg-BG"].Values);
+        Assert.Equal(new Dictionary<string, string> { ["Text"] = "БГ" }, languages.Children["bg-BG"].Texts);
+        Assert.Empty(Language("bg-BG").Values);
+    }
+
     [Fact]
     public void TheRealListIsAtVersionOne()
     {

@@ -4,9 +4,12 @@ using LangBlink.Platform;
 
 namespace LangBlink.Settings;
 
-internal enum SettingKind { Switch, Number, Choice }
+// Colour is 0xRRGGBB, -1 for automatic where the row allows it; Text and Country are REG_SZ, for languages only.
+internal enum SettingKind { Switch, Number, Choice, Colour, Text, Country }
 
 internal delegate ref int SettingField(Settings settings);
+internal delegate ref int LanguageField(LanguageSettings language);
+internal delegate ref string LanguageText(LanguageSettings language);
 
 // A choice that is not available in this build keeps its number for a later one.
 internal sealed class SettingChoice(int value, string label, bool available = true)
@@ -48,6 +51,8 @@ internal sealed class SettingRow
     public string Button { get; init; } = "";
     // What the button or the hint's link does.
     public Action? Press { get; init; }
+    // False while the window has no place for it yet; it still loads, saves and logs.
+    public bool InWindow { get; init; } = true;
 
     public bool Stored => Name.Length > 0;
     public bool HintLinks => Hint.Contains("<a>", StringComparison.Ordinal);
@@ -71,10 +76,73 @@ internal sealed class SettingRow
     }
 }
 
-// The one list of settings, in display order: consecutive rows of one tab and group are shown together.
+// A setting of each language, under Languages\<tag>: a DWORD through Field, or a REG_SZ through Text.
+internal sealed class LanguageRow
+{
+    // Never reused with another meaning, as a SettingRow's.
+    public required string Name { get; init; }
+    public SettingKind Kind { get; init; }
+    public LanguageField? Field { get; init; }
+    public LanguageText? Text { get; init; }
+    public int Min { get; init; }
+    // For a text, its most characters.
+    public int Max { get; init; }
+    public int Default { get; init; }
+
+    public bool IsDefault(LanguageSettings language) =>
+        Text is null ? Field!(language) == Default : Text(language).Length == 0;
+
+    // For the log: a colour in hex, a text in quotes.
+    public string Shown(LanguageSettings language) =>
+        Text is null ? Schema.Format(Kind, Field!(language)) : $"\"{Text(language)}\"";
+
+    // A country that is not two letters, and a text past its length, are cut to what the bubble can use.
+    public void Fix(LanguageSettings language)
+    {
+        if (Text is null)
+        {
+            ref int value = ref Field!(language);
+            value = Math.Clamp(value, Min, Max);
+            return;
+        }
+        ref string text = ref Text(language);
+        text = text.Trim();
+        if (Kind == SettingKind.Country)
+            text = text.Length == 2 && char.IsAsciiLetter(text[0]) && char.IsAsciiLetter(text[1])
+                ? text.ToUpperInvariant() : "";
+        else if (text.Length > Max)
+            // not between the halves of a surrogate pair
+            text = text[..(char.IsHighSurrogate(text[Max - 1]) ? Max - 1 : Max)];
+    }
+
+    // A value of the wrong type reads as missing and keeps the default.
+    public void Read(ISettingsBag values, LanguageSettings language)
+    {
+        if (Text is not null)
+        {
+            if (values.TryReadText(Name, out string text))
+                Text(language) = text;
+        }
+        else if (values.TryRead(Name, out uint value))
+            Field!(language) = (int)Math.Min(value, int.MaxValue);
+    }
+
+    // The default is not stored.
+    public bool Write(ISettingsBag values, LanguageSettings language) =>
+        IsDefault(language) ? values.Delete(Name)
+        : Text is not null ? values.WriteText(Name, Text(language))
+        : values.Write(Name, (uint)Field!(language));
+}
+
+// The one list of settings, in display order: consecutive rows of one tab and group are shown together. A setting of
+// each language is a field of LanguageSettings plus its row in LanguageRows.
 internal static class Schema
 {
     static readonly Settings defaults = new();
+    static readonly LanguageSettings languageDefaults = new("");
+
+    // The subkey that holds a subkey per language tag.
+    public const string LanguagesKey = "Languages";
 
     // The tabs in order; every row names one of them.
     public static readonly string[] Tabs = [Strings.TabIndicator, Strings.TabAppearance, Strings.TabGeneral];
@@ -120,7 +188,19 @@ internal static class Schema
             new(ThemeChoice.Dark, Strings.ThemeDark),
             new(ThemeChoice.Light, Strings.ThemeLight),
             new(ThemeChoice.MatchWindows, Strings.ThemeMatchWindows),
+            new(ThemeChoice.Custom, Strings.ThemeCustom),
         ]),
+        // in the window once it has a colour button and a Languages tab
+        Colour("BackgroundColour", s => ref s.BackgroundColour, 0, Strings.LabelBackgroundColour),
+        Colour("TextColour", s => ref s.TextColour, -1, Strings.LabelTextColour),
+        Choice("LanguageColour", s => ref s.LanguageColour, Strings.TabAppearance, Strings.GroupStyle,
+            Strings.LabelLanguageColour,
+        [
+            new(LanguageColourChoice.None, Strings.LanguageColourNone),
+            new(LanguageColourChoice.Bar, Strings.LanguageColourBar),
+            new(LanguageColourChoice.Tint, Strings.LanguageColourTint),
+            new(LanguageColourChoice.Border, Strings.LanguageColourBorder),
+        ], inWindow: false),
         Number("Opacity", s => ref s.Opacity, 0, 100, 5, Strings.UnitPercent, Strings.TabAppearance, Strings.GroupStyle,
             Strings.LabelOpacity),
         Number("BorderWidth", s => ref s.BorderWidth, 0, 4, 1, Strings.UnitPixels, Strings.TabAppearance,
@@ -154,6 +234,15 @@ internal static class Schema
             Strings.LabelDiagnosticLog, Strings.ButtonOpenLogFolder, static () => Shell.OpenFolder(Log.Folder())),
     ];
 
+    public static readonly LanguageRow[] LanguageRows =
+    [
+        LanguageNumber("Colour", SettingKind.Colour, l => ref l.Colour, -1, 0xFFFFFF),
+        LanguageString("Text", SettingKind.Text, l => ref l.Text, 6),
+        LanguageNumber("Flag", SettingKind.Choice, l => ref l.Flag, FlagChoice.Auto, FlagChoice.Other),
+        LanguageString("FlagCountry", SettingKind.Country, l => ref l.FlagCountry, 2),
+        LanguageNumber("Hide", SettingKind.Switch, l => ref l.Hide, 0, 1),
+    ];
+
     // The row of a field, as Of(s => ref s.DiagnosticLog), so that a renamed field keeps its registry name.
     public static SettingRow Of(SettingField field)
     {
@@ -170,6 +259,9 @@ internal static class Schema
             ref int value = ref row.Field(settings);
             value = row.Fix(value);
         }
+        foreach (LanguageSettings language in settings.Languages)
+            foreach (LanguageRow row in LanguageRows)
+                row.Fix(language);
     }
 
     // For the log: the settings that differ from the default as "Opacity=25 Theme=1", "defaults" when none does.
@@ -183,8 +275,17 @@ internal static class Schema
                 continue;
             if (text.Length > 0)
                 text.Append(' ');
-            text.Append(row.Stored ? row.Name : row.Label).Append('=').Append(value);
+            text.Append(row.Stored ? row.Name : row.Label).Append('=').Append(Format(row.Kind, value));
         }
+        foreach (LanguageSettings language in settings.Languages)
+            foreach (LanguageRow row in LanguageRows)
+            {
+                if (row.IsDefault(language))
+                    continue;
+                if (text.Length > 0)
+                    text.Append(' ');
+                text.Append(language.Tag).Append('\\').Append(row.Name).Append('=').Append(row.Shown(language));
+            }
         return text.Length > 0 ? text.ToString() : "defaults";
     }
 
@@ -199,10 +300,33 @@ internal static class Schema
                 continue;
             if (text.Length > 0)
                 text.Append(", ");
-            text.Append(row.Stored ? row.Name : row.Label).Append(' ').Append(before).Append(" -> ").Append(after);
+            text.Append(row.Stored ? row.Name : row.Label).Append(' ').Append(Format(row.Kind, before)).Append(" -> ")
+                .Append(Format(row.Kind, after));
         }
+        // a language missing on one side has only defaults there
+        foreach (LanguageSettings language in to.Languages)
+            LanguageChanges(text, from.Language(language.Tag) ?? new(language.Tag), language);
+        foreach (LanguageSettings language in from.Languages)
+            if (to.Language(language.Tag) is null)
+                LanguageChanges(text, language, new(language.Tag));
         return text.ToString();
     }
+
+    static void LanguageChanges(StringBuilder text, LanguageSettings from, LanguageSettings to)
+    {
+        foreach (LanguageRow row in LanguageRows)
+        {
+            string before = row.Shown(from), after = row.Shown(to);
+            if (before == after)
+                continue;
+            if (text.Length > 0)
+                text.Append(", ");
+            text.Append(to.Tag).Append('\\').Append(row.Name).Append(' ').Append(before).Append(" -> ").Append(after);
+        }
+    }
+
+    public static string Format(SettingKind kind, int value) =>
+        kind != SettingKind.Colour ? value.ToString() : value < 0 ? "auto" : "#" + value.ToString("X6");
 
     // The defaults for every setting stored in the key; one kept elsewhere, as autostart in the Run key, stays.
     public static Settings Reset(Settings current)
@@ -211,6 +335,7 @@ internal static class Schema
         foreach (SettingRow row in Rows)
             if (row.Stored)
                 row.Field(next) = row.Default;
+        next.Languages = [];
         return next;
     }
 
@@ -228,10 +353,17 @@ internal static class Schema
         Default = field(defaults), Tab = tab, Group = group, Label = label, UsedWhen = usedWhen,
     };
 
+    // A colour of the custom theme. min: -1 when the colour may be automatic.
+    static SettingRow Colour(string name, SettingField field, int min, string label) => new()
+    {
+        Name = name, Field = field, Kind = SettingKind.Colour, Min = min, Max = 0xFFFFFF, Default = field(defaults),
+        Tab = Strings.TabAppearance, Group = Strings.GroupStyle, Label = label, InWindow = false,
+    };
+
     // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand.
     static SettingRow Choice(string name, SettingField field, string tab, string group, string label,
         SettingChoice[] choices, int max = -1, Func<int, string>? other = null, string hint = "", string button = "",
-        Action? press = null, (int Off, int On)? toggle = null)
+        Action? press = null, (int Off, int On)? toggle = null, bool inWindow = true)
     {
         int low = int.MaxValue, high = max;
         foreach (SettingChoice choice in choices)
@@ -243,7 +375,14 @@ internal static class Schema
         {
             Name = name, Field = field, Kind = SettingKind.Choice, Min = low, Max = high, Default = field(defaults),
             Tab = tab, Group = group, Label = label, Choices = choices, AnyInRange = max >= 0, OtherLabel = other,
-            Hint = hint, Button = button, Press = press, Toggle = toggle,
+            Hint = hint, Button = button, Press = press, Toggle = toggle, InWindow = inWindow,
         };
     }
+
+    static LanguageRow LanguageNumber(string name, SettingKind kind, LanguageField field, int min, int max) =>
+        new() { Name = name, Kind = kind, Field = field, Min = min, Max = max, Default = field(languageDefaults) };
+
+    // most: the most characters.
+    static LanguageRow LanguageString(string name, SettingKind kind, LanguageText text, int most) =>
+        new() { Name = name, Kind = kind, Text = text, Max = most };
 }

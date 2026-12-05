@@ -29,9 +29,51 @@ public class SchemaTests
         Assert.Equal(
         [
             "Indicator", "Content", "ShowOn", "PositionX", "PositionY", "DurationMs", "FadeOutMs",
-            "ShowOnWindowChange", "HideInFullScreen", "Theme", "Opacity", "BorderWidth", "FlagSize", "TextSize", "", "TrayStyle",
-            "UpdateCheckDays", "UpdateAutomatically", "DiagnosticLog",
+            "ShowOnWindowChange", "HideInFullScreen", "Theme", "BackgroundColour", "TextColour", "LanguageColour",
+            "Opacity", "BorderWidth", "FlagSize", "TextSize", "", "TrayStyle", "UpdateCheckDays", "UpdateAutomatically",
+            "DiagnosticLog",
         ], Schema.Rows.Select(r => r.Name));
+
+    [Fact]
+    public void EveryLanguageFieldHasExactlyOneRowNamedAfterIt()
+    {
+        FieldInfo[] fields = typeof(LanguageSettings).GetFields(BindingFlags.Public | BindingFlags.Instance);
+        Assert.Equal(["Colour", "Text", "Flag", "FlagCountry", "Hide"], Schema.LanguageRows.Select(r => r.Name));
+        Assert.Equal(fields.Length, Schema.LanguageRows.Length);
+        var defaults = new LanguageSettings("bg-BG");
+        foreach (LanguageRow row in Schema.LanguageRows)
+        {
+            var language = new LanguageSettings("bg-BG");
+            if (row.Text is null)
+                row.Field!(language) = 12345;
+            else
+                row.Text(language) = "changed";
+            FieldInfo[] changed = [.. fields.Where(f => !Equals(f.GetValue(language), f.GetValue(defaults)))];
+            Assert.Equal(row.Name, Assert.Single(changed).Name);
+            Assert.True(row.IsDefault(defaults), row.Name);
+            Assert.Equal(row.Kind is SettingKind.Text or SettingKind.Country, row.Text is not null);
+        }
+    }
+
+    // row, value, what Fix leaves
+    [Theory]
+    [InlineData("Text", "БГ", "БГ")]
+    [InlineData("Text", "  bg ", "bg")]
+    [InlineData("Text", "ABCDEFGH", "ABCDEF")]
+    // not between the halves of an emoji
+    [InlineData("Text", "ABCDE\U0001F600", "ABCDE")]
+    [InlineData("FlagCountry", "de", "DE")]
+    [InlineData("FlagCountry", "DEU", "")]
+    [InlineData("FlagCountry", "4X", "")]
+    [InlineData("FlagCountry", "", "")]
+    public void ALanguagesTextIsCutToWhatTheBubbleCanUse(string name, string value, string fixedText)
+    {
+        LanguageRow row = Schema.LanguageRows.Single(r => r.Name == name);
+        var language = new LanguageSettings("bg-BG");
+        row.Text!(language) = value;
+        row.Fix(language);
+        Assert.Equal(fixedText, row.Text(language));
+    }
 
     [Fact]
     public void AFieldFindsItsRow()
@@ -77,14 +119,20 @@ public class SchemaTests
         var s = new Settings.Settings
         {
             Opacity = 500, DurationMs = 0, PositionX = -3, BorderWidth = 9, Theme = 99, HideInFullScreen = 7,
-            UpdateCheckDays = 100,
+            UpdateCheckDays = 100, BackgroundColour = -5, TextColour = 0x1000000, LanguageColour = 9,
+            Languages = [new("bg-BG") { Colour = -7, Flag = 5, Hide = 2, FlagCountry = "bgr" }],
         };
         Schema.Clamp(s);
+        Assert.Equal(0, s.BackgroundColour);
+        Assert.Equal(0xFFFFFF, s.TextColour);
+        Assert.Equal(LanguageColourChoice.Border, s.LanguageColour);
+        LanguageSettings bulgarian = s.Languages[0];
+        Assert.Equal((-1, FlagChoice.Other, 1, ""), (bulgarian.Colour, bulgarian.Flag, bulgarian.Hide, bulgarian.FlagCountry));
         Assert.Equal(100, s.Opacity);
         Assert.Equal(200, s.DurationMs);
         Assert.Equal(0, s.PositionX);
         Assert.Equal(4, s.BorderWidth);
-        Assert.Equal(ThemeChoice.MatchWindows, s.Theme);
+        Assert.Equal(ThemeChoice.Custom, s.Theme);
         Assert.Equal(1, s.HideInFullScreen);
         Assert.Equal(60, s.UpdateCheckDays);
     }
@@ -128,5 +176,12 @@ public class SchemaTests
         Assert.Equal("defaults", Schema.Describe(new()));
         Assert.Equal("Theme=1 Opacity=25 Start with Windows=1",
             Schema.Describe(new() { Opacity = 25, Theme = ThemeChoice.Light, Autostart = 1 }));
+        // a colour in hex, a language's values under its tag
+        Assert.Equal(@"BackgroundColour=#102030 bg-BG\Colour=#33AA55 bg-BG\Text=""БГ"" ru-RU\Hide=1",
+            Schema.Describe(new()
+            {
+                BackgroundColour = 0x102030,
+                Languages = [new("bg-BG") { Colour = 0x33AA55, Text = "БГ" }, new("ru-RU") { Hide = 1 }],
+            }));
     }
 }

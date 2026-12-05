@@ -1,7 +1,8 @@
 namespace LangBlink.Layouts;
 
 // A keyboard layout as the user sees it, read once per layout by LayoutNames.
-internal sealed class InputLayout(nint hkl, string code, string country, string languageName, string layoutName)
+internal sealed class InputLayout(nint hkl, string code, string country, string tag, string languageName,
+    string layoutName)
 {
     // As Windows hands it out: the language id in the low word, the layout in the high one, sign-extended on x64.
     public nint Hkl => hkl;
@@ -13,6 +14,9 @@ internal sealed class InputLayout(nint hkl, string code, string country, string 
 
     // ISO 3166 of the language's locale: US for en-US, a number such as 419 for a region; empty when there is none.
     public string Country => country;
+
+    // The locale name, bg-BG, which keys the language's own settings; lcid-0402 when Windows has no name for it.
+    public string Tag => tag;
 
     // "Bulgarian (Bulgaria)" in the language of the Windows interface; empty when Windows has none.
     public string LanguageName => languageName;

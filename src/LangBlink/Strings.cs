@@ -166,6 +166,15 @@ internal static class Strings
     public const string ThemeDark = "Dark";
     public const string ThemeLight = "Light";
     public const string ThemeMatchWindows = "Match Windows";
+    public const string ThemeCustom = "Custom";
+    public const string LabelBackgroundColour = "Background";
+    public const string LabelTextColour = "Text";
+
+    public const string LabelLanguageColour = "Language color";
+    public const string LanguageColourNone = "None";
+    public const string LanguageColourBar = "Accent bar";
+    public const string LanguageColourTint = "Tint";
+    public const string LanguageColourBorder = "Border";
 
     public const string LabelOpacity = "Background opacity";
     public const string LabelFlagSize = "Flag size";

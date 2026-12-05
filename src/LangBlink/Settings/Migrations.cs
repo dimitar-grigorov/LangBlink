@@ -2,13 +2,22 @@ using LangBlink.Platform;
 
 namespace LangBlink.Settings;
 
-// The registry key, or a dictionary in a test.
+// The registry key, or a dictionary in a test. Values are DWORDs unless the method says text (REG_SZ).
 internal interface ISettingsBag
 {
     bool TryRead(string name, out uint value);
-    void Write(string name, uint value);
-    void Delete(string name);
+    bool Write(string name, uint value);
+    bool TryReadText(string name, out string value);
+    bool WriteText(string name, string value);
+    // True when the value is gone afterwards.
+    bool Delete(string name);
+    // Of any type.
     string[] Names();
+    // A subkey, made by its first write.
+    ISettingsBag Child(string name);
+    string[] ChildNames();
+    // With everything under it; true when it is gone afterwards.
+    bool DeleteChild(string name);
 }
 
 // Data where it can be, so a step reads as what it does; safe to run twice, as a crash can come before its stamp.
@@ -35,6 +44,18 @@ internal sealed class MigrationStep
 
     public static MigrationStep Custom(Action<ISettingsBag> run, string? note = null) =>
         new() { run = run, Note = note };
+
+    // A step on each language's values, under the one version stamp of the key above them.
+    public static MigrationStep EachLanguage(MigrationStep step) => new()
+    {
+        run = values =>
+        {
+            ISettingsBag languages = values.Child(Schema.LanguagesKey);
+            foreach (string tag in languages.ChildNames())
+                step.Run(languages.Child(tag));
+        },
+        Note = step.Note,
+    };
 
     public void Run(ISettingsBag values)
     {
@@ -97,24 +118,41 @@ internal static class Migrations
         backup.Delete(PendingName);
     }
 
+    // The key's values and the languages' subkeys; State and the backup itself are not settings.
     static void Copy(ISettingsBag values, ISettingsBag backup, uint version)
     {
         foreach (string name in backup.Names())
             backup.Delete(name);
-        foreach (string name in values.Names())
-            if (values.TryRead(name, out uint value))
-                backup.Write(name, value);
+        backup.DeleteChild(Schema.LanguagesKey);
+        CopyValues(values, backup);
+        ISettingsBag languages = values.Child(Schema.LanguagesKey), copies = backup.Child(Schema.LanguagesKey);
+        foreach (string tag in languages.ChildNames())
+            CopyValues(languages.Child(tag), copies.Child(tag));
         backup.Write(VersionName, version);
         // last, so a copy that was cut short is made again
         backup.Write(PendingName, 1);
     }
+
+    static void CopyValues(ISettingsBag from, ISettingsBag to)
+    {
+        foreach (string name in from.Names())
+            if (from.TryRead(name, out uint value))
+                to.Write(name, value);
+            else if (from.TryReadText(name, out string text))
+                to.WriteText(name, text);
+    }
 }
 
-// A registry key as a bag of DWORD values; a value of another type reads as missing.
+// A registry key as a bag; a value of another type than asked reads as missing.
 internal sealed class RegistryBag(Registry key) : ISettingsBag
 {
     public bool TryRead(string name, out uint value) => key.TryRead(name, out value);
-    public void Write(string name, uint value) => key.Write(name, value);
-    public void Delete(string name) => key.Delete(name);
+    public bool Write(string name, uint value) => key.Write(name, value);
+    public bool TryReadText(string name, out string value) => key.TryReadString(name, out value);
+    public bool WriteText(string name, string value) => key.WriteString(name, value);
+    public bool Delete(string name) => key.Delete(name);
     public string[] Names() => key.ValueNames();
+    public ISettingsBag Child(string name) => new RegistryBag(new Registry(key.Key + @"\" + name));
+    public string[] ChildNames() => key.SubkeyNames();
+    public bool DeleteChild(string name) => new Registry(key.Key + @"\" + name).DeleteTree();
 }

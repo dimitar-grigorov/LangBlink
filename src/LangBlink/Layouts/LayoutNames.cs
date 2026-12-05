@@ -30,9 +30,12 @@ internal static unsafe class LayoutNames
         var language = (ushort)hkl;
         string locale = LocaleName(language);
         return new InputLayout(hkl, Code(LocaleInfo(locale, LOCALE_SISO639LANGNAME), language),
-            LocaleInfo(locale, LOCALE_SISO3166CTRYNAME), LocaleInfo(locale, LOCALE_SLOCALIZEDDISPLAYNAME),
-            LayoutName((uint)hkl));
+            LocaleInfo(locale, LOCALE_SISO3166CTRYNAME), Tag(locale, language),
+            LocaleInfo(locale, LOCALE_SLOCALIZEDDISPLAYNAME), LayoutName((uint)hkl));
     }
+
+    public static string Tag(string locale, ushort language) =>
+        locale.Length > 0 ? locale : "lcid-" + language.ToString("X4");
 
     // ISO 639 in capitals, at most three letters; the language id in hex when Windows has no code for it.
     public static string Code(string iso639, ushort language) =>

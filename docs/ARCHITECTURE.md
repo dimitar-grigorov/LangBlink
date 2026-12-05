@@ -33,10 +33,10 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
   Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, CommandLine, Instance, Bmp,
                               WindowsTheme, Shell, Clipboard; Worker (step 12)
   Layouts/                    InputLayout, LayoutReader, LayoutWatcher, Activity, LayoutNames, ScriptedLayouts
-  Indicator/                  Bubble, BubbleWindow, BubbleRenderer, BubbleImage, BubbleStyle, Placement, Anchor,
-                              CenterAnchor, FullScreen, Flags
+  Indicator/                  Bubble, BubbleWindow, BubbleRenderer, BubbleImage, BubbleStyle, BubbleColours,
+                              LanguageColours, Placement, Anchor, CenterAnchor, FullScreen, Flags
   Tray/                       TrayIcon, TrayMenu; TrayArt (step 16)
-  Settings/                   Settings, Schema, SettingsStore, Migrations, Autostart; SettingsWindow,
+  Settings/                   Settings, LanguageSettings, Schema, SettingsStore, Migrations, Autostart; SettingsWindow,
                               SettingsForm, WelcomeBar, ProblemReport
   Updates/                    UpdateController (with IUpdateHost), UpdateFlow, UpdateDialog, UpdatePages,
                               InstalledCopy
@@ -79,7 +79,7 @@ poll timer (50 ms)                         settings window (preview)
    Activity: idle, locked, display off?         |
    LayoutReader.ReadFocused()                   |
    LayoutWatcher.Observe()  -> LayoutChange ----+--> App.OnLayoutChanged(change)
-                                                       Settings.HiddenBecause(reason)? log, no bubble
+                                                       Settings.HiddenBecause(reason, tag)? log, no bubble
                                                        anchors.Request(change, monitor choice, targets => ..., window)
                                                          FullScreen.Uncovered(targets, ...) -> the monitors left
                                                          Bubble.Show(..., anchors)
@@ -91,8 +91,8 @@ Bubble.Show: BubbleRenderer.Render(code, country, style, dpi) -> BubbleImage, on
 
 `LayoutChange` carries the previous and the new `InputLayout` and why it happened (`Switched` by the user in the
 same window, `WindowChanged` when another window with a different layout came to the front, `Preview`).
-`InputLayout` is a small immutable class: the `HKL`, the language id, the short code (`EN`), the country (`US`), and the
-language and layout names for the tooltip, read once per `HKL` and cached.
+`InputLayout` is a small immutable class: the `HKL`, the language id, the short code (`EN`), the country (`US`), the
+tag (`en-US`), and the language and layout names for the tooltip, read once per `HKL` and cached.
 
 ## Layout detection (`Layouts/`)
 
@@ -112,7 +112,8 @@ Windows has no cross-process event for a layout change (see the Windows findings
   the lock registration fails until Remote Desktop Services are up, so it is tried again every 5 s for a minute.
 - These numbers live in `Tuning.cs`. They are not settings.
 - `LayoutNames` maps an `HKL` to the code (`LOCALE_SISO639LANGNAME`, upper case, `EN`), the country
-  (`LOCALE_SISO3166CTRYNAME`, `US`), the language name, and the layout name from the layout's registry key
+  (`LOCALE_SISO3166CTRYNAME`, `US`), the tag (the locale name from `LCIDToLocaleName`, `en-US`, or `lcid-` and the
+  language id in hex when Windows has none), the language name, and the layout name from the layout's registry key
   (`Layout Display Name` through `RegLoadMUIString`; a variant layout, high word `Fnnn`, is the key whose
   `Layout Id` is `nnn`).
 - `ScriptedLayouts` stands in for `LayoutReader` under `--simulate` (see [Testing](#testing)). It feeds readings
@@ -130,7 +131,7 @@ only.
 
 | Part | Value (DIPs scale with the monitor's DPI) |
 |---|---|
-| Colours | Dark: `rgb(30,30,30)` behind white text (the GNOME look, the default). Light: `rgb(243,243,243)` behind `rgb(30,30,30)` text. "Match Windows" picks one of the two from the Windows app mode (`AppsUseLightTheme` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, light when missing), read at each bubble, so no change message is needed |
+| Colours | Dark: `rgb(30,30,30)` behind white text (the GNOME look, the default). Light: `rgb(243,243,243)` behind `rgb(30,30,30)` text. "Match Windows" picks one of the two from the Windows app mode (`AppsUseLightTheme` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, light when missing), read at each bubble, so no change message is needed. "Custom" takes `BackgroundColour` and `TextColour`, the text white or `rgb(30,30,30)`, whichever stands out more, unless set |
 | Background | The colour at the opacity setting, radius 14, padding 6 vertical and 14 horizontal |
 | Border | Optional, 0 to 4 wide, the text colour at 40 % |
 | Text | Segoe UI Bold, the text size setting in points |
@@ -138,6 +139,31 @@ only.
 | Timing | Shown at once, held for the duration setting, then a fade-out (150 ms by default) |
 
 In high contrast mode the bubble uses the system window and text colours, fully opaque, with a border of 1 DIP.
+
+### Language colours
+
+A colour per language is a second cue only: the code and the flag always stay. `LanguageColour` picks how it
+shows, none by default until the contact sheet has been checked (`dotnet run --project tools/Sheet -- languages`,
+`bin\sheet-languages.png`).
+
+| Use | Drawn as |
+|---|---|
+| Accent bar | the predecessor's bar: 4 DIPs wide, 0.9 of the text size high, radius 2, 10 DIPs from the inner edge and 8 before the flag, so the bubble is 8 DIPs wider |
+| Tint | The background takes the colour at the opacity setting; the text turns white or `rgb(30,30,30)`, whichever stands out more |
+| Border | A ring in the colour, opaque, at least 2 DIPs wide (the border setting when that is wider) |
+
+- `LanguageColours.Slot(tag)` reads the primary subtag only, so a new layout, another region or script, or another
+  PC never moves a colour. English is blue and nothing else is. A table of 69 languages keeps those often installed
+  together apart (RU and UK, RU and KK, DE and FR, ES and CA, CS and SK, AR and HE, ZH, JA and KO, and more, each
+  pair in the tests); any other language takes one of the other seven slots by the FNV-1a hash of its subtag. Two
+  installed languages may share a colour; nothing reshuffles.
+- Each of the eight slots (blue, red, green, orange, purple, teal, magenta, gold) has a bright tone for a dark bubble
+  and a deep one for a light bubble and under white text, each at 4.5:1 or more where it is used (tested). A bar or a
+  ring takes the tone that stands out more on the actual background, so a custom background works too; a tint takes
+  the deep one.
+- A colour the user picked is drawn as picked; only the text on a tint adapts to it.
+- `BubbleColours.Resolve(theme, use, tag, colour, contrast)` is pure: the theme's colours, then the language's in its
+  use, and a contrast theme over both, which drops the language's colour while its text and flag still apply.
 
 ### Taken from the GNOME extension
 
@@ -166,8 +192,8 @@ schema and `prefs.js`):
 the contact-sheet tool call it without a window; the style carries the content (`BubbleContent`) and the flag size.
 The image is a `BubbleImage`, a DIB section in its own memory DC that `UpdateLayeredWindow` takes; it is null when
 GDI is out of resources. It draws with plain GDI into a DIB section:
-white text on black gives the coverage of each pixel, then one pass composes text, flag, border and the rounded
-background. No Direct2D, DirectWrite or WARP.
+white text on black gives the coverage of each pixel, then one pass composes text, flag, the language's bar, border
+and the rounded background. No Direct2D, DirectWrite or WARP.
 
 `Bubble` owns a layered window per monitor it shows on (`BubbleWindow`: `WS_EX_LAYERED | WS_EX_TRANSPARENT |
 WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`); the first is created at start and hidden, the others when a
@@ -205,6 +231,7 @@ window. `CenterAnchor` answers at once on the UI thread. See [Seams](#seams-for-
   themselves.
 - The change came from another window coming to the front and "Also show when switching to a window with another
   language" is off.
+- The language is hidden (`Languages\<tag>\Hide`). A preview still shows it, as it shows every look.
 
 ### Flags
 
@@ -278,8 +305,23 @@ window. `CenterAnchor` answers at once on the UI thread. See [Seams](#seams-for-
 ### Model
 
 - `Settings` is a class of `int` fields with their defaults. `Schema` is one table with a row per setting: registry
-  value name, field accessor, kind (switch, number, choice), limits and step, unit, tab, group, label, and which
-  choices are available in this build. The table drives load, save, clamping, the settings window and the log.
+  value name, field accessor, kind (switch, number, choice, colour), limits and step, unit, tab, group, label, which
+  choices are available in this build, and whether the window shows it yet. The table drives load, save, clamping,
+  the settings window and the log.
+- **A setting of each language is a field of `LanguageSettings` plus its row in `Schema.LanguageRows`.** It is kept
+  under `Languages\<tag>` below the settings key, by the tag of `InputLayout`, not the layout or its place in the
+  list, so adding a layout moves nothing and the settings survive a move to another PC. The rows drive load, save,
+  clamping and the log as above. Only what differs from the default is stored; a language key left without values
+  is deleted, one that still holds a value of a newer version stays, and a subkey not shaped like a tag (letters,
+  digits and hyphens, at most 85) is not read. A language removed from Windows keeps its key.
+
+  | Value | Type | Meaning |
+  |---|---|---|
+  | `Colour` | DWORD `0xRRGGBB` | missing: the [automatic colour](#language-colours) |
+  | `Text` | REG_SZ, 1 to 6 characters | shown in place of the code, as `БГ` |
+  | `Flag` | DWORD | 0 the language's own, 1 none (the code shows), 2 another country's |
+  | `FlagCountry` | REG_SZ, two letters | the country for `Flag` 2 |
+  | `Hide` | DWORD | 1: no bubble for this language |
 - Stored under `HKCU\Software\LangBlink` as DWORD values. Only values that differ from the default are stored, so a
   better default in a new version reaches everyone who never touched that setting. A stored choice this build does
   not offer (a caret choice of `Indicator`, a later `TrayStyle`) loads as the default and goes at the next save.
@@ -295,7 +337,8 @@ window. `CenterAnchor` answers at once on the UI thread. See [Seams](#seams-for-
   log folder `%LOCALAPPDATA%\LangBlink.<name>` and no autostart, neither read nor written, so tests never touch the
   user's settings.
 - A folder uses only those above it, so `Indicator` and `Tray` never see `Settings`: `Settings` turns its values
-  into what they take (`Style` the `BubbleStyle`, `ShowsBubble` the show rule), and `App` reads the current
+  into what they take (`Style` the `BubbleStyle` for a language's tag, `Code` and `Country` the text and the flag
+  for a layout, `HiddenBecause` the show rule), and `App` reads the current
   `Settings` when it acts and hands that over. `App.ApplySettings` clamps, does what `SettingsEffects.Of` says the
   change requires (autostart, put back when `Autostart.Set` fails or under a profile; the log switch; the tray
   icon), then saves. `FullScreen.Now()` is asked only when its answer can change whether the bubble shows.
@@ -315,12 +358,13 @@ window. `CenterAnchor` answers at once on the UI thread. See [Seams](#seams-for-
   by freezing the old default and rewriting exact matches. Such a rewrite is used only when a default must change
   for people who did store the old one, and then the old value is a named constant in the step.
 - **Steps are data where they can be:** `Rename(old, new)`, `Convert(old, new, function)`, `Remove(name)`; a
-  free function for the rest. A step works on an `ISettingsBag` (read, write, delete by name), so each has a unit
-  test with an in-memory bag: values before, values after. A step is safe to run twice.
+  free function for the rest; `EachLanguage(step)` runs a step in every language's subkey under the one stamp. A
+  step works on an `ISettingsBag` (read, write, delete by name, DWORDs and texts, subkeys), so each has a unit test
+  with an in-memory bag: values before, values after. A step is safe to run twice.
 - The stamp is written after each step, so a crash half way does not repeat finished steps.
-- Before the first pending step runs, the DWORD values are copied to the subkey `Backup` with their old version,
-  one generation, so a bad step can be undone by hand. While steps are pending the backup holds `MigrationPending`,
-  so a migration resumed after a crash keeps the backup of the values from before it.
+- Before the first pending step runs, the values and the languages' subkeys are copied to the subkey `Backup` with
+  their old version, one generation, so a bad step can be undone by hand. While steps are pending the backup holds
+  `MigrationPending`, so a migration resumed after a crash keeps the backup of the values from before it.
 - A step may carry one fixed line for the user; the lines are shown once in the "updated from version X" notice.
 - A key stamped by a newer version is read as it is: no steps run and the stamp is not lowered.
 
@@ -331,9 +375,9 @@ on the left, OK and Cancel on the right.
 
 - **OK**, the title bar's X, Escape and Enter keep what is in force. **Cancel** puts back the settings from when
   the window opened, applies and saves them, "Start with Windows" included (`SettingsWindow.Restore`, null when
-  nothing changed; `Settings.Copy` is a shallow copy, which is a full one while every field is an `int`).
+  nothing changed; `Settings.Copy` copies the languages one by one, the only fields that are not values).
 - **Reset all to defaults** asks first ("Reset all settings to their defaults?", OK and Cancel, Cancel the
-  default) in a message box owned by the window, and leaves "Start with Windows" alone.
+  default) in a message box owned by the window, clears the languages too, and leaves "Start with Windows" alone.
 - A typed number applies 400 ms after the last key (`Tuning.EditApplyMs`), so typing 85 does not preview 8 first;
   the up-down arrows, lists and check boxes apply at once.
 - **Keep the preview shown** (Appearance tab) is a state of the open window, not a setting, and off at each open.
@@ -362,7 +406,10 @@ orientation ([what was taken](#taken-from-the-gnome-extension)).
 
 | Group | Setting | Registry value | Default | Range |
 |---|---|---|---|---|
-| Style | Colors: "Dark", "Light", "Match Windows" | `Theme` 0, 1, 2 | 0 | |
+| Style | Colors: "Dark", "Light", "Match Windows", "Custom" | `Theme` 0, 1, 2, 3 | 0 | |
+| Style | Background, with "Custom" | `BackgroundColour` | `0x1E1E1E` | `0xRRGGBB`; not in the window yet, so "Custom" looks like "Dark" |
+| Style | Text, with "Custom" | `TextColour` | -1 | -1 for white or `rgb(30,30,30)`, whichever stands out more, or `0xRRGGBB`; not in the window yet |
+| Style | Language color: "None", "Accent bar", "Tint", "Border" | `LanguageColour` 0, 1, 2, 3 | 0 | [Language colours](#language-colours); not in the window yet |
 | Style | Background opacity (%) | `Opacity` | 85 | 0 to 100, step 5 |
 | Style | Border (px) | `BorderWidth` | 0 | 0 to 4, in DIPs: the label's px are pixels at 100 % |
 | Size | Flag size (pt) | `FlagSize` | 16 | 8 to 48; disabled for "Code only" |
@@ -560,7 +607,8 @@ message, 3 checks for updates), `trayrect` (the tray icon's rectangle, the overf
   reset, short, long or trickling download, an untrusted certificate); the tests run each through the real
   transport with deadlines of seconds.
 - **Contact sheets:** `tools/Sheet` renders the bubble for a matrix of settings, languages and scales on light and
-  dark backdrops into one image to look at.
+  dark backdrops into one image to look at; `languages` renders each language's colour in each use
+  and theme.
 - **Real layout switches** need a person, because the foreground lock keeps a background process from taking the
   foreground. They are checked by hand.
 - **Memory:** `node tools/measure.js LangBlink` reads private working set and commit and records whether the
@@ -585,8 +633,8 @@ behind "Known" are in [DEVELOPMENT.md](DEVELOPMENT.md#measurements).
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
 
-Exe size: 1,643 KB after the three-tab settings window, 306 KB of it the flags and about 350 KB the updater
-(2026-12-05; 1,605 KB after step 12, the prototype had 829 KB). Gates: flags add
+Exe size: 1,674 KB with the language colours, 306 KB of it the flags and about 350 KB the updater (2026-12-05;
+1,655 KB before them, 1,605 KB after step 12, the prototype had 829 KB). Gates: flags add
 at most 450 KB, the updater at most 400 KB, the whole exe stays under 2.0 MB.
 
 ## Seams for later features

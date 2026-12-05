@@ -150,7 +150,80 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(@"Software\LangBlink.test\Backup", test.BackupKey);
     }
 
-    // Made-up steps on the registry itself: the bag, the stamp and the backup subkey.
+    // In memory: the Languages subkey with a subkey per tag.
+    [Fact]
+    public void LanguagesGoUnderTheirTagWithOnlyWhatDiffers()
+    {
+        var languages = new MemoryBag();
+        LanguageSettings[] list =
+        [
+            new("bg-BG") { Colour = 0x33AA55, Text = "БГ", Flag = FlagChoice.Other, FlagCountry = "EU" },
+            new("ru-RU") { Hide = 1 },
+            // only defaults: no key
+            new("de-DE"),
+        ];
+        Assert.True(SettingsStore.SaveLanguages(languages, list));
+        Assert.Equal(["bg-BG", "ru-RU"], languages.ChildNames().Order(StringComparer.Ordinal));
+        MemoryBag bulgarian = languages.Children["bg-BG"];
+        Assert.Equal(new Dictionary<string, uint> { ["Colour"] = 0x33AA55, ["Flag"] = FlagChoice.Other }, bulgarian.Values);
+        Assert.Equal(new Dictionary<string, string> { ["Text"] = "БГ", ["FlagCountry"] = "EU" }, bulgarian.Texts);
+        Assert.Equal(new Dictionary<string, uint> { ["Hide"] = 1 }, languages.Children["ru-RU"].Values);
+
+        LanguageSettings[] loaded = SettingsStore.LoadLanguages(languages);
+        Assert.Equal(@"bg-BG\Colour=#33AA55 bg-BG\Text=""БГ"" bg-BG\Flag=2 bg-BG\FlagCountry=""EU"" ru-RU\Hide=1",
+            Schema.Describe(new Settings.Settings { Languages = loaded }));
+    }
+
+    [Fact]
+    public void ALanguageBackToItsDefaultsLosesItsKeyUnlessANewerVersionKeepsAValueThere()
+    {
+        var languages = new MemoryBag();
+        Assert.True(SettingsStore.SaveLanguages(languages, [new("bg-BG") { Text = "БГ" }, new("ru-RU") { Hide = 1 }]));
+        languages.Children["ru-RU"].Write("FromTheFuture", 7);
+        // ru-RU left the list, as Reset all does; bg-BG is back to its defaults
+        Assert.True(SettingsStore.SaveLanguages(languages, [new("bg-BG")]));
+        Assert.Equal(["ru-RU"], languages.ChildNames());
+        Assert.Equal(new Dictionary<string, uint> { ["FromTheFuture"] = 7 }, languages.Children["ru-RU"].Values);
+        Assert.Empty(SettingsStore.LoadLanguages(languages)[0].Text);
+    }
+
+    [Fact]
+    public void LoadIgnoresWhatIsNotTheAppsAndFixesTheRest()
+    {
+        var languages = new MemoryBag();
+        languages.Child("not a tag").Write("Hide", 1);
+        languages.Child(@"bg-BG\x").Write("Hide", 1);
+        ISettingsBag russian = languages.Child("ru-RU"), bulgarian = languages.Child("bg-BG");
+        // of the wrong type, so missing
+        russian.WriteText("Hide", "1");
+        russian.Write("Text", 5);
+        russian.WriteText("FlagCountry", "rus");
+        bulgarian.Write("Colour", 0xFFFFFFFF);
+        bulgarian.WriteText("Text", "Bulgarian");
+        LanguageSettings[] loaded = SettingsStore.LoadLanguages(languages);
+        var settings = new Settings.Settings { Languages = loaded };
+        Schema.Clamp(settings);
+        Assert.Equal(["bg-BG", "ru-RU"], loaded.Select(l => l.Tag).Order(StringComparer.Ordinal));
+        Assert.Equal(@"bg-BG\Colour=#FFFFFF bg-BG\Text=""Bulgar""", Schema.Describe(settings));
+    }
+
+    [Fact]
+    public void LanguagesRoundTripThroughTheRegistry()
+    {
+        var s = new Settings.Settings { Opacity = 25, Languages = [new("bg-BG") { Text = "БГ", Colour = 0x33AA55 }] };
+        Assert.True(store.Save(s));
+        Assert.Equal(["Colour", "Text"], scratch.Names(@"Languages\bg-BG"));
+        Assert.Equal("БГ", scratch.Value("Text", @"Languages\bg-BG"));
+        Assert.Equal(0x33AA55, scratch.Value("Colour", @"Languages\bg-BG"));
+        Settings.Settings loaded = store.Load();
+        Assert.Equal(Schema.Describe(s), Schema.Describe(loaded));
+
+        Assert.True(store.Save(Schema.Reset(loaded)));
+        Assert.False(scratch.Exists(@"Languages\bg-BG"));
+        Assert.Equal([Version], scratch.Names());
+    }
+
+    // Made-up steps on the registry itself: the bag, the stamp and the backup subkey with the languages.
     [Fact]
     public void AMigrationOnTheRegistryStampsAndBacksUp()
     {
@@ -161,19 +234,28 @@ public sealed class SettingsStoreTests : IDisposable
             key.SetValue("Gone", 1, RegistryValueKind.DWord);
             key.SetValue("Text", "not a setting");
         }
+        using (RegistryKey key = scratch.Open(@"Languages\bg-BG"))
+        {
+            key.SetValue("Hidden", 1, RegistryValueKind.DWord);
+            key.SetValue("Text", "БГ");
+        }
         var values = new RegistryBag(new Platform.Registry(scratch.Path));
         var backup = new RegistryBag(new Platform.Registry(store.BackupKey));
         Assert.Equal(["Gone", "HoldS", Version, "Text"], values.Names().Order(StringComparer.Ordinal));
         MigrationStep[] steps =
         [
             MigrationStep.None(), MigrationStep.Convert("HoldS", "HoldMs", s => s * 1000), MigrationStep.Remove("Gone"),
+            MigrationStep.EachLanguage(MigrationStep.Rename("Hidden", "Hide")),
         ];
         Migrations.Run(values, backup, steps);
         Assert.Equal(["HoldMs", Version, "Text"], scratch.Names());
         Assert.Equal(2000, scratch.Value("HoldMs"));
-        Assert.Equal(3, scratch.Value(Version));
-        Assert.Equal(["Gone", "HoldS", Version], scratch.Names("Backup"));
+        Assert.Equal(4, scratch.Value(Version));
+        Assert.Equal(["Hide", "Text"], scratch.Names(@"Languages\bg-BG"));
+        Assert.Equal(["Gone", "HoldS", Version, "Text"], scratch.Names("Backup"));
         Assert.Equal(1, scratch.Value(Version, "Backup"));
         Assert.Equal(2, scratch.Value("HoldS", "Backup"));
+        Assert.Equal(["Hidden", "Text"], scratch.Names(@"Backup\Languages\bg-BG"));
+        Assert.Equal("БГ", scratch.Value("Text", @"Backup\Languages\bg-BG"));
     }
 }

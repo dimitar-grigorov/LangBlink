@@ -98,6 +98,49 @@ public class BubbleRendererTests
         Assert.Equal(0xFF000000u, contrast[contrast.Width / 2, 2 + Dpi.Scale(BubbleStyle.PaddingY, 144) / 2]);
     }
 
+    static BubbleStyle Coloured(int use, int colour) => new Settings.Settings
+    {
+        LanguageColour = use, Languages = [new("bg-BG") { Colour = colour }],
+    }.Style(windowsLight: false, null, "bg-BG");
+
+    [Fact]
+    public void TheBarStandsBeforeTheFlagInTheLanguagesColour()
+    {
+        using BubbleImage plain = BubbleRenderer.Render("BG", "BG", Style(new()), 144)!,
+            barred = BubbleRenderer.Render("BG", "BG", Coloured(LanguageColourChoice.Bar, 0x33AA55), 144)!;
+        // bar 10, 4 and gap 8 DIPs in place of the padding's 14: 8 DIPs more, 12 pixels at 150 %
+        Assert.Equal(plain.Width + 12, barred.Width);
+        Assert.Equal(plain.Height, barred.Height);
+        int middle = barred.Height / 2, barX = Dpi.Scale(BubbleStyle.BarLeft, 144) + 3;
+        Assert.Equal(0xFF33AA55u, barred[barX, middle]);
+        // 0.9 em high, centred: the padding above it shows the background
+        Assert.Equal(Background(plain, 144), barred[barX, Dpi.Scale(BubbleStyle.PaddingY, 144) / 2]);
+        Assert.Equal(Background(plain, 144), barred[barX - 4, middle]);
+        // the flag moved by the same 12 pixels
+        int flagX = Dpi.Scale(BubbleStyle.PaddingX, 144) + 5;
+        Assert.Equal(plain[flagX, middle], barred[flagX + 12, middle]);
+    }
+
+    [Fact]
+    public void ATintFillsTheBackgroundAndTurnsTheTextDark()
+    {
+        using BubbleImage image = BubbleRenderer.Render("BG", "", Coloured(LanguageColourChoice.Tint, 0xFFEB3B), 96)!;
+        // the yellow at 85 %, premultiplied
+        Assert.Equal(0xD9D9C832u, Background(image));
+        Assert.Contains(0xFF1E1E1Eu, image.Span.ToArray());
+        Assert.DoesNotContain(0xFFFFFFFFu, image.Span.ToArray());
+    }
+
+    [Fact]
+    public void ALanguagesBorderIsItsColourOpaqueAndAtLeastTwoWide()
+    {
+        using BubbleImage plain = Render(dpi: 144), ringed = Render(Coloured(LanguageColourChoice.Border, 0x33AA55), 144);
+        // 2 DIPs are 3 pixels at 150 %
+        Assert.Equal(plain.Width + 6, ringed.Width);
+        Assert.Equal(0xFF33AA55u, ringed[0, ringed.Height / 2]);
+        Assert.Equal(Background(plain, 144), ringed[ringed.Width / 2, 3 + Dpi.Scale(BubbleStyle.PaddingY, 144) / 2]);
+    }
+
     // the country; on the light colours; whether its flag gets an outline
     [Theory]
     // Japan's white field and Poland's white half merge with the light grey

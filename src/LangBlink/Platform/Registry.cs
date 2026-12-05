@@ -89,4 +89,29 @@ internal sealed unsafe class Registry(string key, bool machine = false)
         RegCloseKey(open);
         return [.. names];
     }
+
+    // The names of the key's subkeys; none when the key is missing. A name past the buffer is skipped, as above.
+    public string[] SubkeyNames()
+    {
+        var names = new List<string>();
+        if (RegOpenKeyEx(HKEY.HKEY_CURRENT_USER, key, 0, REG_SAM_FLAGS.KEY_READ, out HKEY open) != WIN32_ERROR.NO_ERROR)
+            return [];
+        const int Chars = 256;
+        char* name = stackalloc char[Chars];
+        for (uint i = 0; ; i++)
+        {
+            uint length = Chars;
+            WIN32_ERROR result = RegEnumKeyEx(open, i, name, &length, null, default, null, null);
+            if (result == WIN32_ERROR.NO_ERROR)
+                names.Add(new string(name, 0, (int)length));
+            else if (result != WIN32_ERROR.ERROR_MORE_DATA)
+                break;
+        }
+        RegCloseKey(open);
+        return [.. names];
+    }
+
+    // The key with its values and subkeys; true when it is gone afterwards, also when it never existed.
+    public bool DeleteTree() =>
+        RegDeleteTree(HKEY.HKEY_CURRENT_USER, key) is WIN32_ERROR.NO_ERROR or WIN32_ERROR.ERROR_FILE_NOT_FOUND;
 }

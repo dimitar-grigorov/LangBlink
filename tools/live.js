@@ -39,7 +39,7 @@ const Settings = "LangBlink.Settings";
 // WelcomeBar.IdOk in the exe, "Got it"
 const WELCOME_OK = "103";
 // SettingsWindow's tabs, Reset and Cancel; SettingsForm's ids: 200 plus a row's place in Schema.Rows, 400 the kept preview.
-const TABS = "100", RESET = "101", CANCEL = "104", CONTENT = "201", OPACITY = "210", KEEP_PREVIEW = "400";
+const TABS = "100", RESET = "101", CANCEL = "104", CONTENT = "201", OPACITY = "213", KEEP_PREVIEW = "400";
 // The modes whose download succeeds, and those whose download fails after the question.
 const installs = ["good", "long", "trickle"], failsDownload = ["badhash", "stall", "resetfile", "short"];
 // A task dialog's class, its TDM_CLICK_BUTTON, UpdateDialog's button ids and InstanceCommand.CheckForUpdates.

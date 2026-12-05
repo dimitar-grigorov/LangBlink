@@ -83,14 +83,21 @@ public class SettingsWindowTests
     [Fact]
     public void ACopyOfTheSettingsSharesNothingWithTheOriginal()
     {
-        // MemberwiseClone is a full copy only while every field is a value
+        // MemberwiseClone is a full copy of the values; the languages are the one reference, copied one by one
         Assert.All(typeof(Settings.Settings).GetFields(System.Reflection.BindingFlags.Public
             | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance),
-            f => Assert.True(f.FieldType.IsValueType, f.Name));
-        var settings = new Settings.Settings { Opacity = 40 };
+            f => Assert.True(f.FieldType.IsValueType || f.FieldType == typeof(LanguageSettings[]), f.Name));
+        Assert.All(typeof(LanguageSettings).GetFields(System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance),
+            f => Assert.True(f.FieldType.IsValueType || f.FieldType == typeof(string), f.Name));
+        var settings = new Settings.Settings { Opacity = 40, Languages = [new("bg-BG") { Hide = 1 }] };
         Settings.Settings copy = settings.Copy();
         copy.Opacity = 10;
+        copy.Languages[0].Hide = 0;
         Assert.Equal(40, settings.Opacity);
+        Assert.Equal(1, settings.Languages[0].Hide);
+        // Cancel after a change of a language only puts the language back
+        Assert.Equal(1, SettingsWindow.Restore(settings, copy)!.Languages[0].Hide);
     }
 
     [Fact]

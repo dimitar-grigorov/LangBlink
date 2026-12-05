@@ -15,7 +15,7 @@ internal static unsafe class BubbleRenderer
         HDC dc = CreateCompatibleDC(default);
         if (dc.IsNull)
             return null;
-        var flag = new RECT();
+        RECT flag = default, bar = default;
         uint[]? flagPixels = null;
         if (style.Content != BubbleContent.CodeOnly)
         {
@@ -39,7 +39,14 @@ internal static unsafe class BubbleRenderer
             var extent = new SIZE();
             if (text.Length > 0)
                 GetTextExtentPoint32W(dc, p, text.Length, &extent);
-            int inX = padX + border, inY = padY + border, textLeft = inX;
+            int inX = padX + border, inY = padY + border, left = inX;
+            if (style.Bar is not null)
+            {
+                bar.left = border + Dpi.Scale(BubbleStyle.BarLeft, dpi);
+                bar.right = bar.left + Dpi.Scale(BubbleStyle.BarWidth, dpi);
+                left = bar.right + Dpi.Scale(BubbleStyle.BarGap, dpi);
+            }
+            int textLeft = left;
             if (flagPixels is null)
                 flag = default;
             else
@@ -48,10 +55,13 @@ internal static unsafe class BubbleRenderer
             image = BubbleImage.Create(dc, textLeft + extent.cx + inX, inHeight + 2 * inY);
             if (image is not null)
             {
-                flag.left = inX;
-                flag.right += inX;
+                flag.left = left;
+                flag.right += left;
                 flag.top = inY + (inHeight - flag.bottom) / 2;
                 flag.bottom += flag.top;
+                int barHeight = (emHeight * BubbleStyle.BarHeightPercent + 50) / 100;
+                bar.top = inY + (inHeight - barHeight) / 2;
+                bar.bottom = bar.top + barHeight;
                 SetTextColor(dc, new COLORREF(0xFFFFFF));
                 SetBkMode(dc, BACKGROUND_MODE.TRANSPARENT);
                 int textTop = inY + (inHeight - extent.cy) / 2;
@@ -68,8 +78,8 @@ internal static unsafe class BubbleRenderer
             DeleteDC(dc);
             return null;
         }
-        Compose(image, style, Dpi.Scale(BubbleStyle.Radius, dpi), border, flagPixels, flag,
-            Dpi.Scale(BubbleStyle.FlagRadius, dpi), outline ? Math.Max(1, Dpi.Scale(1, dpi)) : 0);
+        Compose(image, style, Dpi.Scale(BubbleStyle.Radius, dpi), border, bar, Dpi.Scale(BubbleStyle.BarRadius, dpi),
+            flagPixels, flag, Dpi.Scale(BubbleStyle.FlagRadius, dpi), outline ? Math.Max(1, Dpi.Scale(1, dpi)) : 0);
         return image;
     }
 
@@ -101,11 +111,11 @@ internal static unsafe class BubbleRenderer
 
     static int Luma(uint rgb) => (int)(((rgb >> 16) & 0xFF) * 299 + ((rgb >> 8) & 0xFF) * 587 + (rgb & 0xFF) * 114) / 1000;
 
-    // Premultiplied BGRA, the background, the border ring, the rounded flag with its outline and the text in that
-    // order. Channels are 0 to 255, alpha 0 to 1; flag is premultiplied and fills flagBox; outline is in pixels, 0 for
-    // none.
-    static void Compose(BubbleImage image, BubbleStyle style, int radius, int border, uint[]? flag, RECT flagBox,
-        int flagRadius, int outline)
+    // Premultiplied BGRA, the background, the border ring, the bar, the rounded flag with its outline and the text in
+    // that order. Channels are 0 to 255, alpha 0 to 1; flag is premultiplied and fills flagBox; outline is in pixels, 0
+    // for none.
+    static void Compose(BubbleImage image, BubbleStyle style, int radius, int border, RECT barBox, int barRadius,
+        uint[]? flag, RECT flagBox, int flagRadius, int outline)
     {
         int w = image.Width, h = image.Height;
         // as CSS does with a radius larger than half the box
@@ -113,6 +123,9 @@ internal static unsafe class BubbleRenderer
         float opacity = style.Opacity / 100f, ringOpacity = style.BorderOpacity / 100f;
         float backR = Channel(style.Background, 16), backG = Channel(style.Background, 8), backB = Channel(style.Background, 0);
         float textR = Channel(style.Text, 16), textG = Channel(style.Text, 8), textB = Channel(style.Text, 0);
+        float ringR = Channel(style.Border, 16), ringG = Channel(style.Border, 8), ringB = Channel(style.Border, 0);
+        uint barColour = style.Bar ?? 0;
+        float barR = Channel(barColour, 16), barG = Channel(barColour, 8), barB = Channel(barColour, 0);
         uint* px = image.Pixels;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
@@ -125,10 +138,19 @@ internal static unsafe class BubbleRenderer
                 float a = opacity * outer;
                 float r = backR * a, g = backG * a, b = backB * a;
                 float ring = ringOpacity * (outer - inner);
-                r = textR * ring + r * (1 - ring);
-                g = textG * ring + g * (1 - ring);
-                b = textB * ring + b * (1 - ring);
+                r = ringR * ring + r * (1 - ring);
+                g = ringG * ring + g * (1 - ring);
+                b = ringB * ring + b * (1 - ring);
                 a = ring + a * (1 - ring);
+                if (style.Bar is not null && x >= barBox.left && x < barBox.right && y >= barBox.top && y < barBox.bottom)
+                {
+                    float part = Coverage(x + 0.5f, y + 0.5f, barBox.left, barBox.top, barBox.right, barBox.bottom,
+                        barRadius);
+                    r = barR * part + r * (1 - part);
+                    g = barG * part + g * (1 - part);
+                    b = barB * part + b * (1 - part);
+                    a = part + a * (1 - part);
+                }
                 if (flag is not null && x >= flagBox.left && x < flagBox.right && y >= flagBox.top && y < flagBox.bottom)
                 {
                     uint pixel = flag[(y - flagBox.top) * (flagBox.right - flagBox.left) + x - flagBox.left];

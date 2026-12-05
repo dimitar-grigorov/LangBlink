@@ -73,14 +73,15 @@ bin\LangBlink.exe --profile test --exit                                         
   `--count` of them (default: one per locale), then the layout stays. `--every` or `--count` alone is an error.
 - `--dump` writes `bubble-001-BG.bmp` and so on: premultiplied pixels with an alpha mask, which viewers show with
   slightly dark soft edges. Check values there; judge the look on the contact sheet.
-- `dotnet run --project tools/Sheet [-- <file.bmp>]` renders the contact sheet of the bubble, by default
-  `bin\sheet-bubble.bmp`.
+- `dotnet run --project tools/Sheet [-- [languages] [<file>]]` renders the contact sheet of the bubble, by default
+  `bin\sheet-bubble.bmp`; `languages` the language colours, by default `bin\sheet-languages.png`. A `.png` file is
+  written as PNG, any other as BMP.
 - `tools/WinTest\bin\Debug\net11.0-windows\WinTest.exe [--profile <name>] wait|shot|click|set|list|send|close
   <window class> ...` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages, for that
   profile's instance only; `WinTest` without arguments lists the commands. The settings window's control ids: tabs
   100 (`set` 0, 1 or 2), "Reset all to defaults" 101, OK 1, Cancel 104, a setting's row 200 plus its index in
-  `Schema.Rows` (Content 201, Opacity 209), a row's button or link 300 plus that index (the tray hint's link 314,
-  "Check now" 315, "Open log folder" 317), "Keep the preview shown" 400, the two problem links 401, the about line
+  `Schema.Rows` (Content 201, Opacity 213), a row's button or link 300 plus that index (the tray hint's link 318,
+  "Check now" 319, "Open log folder" 321), "Keep the preview shown" 400, the two problem links 401, the about line
   402, the welcome's buttons 102 and 103. Reset's question is a `#32770` message box whose OK is 1. `list <class>` prints the controls in Z order with
   place and "hidden"; `send <class> <message> [wparam]` sends a message without a pointer. `idle <s>` waits until
   there has been no input for that long; `state` prints the lock and display state and exits 0 only when a bubble

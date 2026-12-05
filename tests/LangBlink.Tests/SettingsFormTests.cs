@@ -13,7 +13,7 @@ public class SettingsFormTests
     public void TheLinesAreTheSchemaRowsInOrderUnderTheirGroupTitles()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
-        Assert.Equal(Schema.Rows, lines.Where(l => l.Row is not null).Select(l => l.Row!));
+        Assert.Equal(Schema.Rows.Where(r => r.InWindow), lines.Where(l => l.Row is not null).Select(l => l.Row!));
         Assert.Equal(
         [
             Strings.GroupShow, Strings.GroupPosition, Strings.GroupTiming, Strings.GroupBehavior,
@@ -87,7 +87,7 @@ public class SettingsFormTests
     {
         FormLine[] lines = SettingsForm.Plan(autostart: false);
         Assert.DoesNotContain(lines, l => l.Row is not null && !l.Row.Stored);
-        Assert.Equal(Schema.Rows.Length - 1, lines.Count(l => l.Row is not null));
+        Assert.Equal(Schema.Rows.Count(r => r.InWindow) - 1, lines.Count(l => l.Row is not null));
         Assert.DoesNotContain(lines, l => l.IsTitle && l.Text == Strings.GroupStartup);
         Assert.Equal(Strings.GroupTaskbar, lines.First(l => l.Tab == 2).Text);
     }
@@ -170,6 +170,16 @@ public class SettingsFormTests
         Assert.Equal(IndicatorChoice.Never, SettingsForm.FromIndex(entries, 1));
         Assert.Null(SettingsForm.FromIndex(entries, -1));
         Assert.Null(SettingsForm.FromIndex(entries, 2));
+    }
+
+    // Custom is offered before its colour rows are: until then it shows the default colours, the dark ones.
+    [Fact]
+    public void TheColoursListOffersCustomWhileItsRowsWait()
+    {
+        Assert.Equal([Strings.ThemeDark, Strings.ThemeLight, Strings.ThemeMatchWindows, Strings.ThemeCustom],
+            SettingsForm.Entries(Row("Theme"), ThemeChoice.Custom).Select(e => e.Label));
+        Assert.DoesNotContain(SettingsForm.Plan(autostart: true),
+            l => l.Row?.Name is "BackgroundColour" or "TextColour" or "LanguageColour");
     }
 
     [Fact]

@@ -103,7 +103,7 @@ internal sealed unsafe class SettingsForm
         {
             SettingRow row = Schema.Rows[i];
             // the one setting kept outside the key is the Run value, which a profile neither reads nor writes
-            if (row.Stored || autostart)
+            if (row.InWindow && (row.Stored || autostart))
             {
                 int index = i;
                 Add(row.Tab, row.Group, row.CheckBox, RowHeight + (row.Hint.Length > 0 ? space.HintGap + HintHeight : 0),
