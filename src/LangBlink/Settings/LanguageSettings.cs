@@ -22,6 +22,54 @@ internal sealed class LanguageSettings(string tag)
 
     public LanguageSettings Copy() => (LanguageSettings)MemberwiseClone();
 
+    public bool IsDefault()
+    {
+        foreach (LanguageRow row in Schema.LanguageRows)
+            if (!row.IsDefault(this))
+                return false;
+        return true;
+    }
+
+    // A copy of the settings with one language changed and clamped; a language left with only defaults drops out,
+    // the others stay sorted by tag.
+    public static Settings With(Settings current, string tag, Action<LanguageSettings> edit)
+    {
+        Settings next = current.Copy();
+        LanguageSettings language = next.Language(tag) ?? new LanguageSettings(tag);
+        edit(language);
+        foreach (LanguageRow row in Schema.LanguageRows)
+            row.Fix(language);
+        var list = new List<LanguageSettings>();
+        bool placed = language.IsDefault();
+        foreach (LanguageSettings other in next.Languages)
+        {
+            if (other == language)
+                continue;
+            if (!placed && string.Compare(tag, other.Tag, StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                list.Add(language);
+                placed = true;
+            }
+            list.Add(other);
+        }
+        if (!placed)
+            list.Add(language);
+        next.Languages = [.. list];
+        return next;
+    }
+
+    // "Reset this language".
+    public static Settings Without(Settings current, string tag)
+    {
+        Settings next = current.Copy();
+        var list = new List<LanguageSettings>();
+        foreach (LanguageSettings language in next.Languages)
+            if (!string.Equals(language.Tag, tag, StringComparison.OrdinalIgnoreCase))
+                list.Add(language);
+        next.Languages = [.. list];
+        return next;
+    }
+
     // A registry key name ignores case, so the tag does too.
     public static LanguageSettings? Find(LanguageSettings[] languages, string tag)
     {

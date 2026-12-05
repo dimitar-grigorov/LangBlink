@@ -23,6 +23,13 @@ internal static partial class Flags
     public static int Width => Pack[2];
     public static int Height => Pack[3];
 
+    // The two letters of the flag at a place in the pack, which is sorted by them.
+    public static string Country(int flag)
+    {
+        int at = Header + flag * Entry;
+        return new string([(char)Pack[at], (char)Pack[at + 1]]);
+    }
+
     // -1 for a region (419) or a country without a flag.
     public static int Find(string country)
     {

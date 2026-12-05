@@ -16,8 +16,10 @@ const winTestExe = path.join(__dirname, 'WinTest', 'bin', 'Debug', 'net11.0-wind
 const Settings = 'LangBlink.Settings';
 // WelcomeBar.IdOk in the exe, "Got it"
 const WELCOME_OK = '103';
-// SettingsWindow's tabs, Reset and Cancel; SettingsForm's ids: 200 plus a row's place in Schema.Rows, 400 the kept preview.
+// SettingsWindow's tabs, Reset and Cancel; SettingsForm's ids: 200 plus a row's place in Schema.Rows, 400 the kept preview;
+// LanguagesPage's: 510 plus a row's place in Schema.LanguageRows, so 511 the selected language's text.
 const TABS = '100', RESET = '101', CANCEL = '104', CONTENT = '201', OPACITY = '213', KEEP_PREVIEW = '400';
+const LANGUAGES_TAB = '2', LANGUAGE_TEXT = '511';
 // The modes whose download succeeds, and those whose download fails after the question.
 const installs = ['good', 'long', 'trickle'], failsDownload = ['badhash', 'stall', 'resetfile', 'short'];
 // A task dialog's class, its TDM_CLICK_BUTTON, UpdateDialog's button ids and InstanceCommand.CheckForUpdates.
@@ -165,13 +167,15 @@ async function main() {
       } else if (c.name === 'settings') {
         open();
         await readings('settings open', 'open');
-        // PrintWindow draws the window also while the session is locked and the display off
-        ['indicator', 'appearance', 'general'].forEach((tab, i) => {
+        // PrintWindow draws the window also while the session is locked and the display off, but a shot taken at once
+        // may catch the page half drawn
+        for (const [i, tab] of ['indicator', 'appearance', 'languages', 'general'].entries()) {
           winTest('set', Settings, TABS, String(i));
+          await sleep(1500);
           winTest('shot', Settings, path.join(root, 'bin', `settings-${tab}.png`));
-        });
+        }
         winTest('set', Settings, TABS, '0');
-        console.log(`screenshots settings-indicator.png, settings-appearance.png, settings-general.png in ${path.join(root, 'bin')}`);
+        console.log(`screenshots settings-indicator.png, settings-appearance.png, settings-languages.png, settings-general.png in ${path.join(root, 'bin')}`);
         // a typed number applies after the pause, not at once
         const changes = () => (logText().match(/settings changed: Opacity/g) || []).length;
         winTest('set', Settings, OPACITY, '25');
@@ -179,6 +183,13 @@ async function main() {
         await sleep(1000);
         console.log(`Opacity typed: ${early} changes at once, ${changes()} after 1 s`);
         if (early !== 0 || changes() !== 1) throw new Error('the typed number did not wait for the pause');
+        // the first language is selected when the tab opens; its text applies after the pause too
+        winTest('set', Settings, TABS, LANGUAGES_TAB);
+        winTest('set', Settings, LANGUAGE_TEXT, 'XY');
+        await sleep(1000);
+        if (!/settings changed: \S+\\Text "" -> "XY"/.test(logText())) throw new Error('the language text did not apply');
+        console.log('language text XY applied');
+        winTest('set', Settings, TABS, '0');
         // the kept preview stays beside the window until it is turned off
         winTest('set', Settings, KEEP_PREVIEW, '1');
         winTest('set', Settings, CONTENT, 'Code only');
@@ -190,11 +201,17 @@ async function main() {
         winTest('shot', Dialog, path.join(dir, 'settings-reset-question.png'));
         winTest('click', Dialog, '1');
         await readings('settings changed, reset', 'open');
+        if (!/settings changed: .*\\Text "XY" -> ""/.test(logText())) throw new Error('Reset left the language text');
         // Cancel puts back what was there when the window opened: here the defaults again after a change
+        // a pause between the fields, as leaving a field by hand applies it before the next one is typed into
         winTest('set', Settings, OPACITY, '40');
+        await sleep(800);
+        winTest('set', Settings, LANGUAGE_TEXT, 'QQ');
         await sleep(800);
         winTest('click', Settings, CANCEL);
         if (windowShown()) throw new Error('Cancel did not close the window');
+        if (!/settings changed: Opacity 40 -> 85, \S+\\Text "QQ" -> ""/.test(logText())) throw new Error('Cancel did not put the language back');
+
         await readings('settings cancelled', 'closed');
         open();
         winTest('close', Settings, '5');

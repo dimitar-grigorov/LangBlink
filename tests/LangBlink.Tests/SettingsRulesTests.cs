@@ -213,6 +213,31 @@ public class SettingsRulesTests
             (plain.Background, plain.Border, plain.Bar));
     }
 
+    // The swatch on the Languages tab is the colour the bubble takes, the automatic one also while the use is None.
+    [Theory]
+    [InlineData(LanguageColourChoice.None)]
+    [InlineData(LanguageColourChoice.Bar)]
+    [InlineData(LanguageColourChoice.Tint)]
+    [InlineData(LanguageColourChoice.Border)]
+    public void ALanguagesSwatchIsTheColourItsBubbleUses(int use)
+    {
+        var s = new Settings.Settings
+        {
+            Theme = ThemeChoice.Custom, BackgroundColour = 0xF0F0F0, LanguageColour = use,
+            Languages = [new("bg-BG") { Colour = 0x33AA55 }],
+        };
+        Assert.Equal(0x33AA55u, s.LanguageColourOf("bg-BG", false));
+        BubbleStyle style = s.Style(false, null, "ru-RU");
+        uint drawn = use switch
+        {
+            LanguageColourChoice.Bar => style.Bar!.Value,
+            LanguageColourChoice.Tint => style.Background,
+            LanguageColourChoice.Border => style.Border,
+            _ => LanguageColours.Accent("ru-RU", 0xF0F0F0),
+        };
+        Assert.Equal(drawn, s.LanguageColourOf("ru-RU", false));
+    }
+
     [Fact]
     public void TheStyleCarriesTheSettings()
     {

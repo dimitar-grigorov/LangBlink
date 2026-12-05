@@ -55,23 +55,25 @@ internal sealed unsafe class SettingsForm
     ];
 
     // The page at 96 DPI: a title, then its rows indented, each a label and a field or one check box. Compact spacing
-    // is for a work area too low for the window, as 1080p at 175 %.
-    const int RowHeight = 23, SwitchGap = 1, LinksHeight = 18;
-    const int Indent = 12, LabelWidth = 150, EditWidth = 64, UnitGap = 6, UnitWidth = 90, ChoiceWidth = 240;
+    // is for a work area too low for the window, as 1080p at 175 %. The Languages page uses the same measures.
+    public const int RowHeight = 23, SwitchGap = 1, LinksHeight = 18;
+    public const int Indent = 12, LabelWidth = 150, EditWidth = 64, UnitGap = 6, UnitWidth = 90, ChoiceWidth = 240;
     // a text beside an edit starts this much lower to share its base line; a combo box's height is its open list's
-    const int TextDrop = 4, TextHeight = 17, ListHeight = 200;
+    public const int TextDrop = 4, TextHeight = 17, ListHeight = 200;
     // a hint is three lines of text under its row; a row's button ends at the page's right edge, a list's narrower
-    // one ("Check now") takes its room from the list
-    const int HintHeight = 48, ButtonWidth = 120, ChoiceButtonWidth = 84;
+    // one ("Check now") takes its room from the list, as a colour's "Automatic" from its swatch button
+    public const int HintHeight = 48, ButtonWidth = 120, ChoiceButtonWidth = 84;
     public const int PageWidth = Indent + LabelWidth + ChoiceWidth;
 
-    readonly record struct Spacing(int RowGap, int TitleHeight, int GroupGap, int HintGap);
+    public readonly record struct Spacing(int RowGap, int TitleHeight, int GroupGap, int HintGap);
     static readonly Spacing Normal = new(6, 22, 12, 4), Compact = new(3, 19, 6, 2);
+
+    public static Spacing SpacingFor(bool compact) => compact ? Compact : Normal;
 
     // In creation order, which is the tab order. others: texts on every tab, whose mnemonics the labels leave alone.
     public static FormLine[] Plan(bool autostart, string others = "", bool compact = false)
     {
-        Spacing space = compact ? Compact : Normal;
+        Spacing space = SpacingFor(compact);
         var lines = new List<FormLine>();
         // the previous line's tab, group, height and whether it was a check box
         int tab = -1, y = 0, height = 0;
@@ -103,7 +105,7 @@ internal sealed unsafe class SettingsForm
         {
             SettingRow row = Schema.Rows[i];
             // the one setting kept outside the key is the Run value, which a profile neither reads nor writes
-            if (row.InWindow && (row.Stored || autostart))
+            if (row.Stored || autostart)
             {
                 int index = i;
                 Add(row.Tab, row.Group, row.CheckBox, RowHeight + (row.Hint.Length > 0 ? space.HintGap + HintHeight : 0),
@@ -239,11 +241,13 @@ internal sealed unsafe class SettingsForm
             ? Schema.Rows[index] : null;
     }
 
-    // A title has only the label, a check box only the input.
+    // A title has only the label, a check box only the input. A colour's input is its swatch button, Auto its
+    // "Automatic" check box.
     sealed class Controls
     {
-        public HWND Label, Input, Spin, Unit, Button, Hint;
+        public HWND Label, Input, Spin, Unit, Button, Hint, Auto;
         public SettingChoice[] Entries = [];
+        public Swatch Swatch;
     }
 
     readonly HWND parent;
@@ -253,6 +257,7 @@ internal sealed unsafe class SettingsForm
     readonly Controls[] controls;
     // while the form writes into its controls, their change messages are not the user's
     bool loading;
+    uint dpi = Dpi.Standard;
 
     // The controls start hidden and without a place.
     public SettingsForm(HWND parent, bool autostart, string others)
@@ -294,6 +299,13 @@ internal sealed unsafe class SettingsForm
                     SendMessage(c.Spin, UDM_SETACCEL, 1, (nint)(&step));
                     c.Unit = Child("STATIC", row.Unit, 0);
                     break;
+                case { Kind: SettingKind.Colour } row:
+                    c.Label = Child("STATIC", line.Text, 0);
+                    c.Input = Child("BUTTON", Strings.ButtonChangeColour, WINDOW_STYLE.WS_TABSTOP, id);
+                    if (row.AutoColour is not null)
+                        c.Auto = Child("BUTTON", Strings.ColourAutomatic, WINDOW_STYLE.WS_TABSTOP
+                            | (WINDOW_STYLE)BS_AUTOCHECKBOX, IdButtonFirst + line.Index);
+                    break;
                 default:
                     c.Label = Child("STATIC", line.Text, 0);
                     c.Input = Child("COMBOBOX", "", WINDOW_STYLE.WS_TABSTOP | WINDOW_STYLE.WS_VSCROLL
@@ -321,6 +333,7 @@ internal sealed unsafe class SettingsForm
     // origin is the page's corner in the window.
     public void Layout(uint dpi, Point origin)
     {
+        this.dpi = dpi;
         // an up-down may write its buddy's text when it takes it
         loading = true;
         for (int i = 0; i < lines.Length; i++)
@@ -341,6 +354,13 @@ internal sealed unsafe class SettingsForm
                 // the up-down moves into the edit's right edge when told its buddy again
                 SendMessage(c.Spin, UDM_SETBUDDY, (nuint)(nint)c.Input.Value, 0);
                 Place(c.Unit, Indent + LabelWidth + EditWidth + UnitGap, y + TextDrop, UnitWidth, TextHeight);
+            }
+            else if (line.Row.Kind == SettingKind.Colour)
+            {
+                Place(c.Label, Indent, y + TextDrop, LabelWidth, TextHeight);
+                Place(c.Input, Indent + LabelWidth, y, ChoiceWidth - ChoiceButtonWidth - 2 * UnitGap, RowHeight);
+                if (!c.Auto.IsNull)
+                    Place(c.Auto, PageWidth - ChoiceButtonWidth - UnitGap, y, ChoiceButtonWidth + UnitGap, RowHeight);
             }
             else
             {
@@ -409,14 +429,20 @@ internal sealed unsafe class SettingsForm
                 }
                 SendMessage(c.Input, CB_SETCURSEL, (nuint)IndexOf(c.Entries, value), 0);
             }
+            else if (row.Kind == SettingKind.Colour)
+            {
+                c.Swatch.Show(c.Input, (uint)Shown(row, settings), dpi);
+                if (!c.Auto.IsNull)
+                    SendMessage(c.Auto, BM_SETCHECK, value < 0 ? 1u : 0u, 0);
+            }
             bool enabled = Enabled(row, settings);
             Each(c, control => EnableWindow(control, enabled));
         }
         loading = false;
     }
 
-    // The line whose input sent the change of its value: a check box's click, an edit's text, a list's selection; -1
-    // for any other message.
+    // The line whose input sent the change of its value: a check box's click, an edit's text, a list's selection, a
+    // colour's button or its "Automatic"; -1 for any other message.
     public static int Changed(FormLine[] lines, int id, uint code)
     {
         for (int i = 0; i < lines.Length; i++)
@@ -425,10 +451,17 @@ internal sealed unsafe class SettingsForm
                 {
                     SettingKind.Number when code == EN_CHANGE => i,
                     SettingKind.Choice when code == CBN_SELCHANGE => i,
+                    SettingKind.Colour when code == BN_CLICKED => i,
                     _ => -1,
                 };
+            else if (lines[i].Row is { AutoColour: not null } && lines[i].Index == id - IdButtonFirst)
+                return code == BN_CLICKED ? i : -1;
         return -1;
     }
+
+    // The colour a colour row shows: its own, or the one -1 stands for.
+    public static int Shown(SettingRow row, Settings settings) =>
+        row.Field(settings) < 0 && row.AutoColour is not null ? row.AutoColour(settings) : row.Field(settings);
 
     // Typing waits for a pause (Tuning.EditApplyMs), so 25 does not apply 2 first; everything else applies at once.
     public static bool Delayed(FormLine[] lines, int id, uint code) =>
@@ -456,7 +489,10 @@ internal sealed unsafe class SettingsForm
         HWND input = controls[i].Input;
         int? value = row.CheckBox ? row.FromCheck(SendMessage(input, BM_GETCHECK, 0, 0) != 0)
             : row.Kind == SettingKind.Number ? FromText(row, Text(input))
-            : FromIndex(controls[i].Entries, (int)SendMessage(input, CB_GETCURSEL, 0, 0).Value);
+            : row.Kind == SettingKind.Choice ? FromIndex(controls[i].Entries, (int)SendMessage(input, CB_GETCURSEL, 0, 0).Value)
+            // unchecking "Automatic" keeps the colour it showed, now as the row's own
+            : id != IdFirst + lines[i].Index ? (SendMessage(controls[i].Auto, BM_GETCHECK, 0, 0) != 0 ? -1 : Shown(row, current))
+            : ColourPicker.Pick(parent, (uint)Shown(row, current));
         return With(current, row, value);
     }
 
@@ -466,7 +502,7 @@ internal sealed unsafe class SettingsForm
         for (int i = 0; i < lines.Length; i++)
         {
             Controls c = controls[i];
-            if (control == c.Label || control == c.Unit || control == c.Hint
+            if (control == c.Label || control == c.Unit || control == c.Hint || control == c.Auto
                 || control == c.Input && (lines[i].IsCheckBox || lines[i].Extra is not null))
                 return true;
         }
@@ -501,11 +537,22 @@ internal sealed unsafe class SettingsForm
             act(c.Button);
         if (!c.Hint.IsNull)
             act(c.Hint);
+        if (!c.Auto.IsNull)
+            act(c.Auto);
     }
 
-    static string Text(HWND control)
+    // After the controls are gone.
+    public void Free()
     {
-        char* text = stackalloc char[16];
-        return new string(text, 0, GetWindowText(control, text, 16));
+        foreach (Controls c in controls)
+            c.Swatch.Free();
+    }
+
+
+    // A field's text; a longer one, as a title, is cut at most characters.
+    public static string Text(HWND control, int most = 16)
+    {
+        char* text = stackalloc char[most];
+        return new string(text, 0, GetWindowText(control, text, most));
     }
 }

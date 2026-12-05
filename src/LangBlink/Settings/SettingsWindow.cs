@@ -1,4 +1,5 @@
 using System.Drawing;
+using LangBlink.Layouts;
 using LangBlink.Platform;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -14,7 +15,7 @@ namespace LangBlink.Settings;
 // common controls DLL.
 internal sealed unsafe class SettingsWindow : Window
 {
-    public const string ClassName = "LangBlink.Settings";
+    public const string ClassName = BuildInfo.Name + ".Settings";
 
     // Control ids, which tools/WinTest addresses the controls by. OK is IDOK, which IsDialogMessage sends for Enter.
     public const int IdOk = 1, IdTabs = 100, IdReset = 101, IdCancel = 104;
@@ -37,11 +38,12 @@ internal sealed unsafe class SettingsWindow : Window
     HBRUSH pageBrush;
     COLORREF pageText;
     SettingsForm? form;
+    LanguagesPage? languages;
     // Only while the welcome shows.
     WelcomeBar? welcome;
     Settings current = new(), opened = new();
     Func<Settings, Settings>? apply;
-    Action<bool>? keepPreview;
+    Action<bool>? preview;
     HICON bigIcon, smallIcon;
     uint dpi;
     // The monitor's work area, which the window must fit into.
@@ -56,6 +58,9 @@ internal sealed unsafe class SettingsWindow : Window
 
     // "Keep the preview shown": the bubble stays beside the window while this is on.
     public bool KeepPreview { get; private set; }
+
+    // The language selected on the Languages tab while that shows, which the preview takes; null for the current one.
+    public InputLayout? Previewed => Tab == LanguagesPage.Tab ? languages?.Selected?.Layout : null;
 
     // rowsHeight is at 96 DPI.
     public static Size PageSize(int rowsHeight, uint dpi) =>
@@ -92,7 +97,8 @@ internal sealed unsafe class SettingsWindow : Window
 
     public static int NextTab(int tab, int count, bool back) => (tab + (back ? count - 1 : 1)) % count;
 
-    // What Cancel applies: the settings from when the window opened, autostart included; null when nothing differs.
+    // What Cancel applies: the settings from when the window opened, autostart and languages included; null when
+    // nothing differs.
     public static Settings? Restore(Settings opened, Settings current) =>
         Schema.Changes(current, opened).Length == 0 ? null : opened.Copy();
 
@@ -105,9 +111,9 @@ internal sealed unsafe class SettingsWindow : Window
         (int)((colour & 0xFF) * 299 + (colour >> 8 & 0xFF) * 587 + (colour >> 16 & 0xFF) * 114);
 
     // On the pointer's monitor. autostart: whether "Start with Windows" has a row; apply takes the settings after each
-    // change and returns the ones then in force; keepPreview hears "Keep the preview shown" go on and off, and off when
-    // the window closes; welcome: with the bar of the first start on top.
-    public bool Open(Settings settings, bool autostart, Func<Settings, Settings> apply, Action<bool> keepPreview,
+    // change and returns the ones then in force; preview(true) shows the preview bubble, kept while KeepPreview is on,
+    // and preview(false) hides it, also when the window closes; welcome: with the bar of the first start on top.
+    public bool Open(Settings settings, bool autostart, Func<Settings, Settings> apply, Action<bool> preview,
         bool welcome = false)
     {
         if (IsOpen)
@@ -122,7 +128,8 @@ internal sealed unsafe class SettingsWindow : Window
         {
             dwSize = (uint)sizeof(INITCOMMONCONTROLSEX),
             dwICC = INITCOMMONCONTROLSEX_ICC.ICC_TAB_CLASSES | INITCOMMONCONTROLSEX_ICC.ICC_STANDARD_CLASSES
-                | INITCOMMONCONTROLSEX_ICC.ICC_UPDOWN_CLASS | INITCOMMONCONTROLSEX_ICC.ICC_LINK_CLASS,
+                | INITCOMMONCONTROLSEX_ICC.ICC_UPDOWN_CLASS | INITCOMMONCONTROLSEX_ICC.ICC_LINK_CLASS
+                | INITCOMMONCONTROLSEX_ICC.ICC_LISTVIEW_CLASSES,
         };
         if (!InitCommonControlsEx(in classes))
             Log.Line("settings window: the common controls did not start");
@@ -149,13 +156,15 @@ internal sealed unsafe class SettingsWindow : Window
         ReadColours();
         current = opened = settings;
         this.apply = apply;
-        this.keepPreview = keepPreview;
+        this.preview = preview;
         if (welcome)
         {
             this.welcome = new WelcomeBar(Hwnd);
             focus = this.welcome.Ok;
         }
-        form = new SettingsForm(Hwnd, autostart, Strings.ButtonReset + Strings.ButtonTaskbarSettings + Strings.ButtonGotIt);
+        const string Others = Strings.ButtonReset + Strings.ButtonTaskbarSettings + Strings.ButtonGotIt;
+        form = new SettingsForm(Hwnd, autostart, Others);
+        languages = new LanguagesPage(Hwnd, Others);
         reset = Button(Strings.ButtonReset, IdReset, 0);
         ok = Button(Strings.ButtonOk, IdOk, (WINDOW_STYLE)BS_DEFPUSHBUTTON);
         cancel = Button(Strings.ButtonCancel, IdCancel, 0);
@@ -169,8 +178,8 @@ internal sealed unsafe class SettingsWindow : Window
         SendMessage(Hwnd, WM_SETICON, ICON_SMALL, (nint)smallIcon.Value);
         SetFont();
         Size size = Fit();
-        form.Load(current);
-        form.ShowTab(Tab);
+        LoadPages();
+        ShowTab();
         Point at = Centre(work, size);
         // on a monitor with another DPI than the one the window was made on this sends WM_DPICHANGED for the DPI
         // set above, which is then ignored
@@ -209,12 +218,28 @@ internal sealed unsafe class SettingsWindow : Window
         return true;
     }
 
+    // The kept preview turns to the selected language on the Languages tab, and back on the others.
     void TabChanged()
     {
         ApplyPending();
         Tab = Math.Clamp((int)SendMessage(tabs, TCM_GETCURSEL, 0, 0).Value, 0, Schema.Tabs.Length - 1);
-        form?.ShowTab(Tab);
+        ShowTab();
         Log.Line($"settings window: tab {Schema.Tabs[Tab]}");
+        if (KeepPreview)
+            preview?.Invoke(true);
+    }
+
+    // Hidden controls drop out of the tab order.
+    void ShowTab()
+    {
+        form?.ShowTab(Tab);
+        languages?.Show(Tab == LanguagesPage.Tab);
+    }
+
+    void LoadPages()
+    {
+        form?.Load(current);
+        languages?.Load(current);
     }
 
     void ReadColours()
@@ -239,9 +264,9 @@ internal sealed unsafe class SettingsWindow : Window
         ReadColours();
         SetFont();
         Size size = Fit();
-        form?.Load(current);
+        LoadPages();
         // an up-down told its buddy a second time hides itself
-        form?.ShowTab(Tab);
+        ShowTab();
         SetWindowPos(Hwnd, default, corner is null ? 0 : corner->left, corner is null ? 0 : corner->top, size.Width,
             size.Height, SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE
             | (corner is null ? SET_WINDOW_POS_FLAGS.SWP_NOMOVE : 0));
@@ -303,7 +328,7 @@ internal sealed unsafe class SettingsWindow : Window
     public void Show(Settings settings)
     {
         current = settings;
-        form?.Load(current);
+        LoadPages();
     }
 
     // The message font at the window's DPI, in bold for the group titles.
@@ -322,6 +347,7 @@ internal sealed unsafe class SettingsWindow : Window
              child = GetWindow(child, GET_WINDOW_CMD.GW_HWNDNEXT))
             SendMessage(child, WM_SETFONT, (nuint)next.Value, 0);
         form?.SetTitleFont(nextTitle);
+        languages?.SetTitleFont(nextTitle);
         if (!font.IsNull)
             DeleteObject(font);
         if (!titleFont.IsNull)
@@ -330,14 +356,17 @@ internal sealed unsafe class SettingsWindow : Window
         titleFont = nextTitle;
     }
 
-    // The normal spacing, or the compact one when the window would be taller than the work area.
+    // The normal spacing, or the compact one when the window would be taller than the work area. The Languages page
+    // fills the height of the tallest other tab.
     Size Fit()
     {
         form!.Space(compact: false);
+        languages!.Space(form.PageHeight(), compact: false);
         Size size = Layout();
         if (size.Height <= work.bottom - work.top)
             return size;
         form.Space(compact: true);
+        languages.Space(form.PageHeight(), compact: true);
         size = Layout();
         Log.Line($"settings window: compact spacing, {size.Height} px high for a work area of {work.bottom - work.top}");
         return size;
@@ -356,7 +385,9 @@ internal sealed unsafe class SettingsWindow : Window
         int top = TabsTop(welcome?.Layout(new Point(margin, margin), tabsSize.Width, dpi, font) ?? 0, dpi);
         SetWindowPos(tabs, default, margin, top, tabsSize.Width, tabsSize.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        form.Layout(dpi, RowsCorner(new Point(margin - around.left, top - around.top), dpi));
+        Point corner = RowsCorner(new Point(margin - around.left, top - around.top), dpi);
+        form.Layout(dpi, corner);
+        languages!.Layout(dpi, corner);
         Rectangle[] buttons = ButtonBounds(tabsSize, top, dpi);
         HWND[] controls = [reset, ok, cancel];
         for (int i = 0; i < controls.Length; i++)
@@ -368,18 +399,18 @@ internal sealed unsafe class SettingsWindow : Window
         return new Size(frame.right - frame.left, frame.bottom - frame.top);
     }
 
-    // The typed number applies now: before a close, another tab, an arrow of its up-down, or leaving the field.
+    // The typed number or text applies now: before a close, another tab, an arrow of its up-down, or leaving the field.
     void ApplyPending()
     {
-        if (pendingEdit == 0 || form is null || apply is null)
+        if (pendingEdit == 0 || form is null || languages is null || apply is null)
             return;
         KillTimer(Hwnd, TimerEdit);
         int id = pendingEdit;
         pendingEdit = 0;
-        if (form.Edited(id, EN_CHANGE, current) is Settings next)
+        if ((form.Edited(id, EN_CHANGE, current) ?? languages.Edited(id, EN_CHANGE, current)) is Settings next)
         {
             current = apply(next);
-            form.Load(current);
+            LoadPages();
         }
     }
 
@@ -413,10 +444,10 @@ internal sealed unsafe class SettingsWindow : Window
             Log.Line("settings window: reset declined");
             return;
         }
-        if (form is null || apply is null)
+        if (apply is null)
             return;
         current = apply(Schema.Reset(current));
-        form.Load(current);
+        LoadPages();
     }
 
     // A link of the window's own lines, by its id and the link's place in its text.
@@ -427,7 +458,7 @@ internal sealed unsafe class SettingsWindow : Window
         else if (link == 0)
             Shell.OpenPage(ProblemReport.IssueUrl(ProblemReport.Collect(dpi)));
         else
-            Clipboard.SetText(Hwnd, ProblemReport.Collect(dpi));
+            Clipboard.SetText(Hwnd, ProblemReport.Collect(dpi).Text);
     }
 
     protected override LRESULT OnMessage(uint msg, WPARAM wp, LPARAM lp)
@@ -448,17 +479,21 @@ internal sealed unsafe class SettingsWindow : Window
                 else
                     CloseWelcome();
                 return default;
-            case WM_COMMAND when (wp.Value & 0xFFFF) == SettingsForm.IdKeepPreview && form is not null
-                && (wp.Value >> 16 & 0xFFFF) == BN_CLICKED:
+            // one check box on Appearance, its twin on Languages
+            case WM_COMMAND when (wp.Value & 0xFFFF) is SettingsForm.IdKeepPreview or LanguagesPage.IdKeepPreview
+                && form is not null && languages is not null && (wp.Value >> 16 & 0xFFFF) == BN_CLICKED:
                 ApplyPending();
-                KeepPreview = form.IsChecked(SettingsForm.IdKeepPreview);
+                KeepPreview = (wp.Value & 0xFFFF) == LanguagesPage.IdKeepPreview ? languages.KeepChecked
+                    : form.IsChecked(SettingsForm.IdKeepPreview);
+                form.Check(SettingsForm.IdKeepPreview, KeepPreview);
+                languages.Keep(KeepPreview);
                 Log.Line($"settings window: keep the preview shown {(KeepPreview ? "on" : "off")}");
-                keepPreview?.Invoke(KeepPreview);
+                preview?.Invoke(KeepPreview);
                 return default;
             case WM_COMMAND when (wp.Value & 0xFFFF) == IdReset && (wp.Value >> 16 & 0xFFFF) == BN_CLICKED:
                 Reset();
                 return default;
-            case WM_COMMAND when form is not null && apply is not null:
+            case WM_COMMAND when form is not null && languages is not null && apply is not null:
                 int id = (int)(wp.Value & 0xFFFF);
                 uint code = (uint)(wp.Value >> 16 & 0xFFFF);
                 if (SettingsForm.Pressed(id, code) is SettingRow pressed)
@@ -467,7 +502,7 @@ internal sealed unsafe class SettingsWindow : Window
                     pressed.Press?.Invoke();
                     return default;
                 }
-                if (form.Delayed(id, code))
+                if (form.Delayed(id, code) || languages.Delayed(id, code))
                 {
                     // another field's typing applies before this one's waits
                     if (pendingEdit != id)
@@ -480,16 +515,19 @@ internal sealed unsafe class SettingsWindow : Window
                 {
                     ApplyPending();
                     // an edit left with a text that is no value shows the value
-                    form.Load(current);
+                    LoadPages();
                     return default;
                 }
-                Settings? next = form.Edited(id, code, current);
+                // a colour's button opens the picker from here; what was typed applies before it
+                if (code == BN_CLICKED)
+                    ApplyPending();
+                Settings? next = form.Edited(id, code, current) ?? languages.Edited(id, code, current);
                 if (next is not null)
                 {
                     ApplyPending();
                     current = apply(next);
                     // what was not taken shows again
-                    form.Load(current);
+                    LoadPages();
                 }
                 return default;
             case WM_TIMER when wp.Value == TimerEdit:
@@ -497,14 +535,15 @@ internal sealed unsafe class SettingsWindow : Window
                 return default;
             // the kept preview follows the window to where it was dragged
             case WM_EXITSIZEMOVE when KeepPreview:
-                keepPreview?.Invoke(true);
+                preview?.Invoke(true);
                 break;
             // an up-down's arrow, by mouse or arrow key, set its edit's text just before: that applies at once
             case WM_VSCROLL when form is not null && form.IsSpin((HWND)lp.Value):
                 ApplyPending();
                 return default;
             // a text or a check box on a tab's page takes the page's colour, not the window's
-            case WM_CTLCOLORSTATIC when !pageBrush.IsNull && form is not null && form.OnPage((HWND)lp.Value):
+            case WM_CTLCOLORSTATIC when !pageBrush.IsNull && form is not null && languages is not null
+                && (form.OnPage((HWND)lp.Value) || languages.OnPage((HWND)lp.Value)):
                 SetBkMode((HDC)(nint)wp.Value, BACKGROUND_MODE.TRANSPARENT);
                 SetTextColor((HDC)(nint)wp.Value, pageText);
                 return (LRESULT)(nint)pageBrush.Value;
@@ -518,6 +557,17 @@ internal sealed unsafe class SettingsWindow : Window
             case WM_NOTIFY when ((NMHDR*)lp.Value)->hwndFrom == tabs && ((NMHDR*)lp.Value)->code == TCN_SELCHANGE:
                 TabChanged();
                 return default;
+            // another language selected shows its detail and previews its bubble
+            case WM_NOTIFY when ((NMHDR*)lp.Value)->idFrom == LanguagesPage.IdList && languages is not null:
+                LRESULT result = languages.Notify((NMHDR*)lp.Value, out bool chosen);
+                if (chosen)
+                {
+                    ApplyPending();
+                    languages.Load(current);
+                    Log.Line($"settings window: language {languages.Selected?.Tag}");
+                    preview?.Invoke(true);
+                }
+                return result;
             case WM_NOTIFY when SettingsForm.Linked((int)((NMHDR*)lp.Value)->idFrom, ((NMHDR*)lp.Value)->code) is SettingRow linked:
                 linked.Press?.Invoke();
                 return default;
@@ -557,8 +607,10 @@ internal sealed unsafe class SettingsWindow : Window
                 if (KeepPreview)
                 {
                     KeepPreview = false;
-                    keepPreview?.Invoke(false);
+                    preview?.Invoke(false);
                 }
+                form?.Free();
+                languages?.Free();
                 // the controls are gone by now, so nothing uses the font any more
                 if (!font.IsNull)
                     DeleteObject(font);
@@ -575,9 +627,11 @@ internal sealed unsafe class SettingsWindow : Window
                 bigIcon = smallIcon = default;
                 tabs = reset = ok = cancel = focus = default;
                 form = null;
+                languages = null;
                 welcome = null;
                 apply = null;
-                keepPreview = null;
+                preview = null;
+
                 Log.Line("settings window closed");
                 // each open leaves about 12 KB of garbage in fresh pages; left alone the GC first runs after 2.6 MB
                 GC.Collect();

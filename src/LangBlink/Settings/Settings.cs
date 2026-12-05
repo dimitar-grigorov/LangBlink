@@ -115,8 +115,7 @@ internal sealed class Settings
     public BubbleStyle Style(bool windowsLight, ContrastColours? contrast = null, string tag = "")
     {
         bool light = LightColours(windowsLight), custom = Theme == ThemeChoice.Custom;
-        uint background = custom ? (uint)BackgroundColour
-            : light ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground;
+        uint background = ThemeBackground(windowsLight);
         uint text = !custom ? (light ? BubbleStyle.LightText : BubbleStyle.DarkText)
             : TextColour >= 0 ? (uint)TextColour : BubbleColours.TextOn(background);
         var theme = new BubbleColours
@@ -155,6 +154,15 @@ internal sealed class Settings
             FadeOutMs = (uint)FadeOutMs,
         };
     }
+
+    public uint ThemeBackground(bool windowsLight) => Theme == ThemeChoice.Custom ? (uint)BackgroundColour
+        : LightColours(windowsLight) ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground;
+
+    // The language's colour as its bubble uses it, for its swatch; the automatic one also while LanguageColour is None.
+    public uint LanguageColourOf(string tag, bool windowsLight) =>
+        Language(tag) is { Colour: >= 0 } own ? (uint)own.Colour
+        : LanguageColour == LanguageColourChoice.Tint ? LanguageColours.Fill(tag)
+        : LanguageColours.Accent(tag, ThemeBackground(windowsLight));
 
     // What the bubble shows in place of the code: the language's own text, else the code.
     public string Code(InputLayout layout) =>

@@ -34,6 +34,18 @@ internal static unsafe class LayoutNames
             LocaleInfo(locale, LOCALE_SLOCALIZEDDISPLAYNAME), LayoutName((uint)hkl));
     }
 
+    // A language that has settings of its own but no layout in Windows any more: no layout name, and the handle is the
+    // language id alone.
+    public static InputLayout ForTag(string tag)
+    {
+        bool named = !tag.StartsWith("lcid-", StringComparison.Ordinal);
+        string locale = named ? tag : "";
+        ushort language = named ? (ushort)LocaleNameToLCID(tag, 0)
+            : ushort.TryParse(tag.AsSpan(5), NumberStyles.AllowHexSpecifier, null, out ushort id) ? id : (ushort)0;
+        return new InputLayout(language, Code(LocaleInfo(locale, LOCALE_SISO639LANGNAME), language),
+            LocaleInfo(locale, LOCALE_SISO3166CTRYNAME), tag, LocaleInfo(locale, LOCALE_SLOCALIZEDDISPLAYNAME), "");
+    }
+
     public static string Tag(string locale, ushort language) =>
         locale.Length > 0 ? locale : "lcid-" + language.ToString("X4");
 

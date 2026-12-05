@@ -9,7 +9,7 @@ internal sealed class Autostart(string runKey, string approvedKey, string name, 
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-    const string Name = "LangBlink";
+    const string Name = BuildInfo.Name;
 
     readonly Registry run = new(runKey), approved = new(approvedKey);
 

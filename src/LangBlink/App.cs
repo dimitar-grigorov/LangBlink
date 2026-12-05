@@ -300,7 +300,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
 
     void Preview()
     {
-        InputLayout layout = LayoutNames.For(watcher!.Current);
+        InputLayout layout = settingsWindow.Previewed ?? LayoutNames.For(watcher!.Current);
         OnLayoutChanged(new LayoutChange(layout, layout, ChangeReason.Preview));
     }
 

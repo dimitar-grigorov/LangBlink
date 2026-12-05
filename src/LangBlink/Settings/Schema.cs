@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using LangBlink.Indicator;
 using LangBlink.Platform;
 
 namespace LangBlink.Settings;
@@ -51,8 +52,8 @@ internal sealed class SettingRow
     public string Button { get; init; } = "";
     // What the button or the hint's link does.
     public Action? Press { get; init; }
-    // False while the window has no place for it yet; it still loads, saves and logs.
-    public bool InWindow { get; init; } = true;
+    // Colour with Min -1: the colour that -1 stands for, which the swatch shows.
+    public Func<Settings, int>? AutoColour { get; init; }
 
     public bool Stored => Name.Length > 0;
     public bool HintLinks => Hint.Contains("<a>", StringComparison.Ordinal);
@@ -88,6 +89,15 @@ internal sealed class LanguageRow
     // For a text, its most characters.
     public int Max { get; init; }
     public int Default { get; init; }
+    // The detail's label on the Languages tab; empty for a row another row's control carries, as the flag list the
+    // country.
+    public string Label { get; init; } = "";
+    // Switch shown as a check box whose checked state is On.
+    public (int Off, int On)? Toggle { get; init; }
+
+    public int FromCheck(bool on) => Toggle is { } t ? (on ? t.On : t.Off) : on ? 1 : 0;
+
+    public bool Checked(LanguageSettings language) => Field!(language) != (Toggle?.Off ?? 0);
 
     public bool IsDefault(LanguageSettings language) =>
         Text is null ? Field!(language) == Default : Text(language).Length == 0;
@@ -145,7 +155,8 @@ internal static class Schema
     public const string LanguagesKey = "Languages";
 
     // The tabs in order; every row names one of them.
-    public static readonly string[] Tabs = [Strings.TabIndicator, Strings.TabAppearance, Strings.TabGeneral];
+    public static readonly string[] Tabs =
+        [Strings.TabIndicator, Strings.TabAppearance, Strings.TabLanguages, Strings.TabGeneral];
 
     public static readonly SettingRow[] Rows =
     [
@@ -187,12 +198,12 @@ internal static class Schema
         [
             new(ThemeChoice.Dark, Strings.ThemeDark),
             new(ThemeChoice.Light, Strings.ThemeLight),
-            new(ThemeChoice.MatchWindows, Strings.ThemeMatchWindows),
+            new(ThemeChoice.MatchWindows, Strings.ThemeFollowWindows),
             new(ThemeChoice.Custom, Strings.ThemeCustom),
         ]),
-        // in the window once it has a colour button and a Languages tab
-        Colour("BackgroundColour", s => ref s.BackgroundColour, 0, Strings.LabelBackgroundColour),
-        Colour("TextColour", s => ref s.TextColour, -1, Strings.LabelTextColour),
+        Colour("BackgroundColour", s => ref s.BackgroundColour, Strings.LabelBackgroundColour),
+        Colour("TextColour", s => ref s.TextColour, Strings.LabelTextColour,
+            static s => (int)BubbleColours.TextOn((uint)s.BackgroundColour)),
         Choice("LanguageColour", s => ref s.LanguageColour, Strings.TabAppearance, Strings.GroupStyle,
             Strings.LabelLanguageColour,
         [
@@ -200,7 +211,7 @@ internal static class Schema
             new(LanguageColourChoice.Bar, Strings.LanguageColourBar),
             new(LanguageColourChoice.Tint, Strings.LanguageColourTint),
             new(LanguageColourChoice.Border, Strings.LanguageColourBorder),
-        ], inWindow: false),
+        ]),
         Number("Opacity", s => ref s.Opacity, 0, 100, 5, Strings.UnitPercent, Strings.TabAppearance, Strings.GroupStyle,
             Strings.LabelOpacity),
         Number("BorderWidth", s => ref s.BorderWidth, 0, 4, 1, Strings.UnitPixels, Strings.TabAppearance,
@@ -236,11 +247,11 @@ internal static class Schema
 
     public static readonly LanguageRow[] LanguageRows =
     [
-        LanguageNumber("Colour", SettingKind.Colour, l => ref l.Colour, -1, 0xFFFFFF),
-        LanguageString("Text", SettingKind.Text, l => ref l.Text, 6),
-        LanguageNumber("Flag", SettingKind.Choice, l => ref l.Flag, FlagChoice.Auto, FlagChoice.Other),
-        LanguageString("FlagCountry", SettingKind.Country, l => ref l.FlagCountry, 2),
-        LanguageNumber("Hide", SettingKind.Switch, l => ref l.Hide, 0, 1),
+        LanguageNumber("Colour", SettingKind.Colour, l => ref l.Colour, -1, 0xFFFFFF, Strings.LabelLanguageColourOwn),
+        LanguageString("Text", SettingKind.Text, l => ref l.Text, 6, Strings.LabelLanguageText),
+        LanguageNumber("Flag", SettingKind.Choice, l => ref l.Flag, FlagChoice.Auto, FlagChoice.Other, Strings.LabelFlag),
+        LanguageString("FlagCountry", SettingKind.Country, l => ref l.FlagCountry, 2, ""),
+        LanguageNumber("Hide", SettingKind.Switch, l => ref l.Hide, 0, 1, Strings.LabelShowBubble, toggle: (1, 0)),
     ];
 
     // The row of a field, as Of(s => ref s.DiagnosticLog), so that a renamed field keeps its registry name.
@@ -353,17 +364,18 @@ internal static class Schema
         Default = field(defaults), Tab = tab, Group = group, Label = label, UsedWhen = usedWhen,
     };
 
-    // A colour of the custom theme. min: -1 when the colour may be automatic.
-    static SettingRow Colour(string name, SettingField field, int min, string label) => new()
+    // A colour of the custom theme; with auto it may be -1, the colour auto gives.
+    static SettingRow Colour(string name, SettingField field, string label, Func<Settings, int>? auto = null) => new()
     {
-        Name = name, Field = field, Kind = SettingKind.Colour, Min = min, Max = 0xFFFFFF, Default = field(defaults),
-        Tab = Strings.TabAppearance, Group = Strings.GroupStyle, Label = label, InWindow = false,
+        Name = name, Field = field, Kind = SettingKind.Colour, Min = auto is null ? 0 : -1, Max = 0xFFFFFF,
+        Default = field(defaults), Tab = Strings.TabAppearance, Group = Strings.GroupStyle, Label = label,
+        AutoColour = auto, UsedWhen = static s => s.Theme == ThemeChoice.Custom,
     };
 
     // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand.
     static SettingRow Choice(string name, SettingField field, string tab, string group, string label,
         SettingChoice[] choices, int max = -1, Func<int, string>? other = null, string hint = "", string button = "",
-        Action? press = null, (int Off, int On)? toggle = null, bool inWindow = true)
+        Action? press = null, (int Off, int On)? toggle = null)
     {
         int low = int.MaxValue, high = max;
         foreach (SettingChoice choice in choices)
@@ -375,14 +387,18 @@ internal static class Schema
         {
             Name = name, Field = field, Kind = SettingKind.Choice, Min = low, Max = high, Default = field(defaults),
             Tab = tab, Group = group, Label = label, Choices = choices, AnyInRange = max >= 0, OtherLabel = other,
-            Hint = hint, Button = button, Press = press, Toggle = toggle, InWindow = inWindow,
+            Hint = hint, Button = button, Press = press, Toggle = toggle,
         };
     }
 
-    static LanguageRow LanguageNumber(string name, SettingKind kind, LanguageField field, int min, int max) =>
-        new() { Name = name, Kind = kind, Field = field, Min = min, Max = max, Default = field(languageDefaults) };
+    static LanguageRow LanguageNumber(string name, SettingKind kind, LanguageField field, int min, int max, string label,
+        (int Off, int On)? toggle = null) => new()
+    {
+        Name = name, Kind = kind, Field = field, Min = min, Max = max, Default = field(languageDefaults), Label = label,
+        Toggle = toggle,
+    };
 
     // most: the most characters.
-    static LanguageRow LanguageString(string name, SettingKind kind, LanguageText text, int most) =>
-        new() { Name = name, Kind = kind, Text = text, Max = most };
+    static LanguageRow LanguageString(string name, SettingKind kind, LanguageText text, int most, string label) =>
+        new() { Name = name, Kind = kind, Text = text, Max = most, Label = label };
 }

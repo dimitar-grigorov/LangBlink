@@ -72,6 +72,31 @@ public class SettingsWindowTests
             Schema.Changes(current, back));
     }
 
+    // what the window did to the languages it opened with (bg-BG with a text, ru-RU hidden)
+    [Theory]
+    [InlineData("text")]
+    [InlineData("add")]
+    [InlineData("reset")]
+    [InlineData("reset all")]
+    public void CancelPutsBackEveryLanguageAsItWas(string edit)
+    {
+        var opened = new Settings.Settings { Languages = [new("bg-BG") { Text = "БГ" }, new("ru-RU") { Hide = 1 }] };
+        Settings.Settings current = edit switch
+        {
+            "text" => LanguageSettings.With(opened, "bg-BG", l => l.Text = "Б"),
+            "add" => LanguageSettings.With(opened, "de-DE", l => l.Colour = 0xFF0000),
+            "reset" => LanguageSettings.Without(opened, "ru-RU"),
+            _ => Schema.Reset(opened),
+        };
+        Assert.NotEqual("", Schema.Changes(opened, current));
+        Settings.Settings back = SettingsWindow.Restore(opened, current)!;
+        Assert.Equal("", Schema.Changes(opened, back));
+        Assert.Equal(["bg-BG", "ru-RU"], back.Languages.Select(l => l.Tag));
+        // a copy, so a later edit cannot reach the settings the window opened with
+        Assert.NotSame(opened.Languages[0], back.Languages[0]);
+        Assert.Equal("БГ", opened.Languages[0].Text);
+    }
+
     [Fact]
     public void CancelWithNothingChangedPutsNothingBack()
     {
@@ -120,7 +145,7 @@ public class SettingsWindowTests
     [InlineData(1, false, 0)]
     [InlineData(0, true, 1)]
     [InlineData(1, true, 0)]
-    public void CtrlTabGoesRoundTheTwoTabs(int tab, bool back, int next) =>
+    public void CtrlTabGoesRoundTwoTabs(int tab, bool back, int next) =>
         Assert.Equal(next, SettingsWindow.NextTab(tab, 2, back));
 
     [Fact]

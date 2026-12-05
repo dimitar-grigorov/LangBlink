@@ -54,7 +54,7 @@ and leaves "Start with Windows" as it is.
 
 | Setting | Default | Choices |
 |---|---|---|
-| Colors | Dark | Dark, Light, Match Windows (follows the Windows app mode), Custom (your own background and text colour) |
+| Colors | Dark | Dark, Light, Follow Windows (the Windows app mode), Custom (your own background and text colour) |
 | Language color | None | A colour per language as an accent bar, a tint of the background, or the border |
 | Background opacity | 85 % | 0 to 100 % |
 | Border | 0 px | 0 to 4 px, more on a scaled display |

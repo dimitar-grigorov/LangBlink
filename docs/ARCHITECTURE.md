@@ -133,7 +133,7 @@ only.
 
 | Part | Value (DIPs scale with the monitor's DPI) |
 |---|---|
-| Colours | Dark: `rgb(30,30,30)` behind white text (the GNOME look, the default). Light: `rgb(243,243,243)` behind `rgb(30,30,30)` text. "Match Windows" picks one of the two from the Windows app mode (`AppsUseLightTheme` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, light when missing), read at each bubble, so no change message is needed. "Custom" takes `BackgroundColour` and `TextColour`, the text white or `rgb(30,30,30)`, whichever stands out more, unless set |
+| Colours | Dark: `rgb(30,30,30)` behind white text (the GNOME look, the default). Light: `rgb(243,243,243)` behind `rgb(30,30,30)` text. "Follow Windows" picks one of the two from the Windows app mode (`AppsUseLightTheme` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, light when missing), read at each bubble, so no change message is needed. "Custom" takes `BackgroundColour` and `TextColour`, the text white or `rgb(30,30,30)`, whichever stands out more, unless set |
 | Background | The colour at the opacity setting, radius 14, padding 6 vertical and 14 horizontal |
 | Border | Optional, 0 to 4 wide, the text colour at 40 % |
 | Text | Segoe UI Bold, the text size setting in points |
@@ -308,7 +308,7 @@ window. `CenterAnchor` answers at once on the UI thread. See [Seams](#seams-for-
 
 - `Settings` is a class of `int` fields with their defaults. `Schema` is one table with a row per setting: registry
   value name, field accessor, kind (switch, number, choice, colour), limits and step, unit, tab, group, label, which
-  choices are available in this build, and whether the window shows it yet. The table drives load, save, clamping,
+  choices are available in this build, and when its row is enabled. The table drives load, save, clamping,
   the settings window and the log.
 - **A setting of each language is a field of `LanguageSettings` plus its row in `Schema.LanguageRows`.** It is kept
   under `Languages\<tag>` below the settings key, by the tag of `InputLayout`, not the layout or its place in the
@@ -378,14 +378,16 @@ on the left, OK and Cancel on the right.
 - **OK**, the title bar's X, Escape and Enter keep what is in force. **Cancel** puts back the settings from when
   the window opened, applies and saves them, "Start with Windows" included (`SettingsWindow.Restore`, null when
   nothing changed; `Settings.Copy` copies the languages one by one, the only fields that are not values).
-- **Reset all to defaults** asks first ("Reset all settings to their defaults?", OK and Cancel, Cancel the
-  default) in a message box owned by the window, clears the languages too, and leaves "Start with Windows" alone.
-- A typed number applies 400 ms after the last key (`Tuning.EditApplyMs`), so typing 85 does not preview 8 first;
-  the up-down arrows, lists and check boxes apply at once.
-- **Keep the preview shown** (Appearance tab) is a state of the open window, not a setting, and off at each open.
-  While on, the bubble stays [beside the window](#placement) without a hold or fade, follows it after a move and is
-  drawn again on every change; turning it off or closing the window hides the bubble. The bubble never takes the
-  focus.
+- **Reset all to defaults** asks first ("Reset all settings to their defaults, each language's color, text and flag
+  included?", OK and Cancel, Cancel the default) in a message box owned by the window, clears the languages too, and
+  leaves "Start with Windows" alone.
+- A typed number or language text applies 400 ms after the last key (`Tuning.EditApplyMs`), so typing 85 does not
+  preview 8 first; the up-down arrows, lists, check boxes and the colour picker apply at once.
+- **Keep the preview shown** (a check box on the Appearance and the Languages tab, the two kept alike) is a state of
+  the open window, not a setting, and off at each open. While on, the bubble stays [beside the window](#placement)
+  without a hold or fade, follows it after a move and is drawn again on every change; turning it off or closing the
+  window hides the bubble. The bubble never takes the focus. On the Languages tab it shows the selected language,
+  on the others the current one.
 
 A choice list holds only valid states, so no warning rows are needed. The GNOME extension's settings window is the
 orientation ([what was taken](#taken-from-the-gnome-extension)).
@@ -408,14 +410,34 @@ orientation ([what was taken](#taken-from-the-gnome-extension)).
 
 | Group | Setting | Registry value | Default | Range |
 |---|---|---|---|---|
-| Style | Colors: "Dark", "Light", "Match Windows", "Custom" | `Theme` 0, 1, 2, 3 | 0 | |
-| Style | Background, with "Custom" | `BackgroundColour` | `0x1E1E1E` | `0xRRGGBB`; not in the window yet, so "Custom" looks like "Dark" |
-| Style | Text, with "Custom" | `TextColour` | -1 | -1 for white or `rgb(30,30,30)`, whichever stands out more, or `0xRRGGBB`; not in the window yet |
-| Style | Language color: "None", "Accent bar", "Tint", "Border" | `LanguageColour` 0, 1, 2, 3 | 0 | [Language colours](#language-colours); not in the window yet |
+| Style | Colors: "Dark", "Light", "Follow Windows", "Custom" | `Theme` 0, 1, 2, 3 | 0 | |
+| Style | Background: a swatch on a "Change..." button | `BackgroundColour` | `0x1E1E1E` | `0xRRGGBB`; enabled with "Custom" |
+| Style | Text: the same, with an "Automatic" check box | `TextColour` | -1 | -1 (checked) for white or `rgb(30,30,30)`, whichever stands out more, or `0xRRGGBB`; enabled with "Custom" |
+| Style | Language color: "None", "Accent bar", "Tint", "Border" | `LanguageColour` 0, 1, 2, 3 | 0 | [Language colours](#language-colours) |
 | Style | Background opacity (%) | `Opacity` | 85 | 0 to 100, step 5 |
 | Style | Border (px) | `BorderWidth` | 0 | 0 to 4, in DIPs: the label's px are pixels at 100 % |
 | Size | Flag size (pt) | `FlagSize` | 16 | 8 to 48; disabled for "Code only" |
 | Size | Text size (pt) | `TextSize` | 18 | 8 to 48; disabled for "Flag only" |
+
+**Languages tab**: each language's own look (`LanguagesPage`), the [settings of each language](#model).
+
+- A list in report view with the columns Language (the colour's swatch and the name), Shows (the text, else the
+  code), Flag (the country's code or "none") and Bubble ("shown" or "hidden"). Its rows are the installed languages
+  in Windows' order, a language's layouts in one row, then the stored languages no longer installed, by tag, greyed
+  and named "(not installed)" through `LayoutNames.ForTag`.
+- Under it the selected row (the first at each open): a title with the language and its layouts, then the rows of
+  `Schema.LanguageRows` in their order.
+
+  | Row | Control | Value |
+  |---|---|---|
+  | Color | a swatch on a "Change..." button and an "Automatic" check box | `Colour`; unchecking keeps the colour shown, now as the language's own |
+  | Text | an edit, with "Empty shows the code EN" beside it | `Text` |
+  | Flag | "Automatic (United States)" or "Automatic (no flag)", "None", then the flag pack's countries by their Windows names, sorted | `Flag`, `FlagCountry` |
+  | Show the bubble for this language | a check box | `Hide`, inverted |
+- "Same color as Bulgarian (Bulgaria)." under the rows when another installed language has the colour the selected
+  one shows; "Reset this language" beside it, enabled while the language has values, deletes them (a language not
+  installed leaves the list).
+- Selecting a row shows its bubble as the preview, a language not installed too.
 
 **General tab**: the app itself.
 
@@ -427,9 +449,9 @@ orientation ([what was taken](#taken-from-the-gnome-extension)).
 | Updates | Install updates without asking | `UpdateAutomatically` | 0 | |
 | Troubleshooting | Write a diagnostic log, with an "Open log folder" button | `DiagnosticLog` | 0 | |
 
-Under the troubleshooting rows two links: **Report a problem** opens a new GitHub issue in the browser with an
-empty title and a body that holds the diagnostic info under room for the description; **Copy diagnostic info**
-puts the same text on the clipboard. The info is the version, the Windows version with its update revision (read
+Under the troubleshooting rows two links: **Report a problem** opens the bug form `.github/ISSUE_TEMPLATE/bug.yml`
+in the browser with the diagnostic info in its fields `version`, `windows`, `scale` and `layouts`, filled through
+the URL; **Copy diagnostic info** puts the same facts on the clipboard, a line each. The info is the version, the Windows version with its update revision (read
 from `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`), the display scale and the layouts with their handles
 (`ProblemReport`). The app sends nothing itself. Last comes a line "LangBlink 0.x  ·  GPL-3.0 license  ·  GitHub"
 with a link to https://github.com/dimitar-grigorov/LangBlink.
@@ -442,14 +464,20 @@ prompt always has it).
 
 Plain Win32: a tab control, check boxes, edit fields with up-down buttons, combo boxes, static text and SysLink
 links, built from the schema by `SettingsForm`; the lines that are not settings (the preview check box, the two
-links, the about line) are `FormExtra` entries placed after a given row. Common controls version 6 from the
+links, the about line) are `FormExtra` entries placed after a given row. The Languages tab is `LanguagesPage`: a
+ListView (Explorer theme, full row select, greyed rows by custom draw) with the swatches in an image list made again
+at each DPI, and its detail built from `Schema.LanguageRows`. A colour swatch is a 32-bit bitmap of the small icon's
+side (`SM_CXSMICON`) on a push button (`BM_SETIMAGE`). "Change..." opens Windows' colour picker (`ChooseColor`,
+full and set to the colour; comdlg32 delay-loaded), whose 16 custom colours are the eight bright tones of the
+[language colours](#language-colours) and the latest picks, kept while the process runs. Common controls version 6 from the
 manifest, the message font, per-monitor DPI with a new layout on `WM_DPICHANGED`, full keyboard access
 (`IsDialogMessage`, tab order equals creation order, which follows the visual order top to bottom, mnemonics
 without clashes per tab, Ctrl+Tab and Ctrl+Page Down between the tabs as in a property sheet, handled for the
 window's own key messages). OK is the default button (`IDOK`), and Escape's `IDCANCEL` and `WM_CLOSE` count as OK.
 An up-down button is no tab stop; its edit carries the label as its name for Narrator. The tallest tab (Indicator)
 sets the window's height: 563 DIPs with the welcome, so 985 px at 175 %, inside the 996 px of a 1080p work area
-(computed). A window taller than its monitor's work area switches to compact spacing, 42 DIPs less
+(computed). The Languages page fills the same height, its list taking what the detail leaves (148 DIPs, 133
+compact), so it adds none. A window taller than its monitor's work area switches to compact spacing, 42 DIPs less
 (`SettingsWindow.Fit`). It follows the Windows light look; a dark window is a later idea.
 
 The window is created when opened and destroyed when closed, with its fonts. It talks to the app through one call,
@@ -525,8 +553,9 @@ the restart. Under a profile without `--update-url`, and in a 0.0.0 build, nothi
 `DefaultDllImportSearchPaths(System32)` on the assembly), then parses the command line. Every system DLL
 is bound at load time (`DirectPInvoke`: less code than NativeAOT's lazy binding) or delay-loaded. The linker's
 `/DEPENDENTLOADFLAG:0x800` makes Windows take the exe's static imports from System32 only (Windows 10 1607 and
-later), which covers `bcrypt.dll`, the runtime's one import outside the KnownDLLs and API sets. wtsapi32,
-comctl32 and uxtheme (only the settings window needs these two) are delay-loaded; the delay helper ignores that
+later), which covers `bcrypt.dll`, the runtime's one import outside the KnownDLLs and API sets; `GetGeoInfoEx`
+(1709) is bound at run time to keep that floor. wtsapi32, comctl32, comdlg32 and uxtheme (only the settings window
+needs the last three) are delay-loaded; the delay helper ignores that
 flag, so their first call must come after `Main` restricted the search. comctl32 still finds version 6 through the
 manifest.
 

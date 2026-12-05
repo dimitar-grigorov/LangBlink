@@ -13,7 +13,7 @@ public class SettingsFormTests
     public void TheLinesAreTheSchemaRowsInOrderUnderTheirGroupTitles()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
-        Assert.Equal(Schema.Rows.Where(r => r.InWindow), lines.Where(l => l.Row is not null).Select(l => l.Row!));
+        Assert.Equal(Schema.Rows, lines.Where(l => l.Row is not null).Select(l => l.Row!));
         Assert.Equal(
         [
             Strings.GroupShow, Strings.GroupPosition, Strings.GroupTiming, Strings.GroupBehavior,
@@ -28,15 +28,19 @@ public class SettingsFormTests
     }
 
     [Fact]
-    public void TheThreeTabsHoldWhatTheyAreNamedFor()
+    public void TheTabsHoldWhatTheyAreNamedFor()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
         string[] Names(int tab) => [.. lines.Where(l => l.Tab == tab && l.Row is not null).Select(l => l.Row!.Name)];
-        Assert.Equal([Strings.TabIndicator, Strings.TabAppearance, Strings.TabGeneral], Schema.Tabs);
+        Assert.Equal([Strings.TabIndicator, Strings.TabAppearance, Strings.TabLanguages, Strings.TabGeneral], Schema.Tabs);
         Assert.Equal(["Indicator", "Content", "ShowOn", "PositionX", "PositionY", "DurationMs", "FadeOutMs",
             "ShowOnWindowChange", "HideInFullScreen"], Names(0));
-        Assert.Equal(["Theme", "Opacity", "BorderWidth", "FlagSize", "TextSize"], Names(1));
-        Assert.Equal(["", "TrayStyle", "UpdateCheckDays", "UpdateAutomatically", "DiagnosticLog"], Names(2));
+        Assert.Equal(["Theme", "BackgroundColour", "TextColour", "LanguageColour", "Opacity", "BorderWidth", "FlagSize",
+            "TextSize"], Names(1));
+        // the Languages tab is LanguagesPage's, with no schema rows
+        Assert.Equal(2, LanguagesPage.Tab);
+        Assert.DoesNotContain(lines, l => l.Tab == 2);
+        Assert.Equal(["", "TrayStyle", "UpdateCheckDays", "UpdateAutomatically", "DiagnosticLog"], Names(3));
     }
 
     [Fact]
@@ -46,7 +50,7 @@ public class SettingsFormTests
         {
             FormLine[] lines = SettingsForm.Plan(autostart: true, compact: compact);
             Assert.All(lines.Where(l => l.Row is not null), l => Assert.Equal(Array.IndexOf(Schema.Tabs, l.Row!.Tab), l.Tab));
-            for (int tab = 0; tab < Schema.Tabs.Length; tab++)
+            foreach (int tab in new[] { 0, 1, 3 })
             {
                 FormLine[] onTab = [.. lines.Where(l => l.Tab == tab)];
                 Assert.Equal(0, onTab[0].Y);
@@ -73,7 +77,7 @@ public class SettingsFormTests
         int log = Array.FindIndex(lines, l => l.Row?.Name == "DiagnosticLog");
         Assert.Same(problem, lines[log + 1]);
         Assert.Same(about, lines[^1]);
-        Assert.Equal(2, about.Tab);
+        Assert.Equal(3, about.Tab);
         Assert.Equal(problem.Y + problem.Height + 12, about.Y);
         Assert.Equal([SettingsForm.IdKeepPreview, SettingsForm.IdProblemLinks, SettingsForm.IdAbout],
             new[] { keep, problem, about }.Select(l => SettingsForm.IdExtraFirst + l.Index));
@@ -87,9 +91,9 @@ public class SettingsFormTests
     {
         FormLine[] lines = SettingsForm.Plan(autostart: false);
         Assert.DoesNotContain(lines, l => l.Row is not null && !l.Row.Stored);
-        Assert.Equal(Schema.Rows.Count(r => r.InWindow) - 1, lines.Count(l => l.Row is not null));
+        Assert.Equal(Schema.Rows.Length - 1, lines.Count(l => l.Row is not null));
         Assert.DoesNotContain(lines, l => l.IsTitle && l.Text == Strings.GroupStartup);
-        Assert.Equal(Strings.GroupTaskbar, lines.First(l => l.Tab == 2).Text);
+        Assert.Equal(Strings.GroupTaskbar, lines.First(l => l.Tab == 3).Text);
     }
 
     [Fact]
@@ -172,15 +176,66 @@ public class SettingsFormTests
         Assert.Null(SettingsForm.FromIndex(entries, 2));
     }
 
-    // Custom is offered before its colour rows are: until then it shows the default colours, the dark ones.
     [Fact]
-    public void TheColoursListOffersCustomWhileItsRowsWait()
+    public void TheColoursListEndsWithCustomWhoseColourRowsFollowIt()
     {
-        Assert.Equal([Strings.ThemeDark, Strings.ThemeLight, Strings.ThemeMatchWindows, Strings.ThemeCustom],
+        Assert.Equal(["Dark", "Light", "Follow Windows", "Custom"],
             SettingsForm.Entries(Row("Theme"), ThemeChoice.Custom).Select(e => e.Label));
-        Assert.DoesNotContain(SettingsForm.Plan(autostart: true),
-            l => l.Row?.Name is "BackgroundColour" or "TextColour" or "LanguageColour");
+        Assert.Equal(["None", "Accent bar", "Tint", "Border"],
+            SettingsForm.Entries(Row("LanguageColour"), 0).Select(e => e.Label));
+        FormLine[] lines = SettingsForm.Plan(autostart: true);
+        int theme = Array.FindIndex(lines, l => l.Row?.Name == "Theme");
+        Assert.Equal(["BackgroundColour", "TextColour", "LanguageColour"], lines[(theme + 1)..(theme + 4)].Select(l => l.Row!.Name));
     }
+
+    // value; whether "Automatic" is checked; the colour the swatch shows
+    [Theory]
+    [InlineData(-1, true, 0xFFFFFF)]
+    [InlineData(0x123456, false, 0x123456)]
+    public void TheTextColourIsAutomaticAtMinusOneAndShowsTheColourItStandsFor(int value, bool automatic, int shown)
+    {
+        SettingRow text = Row("TextColour");
+        var settings = new Settings.Settings { Theme = ThemeChoice.Custom, BackgroundColour = 0x202020, TextColour = value };
+        Assert.Equal(automatic, value == -1);
+        Assert.Equal(shown, SettingsForm.Shown(text, settings));
+        // a light background makes the automatic text dark
+        Assert.Equal(0x1E1E1E, SettingsForm.Shown(text, new Settings.Settings { BackgroundColour = 0xF0F0F0 }));
+        // the background has no automatic colour
+        Assert.Null(Row("BackgroundColour").AutoColour);
+        Assert.Equal(0, Row("BackgroundColour").Min);
+        Assert.Equal(-1, text.Min);
+    }
+
+    [Theory]
+    [InlineData(ThemeChoice.Dark, false)]
+    [InlineData(ThemeChoice.Light, false)]
+    [InlineData(ThemeChoice.MatchWindows, false)]
+    [InlineData(ThemeChoice.Custom, true)]
+    public void TheColourRowsAreUsedWithCustomOnly(int theme, bool used)
+    {
+        var settings = new Settings.Settings { Theme = theme };
+        Assert.Equal(used, SettingsForm.Enabled(Row("BackgroundColour"), settings));
+        Assert.Equal(used, SettingsForm.Enabled(Row("TextColour"), settings));
+        Assert.True(SettingsForm.Enabled(Row("LanguageColour"), settings));
+    }
+
+    [Fact]
+    public void AColoursButtonAndItsAutomaticAreItsEdits()
+    {
+        FormLine[] lines = SettingsForm.Plan(autostart: true);
+        int Index(string name) => Array.IndexOf(Schema.Rows, Row(name));
+        int Line(string name) => Array.FindIndex(lines, l => l.Row?.Name == name);
+        Assert.Equal(Line("TextColour"), SettingsForm.Changed(lines, SettingsForm.IdFirst + Index("TextColour"), BN_CLICKED));
+        Assert.Equal(Line("TextColour"), SettingsForm.Changed(lines, SettingsForm.IdButtonFirst + Index("TextColour"), BN_CLICKED));
+        Assert.Equal(Line("BackgroundColour"),
+            SettingsForm.Changed(lines, SettingsForm.IdFirst + Index("BackgroundColour"), BN_CLICKED));
+        // the background has no "Automatic", and a colour applies at once
+        Assert.Equal(-1, SettingsForm.Changed(lines, SettingsForm.IdButtonFirst + Index("BackgroundColour"), BN_CLICKED));
+        Assert.False(SettingsForm.Delayed(lines, SettingsForm.IdFirst + Index("TextColour"), BN_CLICKED));
+        Assert.Equal("TextColour auto -> #FFFFFF", Schema.Changes(new Settings.Settings(),
+            SettingsForm.With(new Settings.Settings(), Row("TextColour"), 0xFFFFFF)!));
+    }
+
 
     [Fact]
     public void EveryChoiceOfAListGoesToItsEntryAndBack()
@@ -215,7 +270,8 @@ public class SettingsFormTests
         var settings = new Settings.Settings { Content = content };
         Assert.Equal(flagSize, SettingsForm.Enabled(Row("FlagSize"), settings));
         Assert.Equal(textSize, SettingsForm.Enabled(Row("TextSize"), settings));
-        Assert.All(Schema.Rows.Where(r => r.Name is not ("FlagSize" or "TextSize")),
+        // the colour rows wait for Custom
+        Assert.All(Schema.Rows.Where(r => r.Name is not ("FlagSize" or "TextSize") && r.Kind != SettingKind.Colour),
             r => Assert.True(SettingsForm.Enabled(r, settings)));
     }
 
@@ -254,7 +310,7 @@ public class SettingsFormTests
         Assert.NotNull(log.Press);
         FormLine[] lines = SettingsForm.Plan(autostart: true, Strings.ButtonReset);
         char letter = char.ToUpperInvariant(log.Button[log.Button.IndexOf('&') + 1]);
-        Assert.DoesNotContain(lines.Where(l => l.Tab == 2 && l.Row is not null),
+        Assert.DoesNotContain(lines.Where(l => l.Tab == 3 && l.Row is not null),
             l => char.ToUpperInvariant(l.Text[l.Text.IndexOf('&') + 1]) == letter);
         // BN_CLICKED is 0
         Assert.Same(log, SettingsForm.Pressed(SettingsForm.IdButtonFirst + index, 0));
@@ -273,7 +329,7 @@ public class SettingsFormTests
         Assert.NotNull(check.Press);
         FormLine[] lines = SettingsForm.Plan(autostart: true, Strings.ButtonReset);
         char letter = char.ToUpperInvariant(check.Button[check.Button.IndexOf('&') + 1]);
-        Assert.DoesNotContain(lines.Where(l => l.Tab == 2 && l.Row is not null && l.Text.Contains('&')),
+        Assert.DoesNotContain(lines.Where(l => l.Tab == 3 && l.Row is not null && l.Text.Contains('&')),
             l => char.ToUpperInvariant(l.Text[l.Text.IndexOf('&') + 1]) == letter);
         Assert.Same(check, SettingsForm.Pressed(SettingsForm.IdButtonFirst + index, 0));
     }

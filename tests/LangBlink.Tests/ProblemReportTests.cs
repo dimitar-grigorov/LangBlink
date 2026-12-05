@@ -5,10 +5,16 @@ namespace LangBlink.Tests;
 public class ProblemReportTests
 {
     [Fact]
-    public void TheInfoNamesTheVersionWindowsTheScaleAndTheLayouts() =>
+    public void TheInfoNamesTheVersionWindowsTheScaleAndTheLayouts()
+    {
+        ProblemInfo info = ProblemReport.Info("0.3.1", "10.0.26100", 168, ["EN-US 04090409", "BG-BG F0030402"]);
+        Assert.Equal(["LangBlink 0.3.1", "Windows 10.0.26100", "175 % (168 dpi)", "EN-US 04090409, BG-BG F0030402"],
+            [info.Version, info.Windows, info.Scale, info.Layouts]);
+        // what "Copy diagnostic info" copies
         Assert.Equal(
             "LangBlink 0.3.1\nWindows 10.0.26100\nDisplay scale 175 % (168 dpi)\nKeyboard layouts: EN-US 04090409, BG-BG F0030402",
-            ProblemReport.Text("0.3.1", "10.0.26100", 168, ["EN-US 04090409", "BG-BG F0030402"]));
+            info.Text);
+    }
 
     [Theory]
     [InlineData("EN", "US", 0x04090409, "EN-US 04090409")]
@@ -26,7 +32,7 @@ public class ProblemReportTests
     [InlineData(168, "175 %")]
     [InlineData(192, "200 %")]
     public void TheScaleIsInPercent(uint dpi, string percent) =>
-        Assert.StartsWith($"Display scale {percent}", Strings.ReportScale(dpi));
+        Assert.StartsWith($"{percent} ({dpi} dpi)", Strings.ReportScale(dpi));
 
     [Theory]
     [InlineData("abc-XYZ_0.9~", "abc-XYZ_0.9~")]
@@ -37,14 +43,26 @@ public class ProblemReportTests
         Assert.Equal(escaped, ProblemReport.Escape(text));
 
     [Fact]
-    public void TheIssueUrlOpensANewIssueWithAnEmptyTitleAndTheInfoInItsBody()
+    public void TheIssueUrlOpensTheBugFormWithTheInfoInItsFields()
     {
-        string url = ProblemReport.IssueUrl("LangBlink 0.3.1\nWindows 10.0.26100");
-        Assert.StartsWith("https://github.com/dimitar-grigorov/LangBlink/issues/new?title=&body=", url);
-        string body = Uri.UnescapeDataString(url[(url.IndexOf("body=", StringComparison.Ordinal) + 5)..]);
-        Assert.StartsWith(Strings.ReportPrompt, body);
-        Assert.Contains($"### {Strings.ReportHeading}\n\n```\nLangBlink 0.3.1\nWindows 10.0.26100\n```", body);
+        string url = ProblemReport.IssueUrl(ProblemReport.Info("0.3.1", "10.0.26100", 168, ["EN-US 04090409", "BG-BG F0030402"]));
+        Assert.Equal("https://github.com/dimitar-grigorov/LangBlink/issues/new?template=bug.yml" +
+            "&version=LangBlink%200.3.1&windows=Windows%2010.0.26100&scale=175%20%25%20%28168%20dpi%29" +
+            "&layouts=EN-US%2004090409%2C%20BG-BG%20F0030402", url);
         // one argument for explorer.exe and the browser: nothing that ends or splits it
         Assert.DoesNotContain(url, c => c is '"' or ' ' or '\n' or '#');
     }
+
+    // The fields the URL fills are the form's own, by id.
+    [Fact]
+    public void TheBugFormHasTheFieldsTheUrlFills()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "LangBlink.slnx")))
+            root = Path.GetDirectoryName(root)!;
+        string form = File.ReadAllText(Path.Combine(root, ".github", "ISSUE_TEMPLATE", "bug.yml"));
+        foreach (string id in new[] { "version", "windows", "scale", "layouts" })
+            Assert.Contains($"id: {id}\n", form.Replace("\r", ""));
+    }
+
 }

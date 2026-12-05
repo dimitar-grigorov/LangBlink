@@ -6,24 +6,42 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
+// The facts that help with a problem, each as the issue form's field takes it.
+internal sealed class ProblemInfo(string version, string windows, string scale, string layouts)
+{
+    // "LangBlink 0.3.1"
+    public string Version => version;
+    // "Windows 10.0.26100.4652"
+    public string Windows => windows;
+    // "175 % (168 dpi)"
+    public string Scale => scale;
+    // "EN-US 04090409, BG-BG F0030402"
+    public string Layouts => layouts;
+
+    // What "Copy diagnostic info" puts on the clipboard, a line each.
+    public string Text => $"{version}\n{windows}\n{Strings.ReportScaleLine(scale)}\n{Strings.ReportLayouts(layouts)}";
+}
+
 // "Report a problem" and "Copy diagnostic info": the facts that help with a problem, put into a new GitHub issue in
 // the user's browser or on the clipboard. The app itself sends nothing.
 internal static unsafe class ProblemReport
 {
-    public const string ProjectPage = "https://github.com/dimitar-grigorov/LangBlink";
+    public const string ProjectPage = $"https://github.com/{BuildInfo.GitHubOwner}/{BuildInfo.GitHubRepo}";
 
     // windows: major.minor.build.revision; layouts as Layout() writes them.
-    public static string Text(string version, string windows, uint dpi, IReadOnlyList<string> layouts) =>
-        $"{Strings.ReportVersion(version)}\n{Strings.ReportWindows(windows)}\n{Strings.ReportScale(dpi)}\n" +
-        Strings.ReportLayouts(string.Join(", ", layouts));
+    public static ProblemInfo Info(string version, string windows, uint dpi, IReadOnlyList<string> layouts) =>
+        new(Strings.ReportVersion(version), Strings.ReportWindows(windows), Strings.ReportScale(dpi),
+            string.Join(", ", layouts));
 
     // EN-US 04090409: what the bubble shows, and the handle's low 32 bits, which name the layout variant.
     public static string Layout(string code, string country, nint hkl) =>
         $"{code}{(country.Length > 0 ? "-" + country : "")} {(uint)hkl:X8}";
 
-    // The issue's title stays empty for the user; the body has room for the description above the facts.
-    public static string IssueUrl(string info) =>
-        $"{ProjectPage}/issues/new?title=&body={Escape($"{Strings.ReportPrompt}\n\n\n### {Strings.ReportHeading}\n\n```\n{info}\n```\n")}";
+    // The issue form .github/ISSUE_TEMPLATE/bug.yml with the facts in its fields, named by their ids; the user writes
+    // the rest.
+    public static string IssueUrl(ProblemInfo info) =>
+        $"{ProjectPage}/issues/new?template=bug.yml&version={Escape(info.Version)}&windows={Escape(info.Windows)}" +
+        $"&scale={Escape(info.Scale)}&layouts={Escape(info.Layouts)}";
 
     // Percent-encoded UTF-8, everything but the unreserved characters of RFC 3986.
     public static string Escape(string text)
@@ -39,7 +57,7 @@ internal static unsafe class ProblemReport
     }
 
     // dpi: the settings window's monitor.
-    public static string Collect(uint dpi)
+    public static ProblemInfo Collect(uint dpi)
     {
         int count = GetKeyboardLayoutList(0, null);
         var handles = new HKL[Math.Max(count, 0)];
@@ -51,7 +69,8 @@ internal static unsafe class ProblemReport
             InputLayout layout = LayoutNames.For((nint)handles[i].Value);
             layouts.Add(Layout(layout.Code, layout.Country, layout.Hkl));
         }
-        return Text(BuildInfo.Version, WindowsVersion(), dpi, layouts);
+        return Info(BuildInfo.Version, WindowsVersion(), dpi, layouts);
+
     }
 
     // 10.0.26100.4652 with the update's revision; Environment.OSVersion would cost the exe 53 KB.
