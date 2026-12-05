@@ -58,7 +58,7 @@ public class ProblemReportTests
     public void TheBugFormHasTheFieldsTheUrlFills()
     {
         string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "LangBlink.slnx")))
+        while (!File.Exists(Path.Combine(root, "global.json")))
             root = Path.GetDirectoryName(root)!;
         string form = File.ReadAllText(Path.Combine(root, ".github", "ISSUE_TEMPLATE", "bug.yml"));
         foreach (string id in new[] { "version", "windows", "scale", "layouts" })

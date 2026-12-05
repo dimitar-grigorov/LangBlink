@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="AppUpdate/AppUpdate.csproj" />
+    <Project Path="LangBlink/LangBlink.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="../tools/DevTools/DevTools.csproj" />
+    <Project Path="../tools/FakeUpdateServer/FakeUpdateServer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../tests/AppUpdate.Tests/AppUpdate.Tests.csproj" />
+    <Project Path="../tests/LangBlink.Tests/LangBlink.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -33,12 +33,12 @@ jobs:
       - name: Check the tag against Directory.Build.props
         env:
           TAG: ${{ github.ref_name }}
-        run: dotnet msbuild Build.proj -restore -nologo -t:CheckTag "-p:Tag=$env:TAG"
+        run: dotnet msbuild build/Build.proj -restore -nologo -t:CheckTag "-p:Tag=$env:TAG"
       # Inno Setup comes from the pinned Tools.InnoSetup package on nuget.org
       - name: Build, test, smoke run, setup and update.json
         env:
           TAG: ${{ github.ref_name }}
-        run: dotnet msbuild Build.proj -restore -nologo "-t:Publish;Test;Smoke;Setup;Manifest;Size" "-p:Tag=$env:TAG"
+        run: dotnet msbuild build/Build.proj -restore -nologo "-t:Publish;Test;Smoke;Setup;Manifest;Size" "-p:Tag=$env:TAG"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release

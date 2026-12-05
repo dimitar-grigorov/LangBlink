@@ -1,7 +1,7 @@
-<!-- The build; build.cmd and the workflows run "dotnet msbuild Build.proj -restore -t:<target>;...":
+<!-- The build; build.cmd and the workflows run "dotnet msbuild build/Build.proj -restore -t:<target>;...":
        Publish   bin\LangBlink.exe and its .pdb, NativeAOT for win-x64; -p:ExeVersion=99.0.0 builds a newer exe into
                  bin\99.0.0\ for the fake update server, never over bin\LangBlink.exe
-       Test      the test projects of LangBlink.slnx
+       Test      the test projects of src/LangBlink.slnx
        Smoke     runs the published exe with scripted layout changes; it shows three bubbles
        Setup     bin\LangBlink-Setup.exe from installer\LangBlink.iss
        Manifest  bin\update.json for the release -p:Tag=v1.2.3 (default: v and the version)
@@ -18,8 +18,8 @@
     <TargetFrameworkMoniker>.NETCoreApp,Version=v11.0</TargetFrameworkMoniker>
     <RestoreProjectStyle>PackageReference</RestoreProjectStyle>
     <InnoSetupVersion>6.7.1</InnoSetupVersion>
-    <!-- Exec runs in this folder; the inline tasks get full paths -->
-    <Root>$(MSBuildThisFileDirectory)</Root>
+    <!-- the repository root; every Exec runs there and the inline tasks and file tasks get full paths -->
+    <Root>$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..'))</Root>
     <ExeDir>bin</ExeDir>
     <ExeDir Condition="'$(ExeVersion)' != ''">bin\$(ExeVersion)</ExeDir>
     <Exe>$(ExeDir)\LangBlink.exe</Exe>
@@ -45,12 +45,12 @@
       <OtherVersion Condition="'$(ExeVersion)' != ''">-p:Version=$(ExeVersion)</OtherVersion>
     </PropertyGroup>
     <!-- win-x64 comes from the csproj -->
-    <Exec Command="&quot;$(DotNet)&quot; publish src\LangBlink\LangBlink.csproj -c Release -o $(ExeDir) -nologo $(OtherVersion)"
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(DotNet)&quot; publish src\LangBlink\LangBlink.csproj -c Release -o $(ExeDir) -nologo $(OtherVersion)"
       EnvironmentVariables="$(NoTelemetry)" />
   </Target>
 
   <Target Name="Test">
-    <Exec Command="&quot;$(DotNet)&quot; test --solution LangBlink.slnx" EnvironmentVariables="$(NoTelemetry)" />
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(DotNet)&quot; test --solution src\LangBlink.slnx" EnvironmentVariables="$(NoTelemetry)" />
   </Target>
 
   <!-- The unit tests run on CoreCLR; this runs the NativeAOT exe, so a trimmed-away path or a DLL that does not bind
@@ -61,20 +61,20 @@
       <SmokeDump>bin\ci-dump</SmokeDump>
     </PropertyGroup>
     <!-- a copy left from an earlier run would take this start's arguments as a second start -->
-    <Exec Command="&quot;$(Exe)&quot; --profile ci --exit" IgnoreExitCode="true" />
-    <Exec Command="reg delete HKCU\Software\$(AppName).ci /f" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(Exe)&quot; --profile ci --exit" IgnoreExitCode="true" />
+    <Exec WorkingDirectory="$(Root)" Command="reg delete HKCU\Software\$(AppName).ci /f" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
       StandardOutputImportance="low" StandardErrorImportance="low" />
-    <Delete Files="$(SmokeLog)" />
-    <RemoveDir Directories="$(SmokeDump)" />
+    <Delete Files="$(Root)$(SmokeLog)" />
+    <RemoveDir Directories="$(Root)$(SmokeDump)" />
     <StartAndWait Exe="$(Root)$(Exe)" Arguments="--profile ci --log &quot;$(Root)$(SmokeLog)&quot; --simulate bg-BG,en-US --count 3 --dump &quot;$(Root)$(SmokeDump)&quot;"
       Dump="$(Root)$(SmokeDump)" Count="3">
       <Output TaskParameter="Bubbles" PropertyName="SmokeBubbles" />
       <Output TaskParameter="ExitCode" PropertyName="SmokeAppExit" />
     </StartAndWait>
-    <Exec Command="&quot;$(Exe)&quot; --profile ci --exit" IgnoreExitCode="true">
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(Exe)&quot; --profile ci --exit" IgnoreExitCode="true">
       <Output TaskParameter="ExitCode" PropertyName="SmokeExit" />
     </Exec>
-    <Exec Command="reg delete HKCU\Software\$(AppName).ci /f" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+    <Exec WorkingDirectory="$(Root)" Command="reg delete HKCU\Software\$(AppName).ci /f" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
       StandardOutputImportance="low" StandardErrorImportance="low" />
     <Error Condition="'$(SmokeAppExit)' != ''"
       Text="smoke: the app exited with $(SmokeAppExit) after $(SmokeBubbles) bubbles, expected 3; see $(SmokeLog)" />
@@ -89,7 +89,7 @@
       <InnoSetupCompiler>$(NuGetPackageRoot)tools.innosetup\$(InnoSetupVersion)\tools\ISCC.exe</InnoSetupCompiler>
     </PropertyGroup>
     <Error Condition="!Exists('$(InnoSetupCompiler)')" Text="no $(InnoSetupCompiler): run with -restore" />
-    <Exec Command="&quot;$(InnoSetupCompiler)&quot; /Q installer\LangBlink.iss" />
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(InnoSetupCompiler)&quot; /Q installer\LangBlink.iss" />
     <PropertyGroup>
       <SetupBuilt>true</SetupBuilt>
     </PropertyGroup>
@@ -100,7 +100,7 @@
     <PropertyGroup>
       <Download>$(Releases)download/$(ReleaseTag)</Download>
     </PropertyGroup>
-    <Exec Command="&quot;$(DotNet)&quot; run --project tools/DevTools -- manifest --out bin\update.json --app $(AppName) --version $(Version) --published $([System.DateTime]::UtcNow.ToString('s'))Z --page $(Releases)tag/$(ReleaseTag) --asset exe windows x64 bin\LangBlink.exe $(Download)/LangBlink.exe --asset setup windows x64 bin\LangBlink-Setup.exe $(Download)/LangBlink-Setup.exe"
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(DotNet)&quot; run --project tools/DevTools -- manifest --out bin\update.json --app $(AppName) --version $(Version) --published $([System.DateTime]::UtcNow.ToString('s'))Z --page $(Releases)tag/$(ReleaseTag) --asset exe windows x64 bin\LangBlink.exe $(Download)/LangBlink.exe --asset setup windows x64 bin\LangBlink-Setup.exe $(Download)/LangBlink-Setup.exe"
       EnvironmentVariables="$(NoTelemetry)" />
   </Target>
 
@@ -117,13 +117,13 @@
 
   <!-- after Setup, the setup's size too; property functions cannot read a file's size, cmd's for can -->
   <Target Name="Size">
-    <Exec Condition="'$(SetupBuilt)' == 'true'" Command="for %25%25f in (bin\LangBlink-Setup.exe) do @echo %25%25~zf"
+    <Exec WorkingDirectory="$(Root)" Condition="'$(SetupBuilt)' == 'true'" Command="for %25%25f in (bin\LangBlink-Setup.exe) do @echo %25%25~zf"
       ConsoleToMSBuild="true" StandardOutputImportance="low">
       <Output TaskParameter="ConsoleOutput" PropertyName="SetupBytes" />
     </Exec>
     <Message Condition="'$(SetupBuilt)' == 'true'" Importance="high"
       Text="bin\LangBlink-Setup.exe $([System.Math]::Round($([MSBuild]::Divide($(SetupBytes), 1024)))) KB" />
-    <Exec Command="for %25%25f in ($(Exe)) do @echo %25%25~zf" ConsoleToMSBuild="true" StandardOutputImportance="low">
+    <Exec WorkingDirectory="$(Root)" Command="for %25%25f in ($(Exe)) do @echo %25%25~zf" ConsoleToMSBuild="true" StandardOutputImportance="low">
       <Output TaskParameter="ConsoleOutput" PropertyName="ExeBytes" />
     </Exec>
     <Message Importance="high" Text="$(Exe) $([System.Math]::Round($([MSBuild]::Divide($(ExeBytes), 1024)))) KB" />

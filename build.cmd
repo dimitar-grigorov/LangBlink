@@ -1,6 +1,6 @@
 @echo off
 rem Builds bin\LangBlink.exe: "build", "build test", "build setup", "build smoke", "build --version 99.0.0"; the
-rem arguments combine. The targets are in Build.proj.
+rem arguments combine. The targets are in build\Build.proj.
 setlocal
 set DOTNET_CLI_TELEMETRY_OPTOUT=1
 set TESTINGPLATFORM_TELEMETRY_OPTOUT=1
@@ -19,4 +19,4 @@ shift
 goto next
 :run
 rem the terminal logger would hide the tools' output and the size line
-dotnet msbuild "%~dp0Build.proj" -restore -nologo -tl:off -t:%targets%,Size %version%
+dotnet msbuild "%~dp0build\Build.proj" -restore -nologo -tl:off -t:%targets%,Size %version%

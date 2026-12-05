@@ -12,12 +12,12 @@ winget install --id Microsoft.DotNet.SDK.11
 winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 ```
 
-`build.cmd` runs `Build.proj`; in PowerShell type `.\build test`, with LangBlink closed, since Windows does not let
+`build.cmd` runs `build/Build.proj`; in PowerShell type `.\build test`, with LangBlink closed, since Windows does not let
 the build overwrite a running exe. The arguments combine.
 
 ```
 build                  bin\LangBlink.exe and its .pdb
-build test             also the tests of LangBlink.slnx
+build test             also the tests of src/LangBlink.slnx
 build setup            also bin\LangBlink-Setup.exe from installer\LangBlink.iss
 build smoke            also runs the NativeAOT exe with scripted layout changes; it shows three bubbles
 build --version 99.0.0 that version into bin\99.0.0\, for update tests
@@ -26,7 +26,7 @@ build --version 99.0.0 that version into bin\99.0.0\, for update tests
 - Warnings are errors, trim, AOT and native linker warnings included. A pull request is ready when `build test`
   passes. The tests run on CoreCLR, so CI also runs `build smoke` on every push.
 - The version lives only in `Directory.Build.props`, package versions in `Directory.Packages.props`, Inno Setup as
-  the pinned `Tools.InnoSetup` NuGet package in `Build.proj`, so nothing needs installing.
+  the pinned `Tools.InnoSetup` NuGet package in `build/Build.proj`, so nothing needs installing.
 - The tool chain goes online only for nuget.org, npm (when the flags are regenerated) and github.com, with the
   dotnet and test platform telemetry turned off.
 
@@ -46,6 +46,7 @@ tools/DevTools/     drives the app's windows, renders review sheets, switches la
 tools/FakeUpdateServer/  a release host on loopback with a mode for each failure; the update tests run it
 tools/scripts/      Node: live.js (live checks), measure.js (memory), flags.js (regenerates the flags)
 installer/          the Inno Setup script
+build/              Build.proj, the targets build.cmd and CI run
 ```
 
 A folder in `src/LangBlink` may use only the ones listed before it, and only `App.cs` knows them all. A feature is a

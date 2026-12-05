@@ -1,4 +1,4 @@
-// Regenerates the flags from the pinned flag-icons version (package.json here; MIT, see THIRD-PARTY-NOTICES.txt):
+// Regenerates the flags from the pinned flag-icons version (package.json here; MIT, see docs/THIRD-PARTY-NOTICES.txt):
 //   cd tools/scripts && npm ci --ignore-scripts && node flags.js
 // Each two-letter 4x3 SVG is drawn at 96x72 and written to src/LangBlink/Assets/Flags/<code>.png, to look at and to see what a new
 // version changed, and all of them are packed into src/LangBlink/Assets/flags.bin, which the exe carries.
