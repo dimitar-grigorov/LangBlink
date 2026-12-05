@@ -9,7 +9,8 @@ with the settings window open. The look is accepted (owner checks 1 and 2, below
 hand and it works (owner check 3). Waiting for the owner: the hand check of step 5, owner check 4. The review
 the owner asked for (2026-12-04) marked its changes to the plan "review" below. The comment and document pass is
 done (2026-12-04). Next, one agent at a time (the owner): the second review and its fix sitting are done
-(2026-12-05); faster live checks (they need an unlocked session), the first-run welcome (step 9, owner's note, the owner
+(2026-12-05), and so are the faster live checks (`tools/live.js`, 2026-12-05). Next: the settings window's leak
+(step 9), the first-run welcome (step 9, owner's note, the owner
 said yes), then steps 12 to 14. One local commit per verified step, never a push (the owner, 2026-12-04, for
 this session). The owner's goal for the morning of 2026-12-05: a working app with most features done, short and
 well-kept documents, a well-ordered project.
@@ -20,8 +21,9 @@ is made, and remove what is finished.
 ## How to work a step
 
 - Each step is one sitting. It is done when its **Verify** lines pass and `build test` is green.
-- Memory gates are private working set from `node tools/measure.js LangBlink`, read 10 s after the state is
-  reached, **without** the security product's DLLs. When `measure.js` reports the DLL loaded, add 2.2 MB (4.3 MB for
+- Memory gates are private working set of the test instance, read 3 s after the state is reached (they settle
+  within 1 s, DEVELOPMENT.md), **without** the security product's DLLs. Live checks run through `tools/live.js`,
+  not a scratch script per step. When `measure.js` reports the DLL loaded, add 2.2 MB (4.3 MB for
   commit). Record each measured number with its date in [DEVELOPMENT.md](DEVELOPMENT.md) and in the memory budget
   table of ARCHITECTURE.md.
 - Tests run under `--profile test`, never against the owner's settings.
@@ -108,7 +110,10 @@ Done 2026-12-04. Not built: the first-run welcome below.
 
 - **Memory after closing:** 2.2 MB 30 s after closing the window, at the target (1.7 before opening + 0.5;
   DEVELOPMENT.md). Far inside the owner's limits (ARCHITECTURE.md, Memory budget), so the window stays in the
-  process. Left to check: that repeated opening and closing does not grow it (a leak).
+  process. **A leak (2026-12-05):** each open and close adds about 11 KB private working set and 10 KB commit,
+  no plateau over 150 cycles, while GDI, USER, handle and thread counts stay flat; managed or native is not known
+  yet. Next sitting: find it (`GC.CollectionCount` and `GC.GetTotalMemory` logged at each close tell the two
+  apart), fix it, and `node tools/live.js --profile <p> start cycle 50` shows a plateau.
 - **Not seen at run time:** 125 to 200 % (one monitor at 100 %, and a posted `WM_DPICHANGED` is not delivered), a
   real contrast theme, Ctrl+Tab, the notice's toast. All in owner check 4.
 - **Owner's note (2026-12-04): show that LangBlink started, and help get its icon visible.** Windows 11 puts a

@@ -13,6 +13,9 @@
 //   send <window class> <message> [wparam]    posts a message without a pointer, numbers decimal or 0x hex:
 //                                             WM_THEMECHANGED (0x031A) or WM_SYSCOLORCHANGE (0x15) makes the window
 //                                             read its colours again; Windows does not deliver a posted WM_DPICHANGED
+//   idle <seconds> [max wait seconds]          until there has been no user input for that long (waits up to 600 s)
+//   state                                      lock=locked|unlocked sessionDisplay=0|1|2; exit 0 only when bubbles
+//                                             can show: unlocked, display on
 // Exit code 0 when done, 1 when not, 2 for a wrong command line.
 using System.Diagnostics;
 using System.IO.Compression;
@@ -29,9 +32,18 @@ static unsafe class Program
     const uint CB_SETCURSEL = 0x014E, CB_FINDSTRINGEXACT = 0x0158, TCM_SETCURFOCUS = 0x1330;
     const uint BN_CLICKED = 0, CBN_SELCHANGE = 1;
     const uint SMTO_ABORTIFHUNG = 2, PW_RENDERFULLCONTENT = 2, DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+    const uint WM_POWERBROADCAST = 0x0218, PBT_POWERSETTINGCHANGE = 0x8013, WS_POPUP = 0x80000000;
     const uint TimeoutMs = 5000;
 
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint Size, Time; }
+    [StructLayout(LayoutKind.Sequential)] struct MSG { public nint Hwnd; public uint Message; public nuint WParam; public nint LParam; public uint Time; public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct WNDCLASSEXW
+    {
+        public uint Size, Style; public delegate* unmanaged<nint, uint, nuint, nint, nint> WndProc; public int ClsExtra, WndExtra;
+        public nint Instance, Icon, Cursor, Background; public char* MenuName, ClassName; public nint IconSmall;
+    }
     [StructLayout(LayoutKind.Sequential)]
     struct BITMAPINFOHEADER
     {
@@ -64,6 +76,19 @@ static unsafe class Program
     [DllImport("gdi32.dll")] static extern bool DeleteObject(nint obj);
     [DllImport("gdi32.dll")] static extern bool DeleteDC(nint dc);
     [DllImport("gdi32.dll")] static extern bool GdiFlush();
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+    [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformationW(nint server, int session, int infoClass, out nint buffer, out int bytes);
+    [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(nint memory);
+    [DllImport("user32.dll")] static extern ushort RegisterClassExW(in WNDCLASSEXW wc);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern nint CreateWindowExW(uint exStyle, string cls, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(nint hwnd);
+    [DllImport("user32.dll")] static extern nint DefWindowProcW(nint hwnd, uint msg, nuint wp, nint lp);
+    [DllImport("user32.dll")] static extern bool PeekMessageW(out MSG msg, nint hwnd, uint min, uint max, uint remove);
+    [DllImport("user32.dll")] static extern nint DispatchMessageW(in MSG msg);
+    [DllImport("user32.dll")] static extern nint RegisterPowerSettingNotification(nint recipient, in Guid setting, uint flags);
+    [DllImport("user32.dll")] static extern bool UnregisterPowerSettingNotification(nint handle);
+    [DllImport("kernel32.dll")] static extern nint GetModuleHandleW(char* name);
 
     static int Main(string[] args)
     {
@@ -96,6 +121,10 @@ static unsafe class Program
                     return 0;
                 case "close" when rest.Count is 2 or 3:
                     return Close(app, rest[1], rest.Count == 3 ? Seconds(rest[2]) : 5);
+                case "idle" when rest.Count is 2 or 3:
+                    return Idle(Seconds(rest[1]), rest.Count == 3 ? Seconds(rest[2]) : 600);
+                case "state" when rest.Count == 1:
+                    return State();
             }
         }
         catch (FormatException)
@@ -107,7 +136,8 @@ static unsafe class Program
             return 1;
         }
         Console.Error.WriteLine("WinTest [--profile <name>] wait <class> [seconds] | shot <class> <file.png> | "
-            + "click <class> <id> | set <class> <id> <value> | close <class> [seconds] | send <class> <message> [wparam] | list <class>");
+            + "click <class> <id> | set <class> <id> <value> | close <class> [seconds] | send <class> <message> [wparam] | list <class> | "
+            + "idle <seconds> [max wait seconds] | state");
         return 2;
     }
 
@@ -248,6 +278,76 @@ static unsafe class Program
         }
         Console.WriteLine($"{cls} closed");
         return 0;
+    }
+
+    // Only the time of the last input, as layout-trigger --dry-run reads it; never what the input was.
+    static double IdleSeconds()
+    {
+        var info = new LASTINPUTINFO { Size = (uint)sizeof(LASTINPUTINFO) };
+        GetLastInputInfo(ref info);
+        return unchecked((uint)Environment.TickCount - info.Time) / 1000.0;
+    }
+
+    static int Idle(double seconds, double maxWait)
+    {
+        long end = Environment.TickCount64 + (long)(maxWait * 1000);
+        double idle;
+        while ((idle = IdleSeconds()) < seconds)
+        {
+            long left = end - Environment.TickCount64;
+            if (left <= 0)
+            {
+                Console.Error.WriteLine($"idle only {idle:F0} s after waiting {maxWait} s");
+                return 1;
+            }
+            Thread.Sleep((int)Math.Clamp((seconds - idle) * 1000, 50, left));
+        }
+        Console.WriteLine($"idle {idle:F0} s");
+        return 0;
+    }
+
+    // GUID_SESSION_DISPLAY_STATUS: Windows sends its value as soon as a window registers for it.
+    static readonly Guid SessionDisplay = new("2B84C20E-AD23-4DDF-93DB-05FFBD7EFCA5");
+    [ThreadStatic] static int displayState;
+
+    [UnmanagedCallersOnly]
+    static nint StateProc(nint hwnd, uint msg, nuint wp, nint lp)
+    {
+        // POWERBROADCAST_SETTING: the setting's GUID, the data's length, then the data
+        if (msg == WM_POWERBROADCAST && wp == PBT_POWERSETTINGCHANGE && *(Guid*)lp == SessionDisplay && *(uint*)(lp + 16) >= 4)
+        {
+            displayState = *(int*)(lp + 20);
+            return 1;
+        }
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+
+    static int State()
+    {
+        string locked = "unknown";
+        // WTSSessionInfoEx (25) of this session: Level at 0, then WTSINFOEX_LEVEL1_W at 8 with SessionFlags at 16
+        if (WTSQuerySessionInformationW(0, -1, 25, out nint info, out int bytes))
+        {
+            if (bytes >= 20 && *(int*)info == 1)
+                locked = *(int*)(info + 16) switch { 0 => "locked", 1 => "unlocked", _ => "unknown" };
+            WTSFreeMemory(info);
+        }
+
+        displayState = -1;
+        nint module = GetModuleHandleW(null);
+        fixed (char* name = "WinTest.State")
+            RegisterClassExW(new WNDCLASSEXW { Size = (uint)sizeof(WNDCLASSEXW), WndProc = &StateProc, Instance = module, ClassName = name });
+        // a hidden window of its own, the only kind that can receive the power setting
+        nint window = CreateWindowExW(0, "WinTest.State", "", WS_POPUP, 0, 0, 0, 0, 0, 0, module, 0);
+        nint registration = RegisterPowerSettingNotification(window, SessionDisplay, 0);
+        for (long end = Environment.TickCount64 + 1500; displayState < 0 && Environment.TickCount64 < end; Thread.Sleep(20))
+            while (PeekMessageW(out MSG msg, 0, 0, 0, 1))
+                DispatchMessageW(msg);
+        UnregisterPowerSettingNotification(registration);
+        DestroyWindow(window);
+
+        Console.WriteLine($"lock={locked} sessionDisplay={(displayState < 0 ? "none" : displayState.ToString())}");
+        return locked == "unlocked" && displayState == 1 ? 0 : 1;
     }
 
     static nint Send(nint hwnd, uint msg, nuint wp, nint lp)
