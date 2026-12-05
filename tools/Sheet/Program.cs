@@ -7,7 +7,7 @@ using LangBlink.Settings;
 
 const int Gap = 16, Margin = 24;
 (string Code, string Country)[] layouts =
-    [("BG", "BG"), ("EN", "US"), ("EN", "GB"), ("DE", "DE"), ("RU", "RU"), ("JA", "JP"), ("ES", "419")];
+    [("BG", "BG"), ("EN", "US"), ("EN", "GB"), ("DE", "DE"), ("RU", "RU"), ("JA", "JP"), ("PL", "PL"), ("ES", "419")];
 (uint Dpi, string Name)[] scales = [(96, "100 %"), (144, "150 %"), (192, "200 %")];
 BubbleStyle Style(Settings settings, ContrastColours? contrast = null) => settings.Style(windowsLight: false, contrast);
 (string Name, BubbleStyle Style)[] looks =

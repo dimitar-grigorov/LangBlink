@@ -97,4 +97,44 @@ public class BubbleRendererTests
         Assert.Equal(0xFFFFFF00u, contrast[0, contrast.Height / 2]);
         Assert.Equal(0xFF000000u, contrast[contrast.Width / 2, 2 + Dpi.Scale(BubbleStyle.PaddingY, 144) / 2]);
     }
+
+    // the country; on the light colours; whether its flag gets an outline
+    [Theory]
+    // Japan's white field and Poland's white half merge with the light grey
+    [InlineData("JP", true, true)]
+    [InlineData("PL", true, true)]
+    [InlineData("BG", true, true)]
+    // a white stripe that touches the edge only in short runs
+    [InlineData("FR", true, false)]
+    [InlineData("US", true, false)]
+    [InlineData("DE", true, false)]
+    // on the dark grey: a black stripe or a navy canton merges, white does not
+    [InlineData("DE", false, true)]
+    [InlineData("JP", false, false)]
+    [InlineData("BG", false, false)]
+    [InlineData("US", false, true)]
+    public void AFlagWhoseEdgeIsLikeTheBackgroundGetsAnOutline(string country, bool light, bool outline)
+    {
+        uint[] flag = Flags.Get(country, 24, 18)!;
+        Assert.Equal(outline, BubbleRenderer.NeedsOutline(flag, 24, 18,
+            light ? BubbleStyle.LightBackground : BubbleStyle.DarkBackground));
+    }
+
+    [Fact]
+    public void TheOutlineIsTheTextColourAtAQuarterOnTheFlagsEdge()
+    {
+        var light = new Settings.Settings { Theme = ThemeChoice.Light, Content = ContentChoice.FlagOnly };
+        using BubbleImage image = BubbleRenderer.Render("JA", "JP", light.Style(windowsLight: false), 96)!;
+        int left = Dpi.Scale(BubbleStyle.PaddingX, 96), middle = image.Height / 2;
+        // the flag's left edge: white with the dark text colour at 25 % over it; inside it, plain white
+        uint edge = image[left, middle], inside = image[left + 3, middle];
+        Assert.Equal(0xFFFFFFFFu, inside);
+        uint grey = (uint)(0x1E * 0.25 + 255 * 0.75 + 0.5);
+        Assert.InRange(edge & 0xFF, grey - 1, grey + 1);
+        Assert.Equal(0xFFu, edge >> 24);
+        // on the dark colours Japan stands out by itself
+        var dark = new Settings.Settings { Content = ContentChoice.FlagOnly };
+        using BubbleImage plain = BubbleRenderer.Render("JA", "JP", dark.Style(windowsLight: false), 96)!;
+        Assert.Equal(0xFFFFFFFFu, plain[left, middle]);
+    }
 }

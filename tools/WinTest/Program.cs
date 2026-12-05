@@ -18,6 +18,8 @@
 //   idle <seconds> [max wait seconds]          until there has been no user input for that long (waits up to 600 s)
 //   state                                      lock=locked|unlocked sessionDisplay=0|1|2; exit 0 only when bubbles
 //                                             can show: unlocked, display on
+//   trayrect                                   where Explorer has the tray icon (Shell_NotifyIconGetRect): on the
+//                                             taskbar, or the overflow's place while the icon is among the hidden
 // Exit code 0 when done, 1 when not, 2 for a wrong command line.
 using System.Diagnostics;
 using System.IO.Compression;
@@ -92,6 +94,8 @@ static unsafe class Program
     [DllImport("user32.dll")] static extern bool UnregisterPowerSettingNotification(nint handle);
     [DllImport("kernel32.dll")] static extern nint GetModuleHandleW(char* name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessageW(string name);
+    [StructLayout(LayoutKind.Sequential)] struct NOTIFYICONIDENTIFIER { public uint Size; public nint Hwnd; public uint Id; public Guid Item; }
+    [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(in NOTIFYICONIDENTIFIER id, out RECT rect);
 
     static int Main(string[] args)
     {
@@ -136,6 +140,8 @@ static unsafe class Program
                     return Idle(Seconds(rest[1]), rest.Count == 3 ? Seconds(rest[2]) : 600);
                 case "state" when rest.Count == 1:
                     return State();
+                case "trayrect" when rest.Count == 1:
+                    return TrayRect(app);
             }
         }
         catch (FormatException)
@@ -148,7 +154,7 @@ static unsafe class Program
         }
         Console.Error.WriteLine("WinTest [--profile <name>] wait <class> [seconds] | shot <class> <file.png> | "
             + "click <class> <id> | set <class> <id> <value> | close <class> [seconds] | send <class> <message> [wparam] | list <class> | command <n> | "
-            + "idle <seconds> [max wait seconds] | state");
+            + "idle <seconds> [max wait seconds] | state | trayrect");
         return 2;
     }
 
@@ -331,6 +337,22 @@ static unsafe class Program
             return 1;
         }
         return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+
+    // TrayIcon's uID in the exe is 1.
+    static int TrayRect(string app)
+    {
+        if (Instance(app) == 0)
+            throw new InvalidOperationException($"{app} is not running");
+        var id = new NOTIFYICONIDENTIFIER { Size = (uint)sizeof(NOTIFYICONIDENTIFIER), Hwnd = FindWindowW(MainClass, app), Id = 1 };
+        int hr = Shell_NotifyIconGetRect(in id, out RECT r);
+        if (hr != 0)
+        {
+            Console.Error.WriteLine($"Shell_NotifyIconGetRect 0x{hr:X8}");
+            return 1;
+        }
+        Console.WriteLine($"tray icon at {r.Left},{r.Top}, {r.Right - r.Left}x{r.Bottom - r.Top}");
+        return 0;
     }
 
     static int State()

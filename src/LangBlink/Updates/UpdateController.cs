@@ -114,7 +114,7 @@ internal sealed unsafe class UpdateController
         Log.Line(value ? "update: the session ends, no swap and no restart" : "update: the session goes on");
     }
 
-    public MenuItem Menu() =>
+    public MenuItem? Menu() =>
         UpdateFlow.Menu(phase, found?.Status == CheckStatus.Available ? found.Manifest!.Version.ToString() : null,
             found?.Asset is not null);
 

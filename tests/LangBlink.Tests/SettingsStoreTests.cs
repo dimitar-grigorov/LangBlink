@@ -38,7 +38,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(25, s.Opacity);
         Assert.Equal(ThemeChoice.Light, s.Theme);
         Assert.Equal(0, s.ShowOnWindowChange);
-        Assert.Equal("Theme=1 Opacity=25 ShowOnWindowChange=0", Schema.Describe(s));
+        Assert.Equal("ShowOnWindowChange=0 Theme=1 Opacity=25", Schema.Describe(s));
     }
 
     [Fact]

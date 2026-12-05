@@ -112,16 +112,15 @@ internal static class UpdateFlow
         _ => UpdateStep.None,
     };
 
-    // The menu's update line: what the controller does or offers; found is the newer version, null for none.
-    public static MenuItem Menu(UpdatePhase phase, string? found, bool hasAsset) => phase switch
+    // The menu's update line, only while a version waits for the user; found is the newer version, null for none.
+    // A check runs from the settings window's "Check now", and a download shows in its dialog.
+    public static MenuItem? Menu(UpdatePhase phase, string? found, bool hasAsset) => phase switch
     {
-        UpdatePhase.Checking => new(Strings.MenuChecking),
-        UpdatePhase.Downloading when found is not null => new(Strings.MenuDownloading(found)),
         UpdatePhase.Ready or UpdatePhase.Installed when found is not null =>
             new(Strings.MenuRestart(found), MenuCommand.InstallUpdate),
         UpdatePhase.Idle when found is not null =>
             new(hasAsset ? Strings.MenuInstall(found) : Strings.MenuGetVersion(found), MenuCommand.InstallUpdate),
-        _ => new(Strings.MenuCheckUpdates, MenuCommand.CheckUpdates),
+        _ => null,
     };
 
     static UpdateStep Tick(in UpdateView v)

@@ -123,20 +123,20 @@ public class UpdateFlowTests
             .Select(row => $"{row.Why}: {UpdateFlow.Next(row.Event, row.View)}, expected {row.Step}"));
 
     [Fact]
-    public void TheMenuLineSaysWhatRunsOrWhatIsOffered()
+    public void TheMenuHasALineOnlyWhileAVersionWaits()
     {
-        Assert.Equal((Strings.MenuCheckUpdates, MenuCommand.CheckUpdates), Line(Idle, null, false));
-        Assert.Equal((Strings.MenuChecking, MenuCommand.None), Line(Checking, null, false));
+        Assert.Null(UpdateFlow.Menu(Idle, null, false));
+        Assert.Null(UpdateFlow.Menu(Checking, null, false));
         Assert.Equal((Strings.MenuInstall("0.2.0"), MenuCommand.InstallUpdate), Line(Idle, "0.2.0", true));
         Assert.Equal((Strings.MenuGetVersion("0.2.0"), MenuCommand.InstallUpdate), Line(Idle, "0.2.0", false));
-        Assert.Equal((Strings.MenuDownloading("0.2.0"), MenuCommand.None), Line(Downloading, "0.2.0", true));
+        Assert.Null(UpdateFlow.Menu(Downloading, "0.2.0", true));
         Assert.Equal((Strings.MenuRestart("0.2.0"), MenuCommand.InstallUpdate), Line(Ready, "0.2.0", true));
         Assert.Equal((Strings.MenuRestart("0.2.0"), MenuCommand.InstallUpdate), Line(Installed, "0.2.0", true));
     }
 
     static (string?, MenuCommand) Line(UpdatePhase phase, string? found, bool asset)
     {
-        MenuItem item = UpdateFlow.Menu(phase, found, asset);
+        MenuItem item = UpdateFlow.Menu(phase, found, asset)!;
         return (item.Text, item.Command);
     }
 

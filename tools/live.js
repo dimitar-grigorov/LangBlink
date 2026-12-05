@@ -3,13 +3,14 @@
 //   node tools/live.js --profile <name> [--series] <check>...
 // The checks run in the given order on the one instance, started with --autostart as at sign-in on a fresh profile:
 //   start       a reading after the start
-//   settings    opens the settings window: a reading, both tabs' screenshots, Opacity and Content changed, Reset,
-//               a reading, close, a reading
+//   settings    opens the settings window: a reading, the three tabs' screenshots into bin\, Opacity typed (applied
+//               only after the pause), "Keep the preview shown" on with Content changed and off, Reset with its
+//               question answered, a reading; Opacity changed and Cancel, a reading; open and close, a reading
 //   cycle [n]   opens and closes the settings window n times (10), a reading after each close
 //   bubbles     on its own: three simulated layout changes from the start, a reading after them
 //   welcome     on its own: a start without --autostart opens the settings window with the welcome (a reading, a
-//               screenshot, OK, close); a second start shows nothing; a start with --autostart on a fresh profile
-//               shows nothing (a reading)
+//               screenshot into bin\, Got it, close); a second start shows nothing; a start with --autostart on a
+//               fresh profile shows nothing (a reading)
 //   update <mode>   on its own, against the fake update server (started here, stopped at the end) in that mode: "Check
 //               now" by message, the dialog's screenshot, then by mode: good presses "Update and restart" and waits
 //               for the restarted 99.0.0 and no .old; badhash and slow press it and expect the error or Cancel, the exe
@@ -33,8 +34,10 @@ const { sampleProcess, hasSecurityDll, MB } = require("./measure.js");
 const root = path.join(__dirname, "..");
 const winTestExe = path.join(__dirname, "WinTest", "bin", "Debug", "net11.0-windows", "WinTest.exe");
 const Settings = "LangBlink.Settings";
-// WelcomeBar.IdOk in the exe
+// WelcomeBar.IdOk in the exe, "Got it"
 const WELCOME_OK = "103";
+// SettingsWindow's tabs, Reset and Cancel; SettingsForm's ids: 200 plus a row's place in Schema.Rows, 400 the kept preview.
+const TABS = "100", RESET = "101", CANCEL = "104", CONTENT = "201", OPACITY = "209", KEEP_PREVIEW = "400";
 // A task dialog's class, its TDM_CLICK_BUTTON, UpdateDialog's button ids and InstanceCommand.CheckForUpdates.
 const Dialog = "#32770", TDM_CLICK_BUTTON = "0x466", ID_CANCEL = "2", ID_UPDATE = "100", ID_NOT_NOW = "101", CHECK_NOW = "3";
 // Seconds after a state is reached: flat from 1 s on; idle threads that end 10 to 60 s later take off up to 0.06 MB.
@@ -177,18 +180,40 @@ async function main() {
         open();
         await readings("settings open", "open");
         // PrintWindow draws the window also while the session is locked and the display off (2026-12-05)
-        winTest("shot", Settings, path.join(dir, "settings-basic.png"));
-        winTest("set", Settings, "100", "1");
-        winTest("shot", Settings, path.join(dir, "settings-advanced.png"));
-        winTest("set", Settings, "100", "0");
-        console.log(`screenshots in ${dir}`);
-        winTest("set", Settings, "205", "25");
-        winTest("set", Settings, "201", "Code only");
-        winTest("click", Settings, "101");
+        ["indicator", "appearance", "general"].forEach((tab, i) => {
+          winTest("set", Settings, TABS, String(i));
+          winTest("shot", Settings, path.join(root, "bin", `settings-${tab}.png`));
+        });
+        winTest("set", Settings, TABS, "0");
+        console.log(`screenshots settings-indicator.png, settings-appearance.png, settings-general.png in ${path.join(root, "bin")}`);
+        // a typed number applies after the pause, not at once
+        const changes = () => (logText().match(/settings changed: Opacity/g) || []).length;
+        winTest("set", Settings, OPACITY, "25");
+        const early = changes();
+        await sleep(1000);
+        console.log(`Opacity typed: ${early} changes at once, ${changes()} after 1 s`);
+        if (early !== 0 || changes() !== 1) throw new Error("the typed number did not wait for the pause");
+        // the kept preview stays beside the window until it is turned off
+        winTest("set", Settings, KEEP_PREVIEW, "1");
+        winTest("set", Settings, CONTENT, "Code only");
+        await sleep(300);
+        winTest("set", Settings, KEEP_PREVIEW, "0");
+        // Reset asks first; the message box's OK is IDOK
+        winTest("send", Settings, "0x0111", RESET);
+        winTest("wait", Dialog, "5");
+        winTest("shot", Dialog, path.join(dir, "settings-reset-question.png"));
+        winTest("click", Dialog, "1");
         await readings("settings changed, reset", "open");
+        // Cancel puts back what was there when the window opened: here the defaults again after a change
+        winTest("set", Settings, OPACITY, "40");
+        await sleep(800);
+        winTest("click", Settings, CANCEL);
+        if (windowShown()) throw new Error("Cancel did not close the window");
+        await readings("settings cancelled", "closed");
+        open();
         winTest("close", Settings, "5");
         await readings("settings closed", "closed");
-        for (const line of fs.readFileSync(log, "utf8").split(/\r?\n/).filter(l => l.includes("settings changed")))
+        for (const line of logText().split(/\r?\n/).filter(l => /settings changed|settings window: (Cancel|OK|keep|reset)|kept beside|bubble hidden/.test(l)))
           console.log(`log: ${line}`);
       } else if (c.name === "cycle") {
         for (let i = 1; i <= c.count; i++) {
@@ -209,10 +234,10 @@ async function main() {
         let at = launch();
         winTest("wait", Settings, "5");
         await readings("welcome open", "open", at);
-        winTest("shot", Settings, path.join(dir, "settings-welcome.png"));
-        console.log(`screenshot ${path.join(dir, "settings-welcome.png")}; WelcomeShown recorded: ${welcomeShown()}`);
+        winTest("shot", Settings, path.join(root, "bin", "settings-welcome.png"));
+        console.log(`screenshot ${path.join(root, "bin", "settings-welcome.png")}; WelcomeShown recorded: ${welcomeShown()}`);
         winTest("click", Settings, WELCOME_OK);
-        if (!new RegExp(`^\\s*${WELCOME_OK} .* hidden\\r?$`, "m").test(winTest("list", Settings))) throw new Error("OK did not hide the welcome");
+        if (!new RegExp(`^\\s*${WELCOME_OK} .* hidden\\r?$`, "m").test(winTest("list", Settings))) throw new Error("Got it did not hide the welcome");
         winTest("shot", Settings, path.join(dir, "settings-welcome-ok.png"));
         winTest("close", Settings, "5");
         stop();

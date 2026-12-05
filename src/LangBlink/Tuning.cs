@@ -39,6 +39,9 @@ internal static class Tuning
     // The fade lowers the bubble's opacity this often, about one tick of Windows' default 15.6 ms timer resolution.
     public const uint FadeStepMs = 15;
 
+    // A number typed into the settings window applies after this pause, so 25 does not apply 2 first.
+    public const uint EditApplyMs = 400;
+
     // Scaled flags kept, one per country and size; a settings preview that tries more sizes starts the list over.
     public const int FlagCacheSize = 16;
 

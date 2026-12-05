@@ -30,13 +30,13 @@ src/LangBlink/                the exe (net11.0-windows, PublishAot)
   Tuning.cs                   internal constants: poll cadence, settle time, fade step, retries
   Strings.cs                  every text the user sees
   Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, CommandLine, Instance, Bmp,
-                              WindowsTheme, Shell; Worker (step 12)
+                              WindowsTheme, Shell, Clipboard; Worker (step 12)
   Layouts/                    InputLayout, LayoutReader, LayoutWatcher, Activity, LayoutNames, ScriptedLayouts
   Indicator/                  Bubble, BubbleRenderer, BubbleImage, BubbleStyle, Placement, Anchor, CenterAnchor,
                               FullScreen, Flags
   Tray/                       TrayIcon, TrayMenu; TrayArt (step 16)
   Settings/                   Settings, Schema, SettingsStore, Migrations, Autostart; SettingsWindow,
-                              SettingsForm
+                              SettingsForm, WelcomeBar, ProblemReport
   Updates/                    UpdateController, UpdateDialog (step 12)
   Assets/                     app.ico, app.manifest, flags.bin
 src/AppUpdate/                the reusable update client library (net10.0), no reference to LangBlink
@@ -130,7 +130,7 @@ only.
 | Background | The colour at the opacity setting, radius 14, padding 6 vertical and 14 horizontal |
 | Border | Optional, 0 to 4 wide, the text colour at 40 % |
 | Text | Segoe UI Bold, the text size setting in points |
-| Flag | Height 0.9 of the flag size setting (points, converted to pixels at the DPI), 4:3, corners rounded by 2; gap to the text 0.3 of the text size; centred on the text line, so about 1 to 2 px above the capitals' centre |
+| Flag | Height 0.9 of the flag size setting (points, converted to pixels at the DPI), 4:3, corners rounded by 2, an [outline](#flags) when its edge merges with the background; gap to the text 0.3 of the text size; centred on the text line, so about 1 to 2 px above the capitals' centre |
 | Timing | Shown at once, held for the duration setting, then a fade-out (150 ms by default) |
 
 In high contrast mode the bubble uses the system window and text colours, fully opaque, with a border of 1 DIP.
@@ -148,7 +148,7 @@ schema and `prefs.js`):
 - Behaviour: above every window, never focused, clicks pass through. A new switch stops the timers and shows at
   full opacity. Held for the duration, then a 150 ms ease-out fade on a timer, because GNOME, like Windows over
   remote desktop, has no animations in remote sessions.
-- The defaults and ranges of the Basic tab below: flag 16 pt, text 18 pt, duration 800 ms, opacity 85 %, position
+- The defaults and ranges in the settings tables below: flag 16 pt, text 18 pt, duration 800 ms, opacity 85 %, position
   70 %, border 0.
 - For the settings window: the groups "Layout OSD" and "Appearance", spin steps (duration 100, position 5, opacity
   5, border 1), a size row disabled while its part is hidden, "Reset all to defaults", a live preview on every
@@ -177,14 +177,16 @@ and restarts the hold.
 (centre mode) or a caret rectangle (caret module). For a monitor: the bubble's centre sits at the horizontal
 position setting (50 % of the width by default) and the vertical one (70 % of the height by default) of the full
 monitor rectangle, clamped to the monitor. The monitor is the one that holds the foreground window, the primary one
-when there is no such window. A preview appears on the settings window's monitor.
+when there is no such window. A preview appears on the settings window's monitor. While "Keep the preview shown" is
+on, `Placement.Beside(window, monitor, width, height, gap)` puts it next to the settings window instead: right of
+it, else left, below, above, else at the monitor's right edge, so it never covers the window.
 
 `anchors.Request(change, reply, window)` is the seam for the caret module; a preview passes the settings window.
 `CenterAnchor` answers at once on the UI thread. See [Seams](#seams-for-later-features).
 
 ### When the bubble does not show
 
-- The indicator setting is "Never". This is the only way to turn the indicator off.
+- "Show the indicator" is off (`Indicator` 3, "Never"). This is the only way to turn the indicator off.
 - `SHQueryUserNotificationState` reports an exclusive full-screen Direct3D app or presentation mode, and "Hide in
   games and presentations" is on. A window that merely covers the monitor (a browser in F11, a full-screen editor,
   a remote desktop) still gets the bubble: it appears only after the user switched the layout themselves.
@@ -212,8 +214,11 @@ when there is no such window. A preview appears on the settings window's monitor
   This is the language the user added in Windows, not the layout variant, which matches what Windows itself shows.
 - **Fallback:** a locale without a two-letter country (`001`, `419`) or without a flag in the pack shows the code
   instead, also in the "flag only" mode, so the bubble is never empty.
-- On the light colours a flag's white parts merge with the background (Bulgaria's top stripe, Japan's field);
-  whether a hairline outline is needed is open.
+- **Outline:** a flag whose edge merges with the background gets a ring 1 DIP wide inside its rounded corners, in
+  the text colour at 25 %. `BubbleRenderer.NeedsOutline` decides it: at least a quarter of the edge pixels within
+  32 of the background's luma. On the light colours that outlines Japan, Poland, Russia and Bulgaria, in high
+  contrast Germany; the contact sheet `bin\sheet-bubble.png` shows them (2026-12-05). It looks at the colour, not
+  at what shows through: "Dark" at 25 % opacity over a light window gets no outline.
 
 ## Tray (`Tray/`)
 
@@ -230,20 +235,26 @@ when there is no such window. A preview appears on the settings window's monitor
   text colour (light or dark, from `SystemUsesLightTheme`), or the country flag. No coloured tiles, frames or 3D
   effects: they looked bad at tray size. A `TrayArt.Make(style, layout, size, darkTaskbar)` will return the icon, so
   a new style is one more branch there and one more choice in the schema.
-- Left click opens the settings, right click the menu: version line, "Show the indicator", "Start with Windows",
-  "Settings..." (the default item, in bold), the update item from step 12 ("Check for updates", "Install version
-  X", "Restart to use version X"), "Exit".
+- Left click opens the settings, right click the menu: "Show the indicator" (checked), "Settings..." (the default
+  item, in bold), an update item only while something waits ("Install version X", "Restart to use version X"),
+  "Exit". `UpdateFlow.Menu` returns no item otherwise. The version, "Start with Windows" and "Check for updates"
+  are in the settings window only.
 - "Updated from version X" (with the migration steps' lines) is a tray notification, shown once when
   `State\LastVersion` differs from the running version, after a downgrade too; a first start only records the
   version. With the icon hidden or not yet added it waits for the icon within the run, otherwise it is only logged.
 - Windows 11 puts a new icon among the hidden ones, so the first start the user makes (the setup's "Launch
   LangBlink now", the Start menu, `--settings`) opens the settings window once with a welcome bar above the tabs and
-  a preview bubble: what LangBlink does, where its icon is, "Open taskbar settings" (`ms-settings:taskbar`) and
-  "OK". A start at sign-in carries `--autostart` and shows none, nor do `--simulate` and `--dump`;
+  a preview bubble: "LangBlink shows your keyboard language when you switch. Its icon sits by the clock; if it is
+  hidden under ^, drag it onto the taskbar.", a button "Taskbar settings › Other system tray icons"
+  (`ms-settings:taskbar`, the only page Windows offers; the user opens the section there) and "Got it", which hides
+  the bar. A start at sign-in carries `--autostart` and shows none, nor do `--simulate` and `--dump`;
   `State\WelcomeShown` records it once the window is open. The tray icon row's hint is a link to the same page.
   Nothing reads or writes `NotifyIconSettings`: Microsoft's guidelines leave promoting an icon to the user, and
-  Greenshot's write of `IsPromoted` is ignored on Insider build 26300 (its PR #1551). EarTrumpet, Twinkle Tray,
-  Greenshot and PowerToys show a first-run window the same way.
+  Explorer ignores an outside write of `IsPromoted`. Greenshot found it on Insider build 26300 (its PR #1551); on
+  26100 a scratch profile's own entry got `IsPromoted` 1 while its icon was shown and before it was added again,
+  and `Shell_NotifyIconGetRect` (`WinTest trayrect`) kept returning the overflow button's rectangle, the same one
+  as for another hidden icon (2026-12-05). EarTrumpet, Twinkle Tray, Greenshot and PowerToys show a first-run
+  window the same way.
 - The icon is added again on the `TaskbarCreated` broadcast. A failed add is tried again every 5 s for a minute,
   since a busy Explorer at sign-in refuses it and sends no broadcast later; an add that timed out may still have
   landed, so a failed `NIM_ADD` is followed by `NIM_MODIFY`. For the balloon's icon see Tray balloons in
@@ -302,37 +313,63 @@ when there is no such window. A preview appears on the settings window's monitor
 
 ### What the user sees
 
-Changes apply at once and show a preview bubble; there is no OK, Apply or Cancel. "Reset all to defaults" is at the
-bottom of the window. A choice list holds only valid states, so no warning rows are needed.
+Changes apply at once and show a preview bubble while the window is open. At the bottom: "Reset all to defaults"
+on the left, OK and Cancel on the right.
 
-**Basic tab**: where the indicator appears and how it looks. The GNOME extension's settings window is the
+- **OK**, the title bar's X, Escape and Enter keep what is in force. **Cancel** puts back the settings from when
+  the window opened, applies and saves them, "Start with Windows" included (`SettingsWindow.Restore`, null when
+  nothing changed; `Settings.Copy` is a shallow copy, which is a full one while every field is an `int`).
+- **Reset all to defaults** asks first ("Reset all settings to their defaults?", OK and Cancel, Cancel the
+  default) in a message box owned by the window, and leaves "Start with Windows" alone.
+- A typed number applies 400 ms after the last key (`Tuning.EditApplyMs`), so typing 85 does not preview 8 first;
+  the up-down arrows, lists and check boxes apply at once.
+- **Keep the preview shown** (Appearance tab) is a state of the open window, not a setting, and off at each open.
+  While on, the bubble stays [beside the window](#placement) without a hold or fade, follows it after a move and is
+  drawn again on every change; turning it off or closing the window hides the bubble. The bubble never takes the
+  focus.
+
+A choice list holds only valid states, so no warning rows are needed. The GNOME extension's settings window is the
 orientation ([what was taken](#taken-from-the-gnome-extension)).
 
+**Indicator tab**: whether, where, how long and when the bubble shows.
+
 | Group | Setting | Registry value | Default | Range |
 |---|---|---|---|---|
-| Indicator | Show the indicator: "In the centre of the screen", "At the text caret, in the centre when no caret is found", "At the text caret only", "Never" | `Indicator` 0, 1, 2, 3 | 0 | caret choices appear with the caret module |
-| Indicator | Content: "Flag and code", "Code only", "Flag only" | `Content` 0, 1, 2 | 0 | |
-| Position | Horizontal position (% of width) | `PositionX` | 50 | 0 to 100, step 5 |
+| Show | Show the indicator (a check box) | `Indicator` 0 checked, 3 unchecked | 0 | the list "In the center of the screen", "At the text caret, in the center when no caret is found", "At the text caret only", "Never" (0, 1, 2, 3) comes back with the caret module |
+| Show | Content: "Flag and code", "Code only", "Flag only" | `Content` 0, 1, 2 | 0 | |
+| Position | Horizontal position (% of width) | `PositionX` | 50 | 0 to 100, step 5; a later "Show on" (which monitor) row goes into this group |
 | Position | Vertical position (% of height) | `PositionY` | 70 | 0 to 100, step 5 |
-| Look | Colours: "Dark", "Light", "Match Windows" | `Theme` 0, 1, 2 | 0 | |
-| Look | Background opacity (%) | `Opacity` | 85 | 0 to 100, step 5 |
-| Look | Flag size (pt) | `FlagSize` | 16 | 8 to 48; disabled for "Code only" |
-| Look | Text size (pt) | `TextSize` | 18 | 8 to 48; disabled for "Flag only" |
-| Look | Border (px) | `BorderWidth` | 0 | 0 to 4, in DIPs: the label's px are pixels at 100 % |
-| General | Start with Windows | (Run key) | set by the installer | |
-| General | Check for updates: "Never", "Daily", "Weekly", "Monthly", with a "Check now" button | `UpdateCheckDays` 0, 1, 7, 30 | 7 | the registry may hold any 1 to 60; the list then shows "Every N days" |
-
-**Advanced tab**: timing and behaviour.
-
-| Group | Setting | Registry value | Default | Range |
-|---|---|---|---|---|
 | Timing | Duration (ms) | `DurationMs` | 800 | 200 to 5000, step 100 |
 | Timing | Fade-out (ms) | `FadeOutMs` | 150 | 0 to 2000, step 50 |
-| Behaviour | Also show when switching to a window with another language | `ShowOnWindowChange` | 1 | |
-| Behaviour | Hide in games and presentations | `HideInFullScreen` | 1 | |
-| Tray | Tray icon: "LangBlink icon", "Hidden", later "Language code", "Flag" | `TrayStyle` 0, 3, 1, 2 | 0 | |
+| Behavior | Also show when switching to a window with another language | `ShowOnWindowChange` | 1 | |
+| Behavior | Hide in games and presentations | `HideInFullScreen` | 1 | |
+
+**Appearance tab**: how the bubble looks, with "Keep the preview shown" under the rows.
+
+| Group | Setting | Registry value | Default | Range |
+|---|---|---|---|---|
+| Style | Colors: "Dark", "Light", "Match Windows" | `Theme` 0, 1, 2 | 0 | |
+| Style | Background opacity (%) | `Opacity` | 85 | 0 to 100, step 5 |
+| Style | Border (px) | `BorderWidth` | 0 | 0 to 4, in DIPs: the label's px are pixels at 100 % |
+| Size | Flag size (pt) | `FlagSize` | 16 | 8 to 48; disabled for "Code only" |
+| Size | Text size (pt) | `TextSize` | 18 | 8 to 48; disabled for "Flag only" |
+
+**General tab**: the app itself.
+
+| Group | Setting | Registry value | Default | Range |
+|---|---|---|---|---|
+| Startup | Start with Windows | (Run key) | set by the installer | not shown under `--profile` |
+| Taskbar | Tray icon: "LangBlink icon", "Hidden", later "Language code", "Flag"; the hint "Not in view? Taskbar settings › Other system tray icons" with the link | `TrayStyle` 0, 3, 1, 2 | 0 | |
+| Updates | Check for updates: "Never", "Daily", "Weekly", "Monthly", with a "Check now" button | `UpdateCheckDays` 0, 1, 7, 30 | 7 | the registry may hold any 1 to 60; the list then shows "Every N days" |
 | Updates | Install updates without asking | `UpdateAutomatically` | 0 | |
-| Diagnostics | Write a diagnostic log, with an "Open log folder" button | `DiagnosticLog` | 0 | |
+| Troubleshooting | Write a diagnostic log, with an "Open log folder" button | `DiagnosticLog` | 0 | |
+
+Under the troubleshooting rows two links: **Report a problem** opens a new GitHub issue in the browser with an
+empty title and a body that holds the diagnostic info under room for the description; **Copy diagnostic info**
+puts the same text on the clipboard. The info is the version, the Windows version with its update revision (read
+from `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`), the display scale and the layouts with their handles
+(`ProblemReport`). The app sends nothing itself. Last comes a line "LangBlink 0.x  ·  GPL-3.0 license  ·  GitHub"
+with a link to https://github.com/dimitar-grigorov/LangBlink.
 
 Not settings, by decision: polling cadence, idle polling, settle
 time, stable readings, caret timeouts (constants in `Tuning.cs`), and the link to the release notes (the update
@@ -340,11 +377,17 @@ prompt always has it).
 
 ### The window
 
-Plain Win32: a tab control, check boxes, edit fields with up-down buttons, combo boxes, static text, built from the
-schema by `SettingsForm`. Common controls version 6 from the manifest, the message font, per-monitor DPI with a new
-layout on `WM_DPICHANGED`, full keyboard access (`IsDialogMessage`, tab order equals creation order, mnemonics,
-Ctrl+Tab and Ctrl+Page Down between the tabs as in a property sheet, handled for the window's own key messages).
-It follows the Windows light look; a dark window is a later idea.
+Plain Win32: a tab control, check boxes, edit fields with up-down buttons, combo boxes, static text and SysLink
+links, built from the schema by `SettingsForm`; the lines that are not settings (the preview check box, the two
+links, the about line) are `FormExtra` entries placed after a given row. Common controls version 6 from the
+manifest, the message font, per-monitor DPI with a new layout on `WM_DPICHANGED`, full keyboard access
+(`IsDialogMessage`, tab order equals creation order, which follows the visual order top to bottom, mnemonics
+without clashes per tab, Ctrl+Tab and Ctrl+Page Down between the tabs as in a property sheet, handled for the
+window's own key messages). OK is the default button (`IDOK`), and Escape's `IDCANCEL` and `WM_CLOSE` count as OK.
+An up-down button is no tab stop; its edit carries the label as its name for Narrator. The tallest tab (General)
+sets the window's height: 558 DIPs with "Start with Windows" and the welcome, so 976 px at 175 %, inside the 996
+px of a 1080p work area (computed). A window taller than its monitor's work area switches to compact spacing,
+44 DIPs less (`SettingsWindow.Fit`). It follows the Windows light look; a dark window is a later idea.
 
 The window is created when opened and destroyed when closed, with its fonts. It talks to the app through one call,
 `App.EditSettings`: apply, preview when something changed, and return the settings in force. The page takes the
@@ -353,9 +396,9 @@ text colour that stands out more on it; both and the font are read again on `WM_
 `WM_SYSCOLORCHANGE` and a font `WM_SETTINGCHANGE`. A row may carry a hint and a button ("Open log folder"),
 which acts through the schema row's `Press`. A folder opens in `explorer.exe` started with `CreateProcess`:
 ShellExecute would run on the UI thread and leave the shell's DLLs in the process;
-the tab control is last in the Z order so it never paints over the rows, its siblings. "Reset all to defaults"
-leaves "Start with Windows" alone (step 7's choice). The window stays in the tray process: what
-it leaves behind after closing (about 0.5 MB, step 9) is far inside the limit. Only a leak, memory that grows
+the tab control is last in the Z order so it never paints over the rows, its siblings. A web link (the issue, the
+project page) opens the same way through `Shell.OpenPage`, which takes only an https address. The window stays in
+the tray process: what it leaves behind after closing (about 0.5 MB, step 9) is far inside the limit. Only a leak, memory that grows
 with each open and close, would move it into a second process (`LangBlink.exe --settings-window`, writing the
 registry and posting "settings changed"); instant apply keeps that move small.
 
@@ -488,7 +531,8 @@ Inno Setup, per user, no admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`,
 - **The app's own windows** are driven by messages from `tools/WinTest`, which finds the instance of a profile as
   a second start does and touches only that process's windows: `wait`, `shot` (`PrintWindow`), `click`
   (`BM_CLICK`), `set` (a check box through `BM_SETCHECK` and `BN_CLICKED`, since `BM_CLICK` can fail on an inactive
-  window), `list` (the controls in Z order), `send` (a message without a pointer), `close`, `command` (the app's own command message, 3 checks for updates); a task dialog's
+  window), `list` (the controls in Z order), `send` (a message without a pointer), `close`, `command` (the app's own command
+message, 3 checks for updates), `trayrect` (the tray icon's rectangle, the overflow button's while hidden); a task dialog's
   buttons are pressed with `send #32770 0x466 <id>` (`TDM_CLICK_BUTTON`).
 - **Updates:** `tools/fake-update-server.cs` serves a manifest and an exe on loopback with modes for each failure.
 - **Contact sheets:** `tools/Sheet` renders the bubble for a matrix of settings, languages and scales on light and
@@ -517,7 +561,8 @@ behind "Known" are in [DEVELOPMENT.md](DEVELOPMENT.md#measurements).
 | One hour idle | to measure, step 13 | start + 0.5 |
 | Everything used once, then idle | | 5.0 (the must is 15) |
 
-Exe size: 1,605 KB after step 12, 306 KB of it the flags and about 350 KB the updater (2026-12-05; the prototype had 829 KB). Gates: flags add
+Exe size: 1,643 KB after the three-tab settings window, 306 KB of it the flags and about 350 KB the updater
+(2026-12-05; 1,605 KB after step 12, the prototype had 829 KB). Gates: flags add
 at most 450 KB, the updater at most 400 KB, the whole exe stays under 2.0 MB.
 
 ## Seams for later features

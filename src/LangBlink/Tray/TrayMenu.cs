@@ -4,34 +4,32 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Tray;
 
-internal enum MenuCommand : uint { None, Exit, ToggleIndicator, ToggleAutostart, OpenSettings, CheckUpdates, InstallUpdate }
+internal enum MenuCommand : uint { None, Exit, ToggleIndicator, OpenSettings, InstallUpdate }
 
 // One line of the tray menu; a separator has no text.
 internal sealed class MenuItem(string? text, MenuCommand command = MenuCommand.None, bool? check = null)
 {
     public string? Text => text;
-    // None for a line that only informs, which is greyed.
     public MenuCommand Command => command;
     // Null for a line without a check mark.
     public bool? Check => check;
 }
 
+// Short, as Microsoft's notification area guidelines ask: what the icon is for, the settings, and a waiting update.
+// The version, "Start with Windows" and "Check now" are in the settings window.
 internal static class TrayMenu
 {
-    // autostart is null where there is none to switch, and its line is left out; update is the updater's line.
-    public static MenuItem[] Items(string version, bool indicator, bool? autostart, MenuItem update)
+    // update: the updater's line, null while no version waits.
+    public static MenuItem[] Items(bool indicator, MenuItem? update)
     {
         var items = new List<MenuItem>
         {
-            new(Strings.MenuVersion(version)),
-            new(null),
             new(Strings.MenuShowIndicator, MenuCommand.ToggleIndicator, indicator),
+            new(null),
+            new(Strings.MenuSettings, MenuCommand.OpenSettings),
         };
-        if (autostart is bool on)
-            items.Add(new(Strings.MenuAutostart, MenuCommand.ToggleAutostart, on));
-        items.Add(new(null));
-        items.Add(new(Strings.MenuSettings, MenuCommand.OpenSettings));
-        items.Add(update);
+        if (update is not null)
+            items.Add(update);
         items.Add(new(null));
         items.Add(new(Strings.MenuExit, MenuCommand.Exit));
         return [.. items];
@@ -44,7 +42,6 @@ internal static class TrayMenu
         foreach (MenuItem item in items)
         {
             MENU_ITEM_FLAGS flags = item.Text is null ? MENU_ITEM_FLAGS.MF_SEPARATOR
-                : item.Command == MenuCommand.None ? MENU_ITEM_FLAGS.MF_GRAYED
                 : item.Check == true ? MENU_ITEM_FLAGS.MF_CHECKED : MENU_ITEM_FLAGS.MF_STRING;
             AppendMenu(menu, flags, (nuint)item.Command, item.Text);
         }

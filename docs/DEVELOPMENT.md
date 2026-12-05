@@ -78,15 +78,19 @@ bin\LangBlink.exe --profile test --exit                                         
 - `tools/WinTest\bin\Debug\net11.0-windows\WinTest.exe [--profile <name>] wait|shot|click|set|list|send|close
   <window class> ...` takes `PrintWindow` screenshots of LangBlink's windows and sends them messages, for that
   profile's instance only; `WinTest` without arguments lists the commands. The settings window's control ids: tabs
-  100 (`set` 0 or 1), "Reset all to defaults" 101, a setting's row 200 plus its index in `Schema.Rows` (Content 201,
-  Opacity 205), a row's button 300 plus that index ("Open log folder" 317, the tray hint's link 315), the welcome's buttons 102 and 103. `list <class>` prints the controls in Z order with
+  100 (`set` 0, 1 or 2), "Reset all to defaults" 101, OK 1, Cancel 104, a setting's row 200 plus its index in
+  `Schema.Rows` (Content 201, Opacity 209), a row's button or link 300 plus that index (the tray hint's link 314,
+  "Check now" 315, "Open log folder" 317), "Keep the preview shown" 400, the two problem links 401, the about line
+  402, the welcome's buttons 102 and 103. Reset's question is a `#32770` message box whose OK is 1. `list <class>` prints the controls in Z order with
   place and "hidden"; `send <class> <message> [wparam]` sends a message without a pointer. `idle <s>` waits until
   there has been no input for that long; `state` prints the lock and display state and exits 0 only when a bubble
-  can show (unlocked, display on).
+  can show (unlocked, display on); `trayrect` prints the profile's tray icon rectangle (`Shell_NotifyIconGetRect`),
+  which is the overflow button's while the icon is hidden.
 - `node tools/live.js --profile <name> <check>...` runs a live check: a copy of `bin\LangBlink.exe` in
   `%TEMP%\langblink-live\<profile>` (no security DLLs there), one instance with its own log, a reading of
   that process 3 s after each state, and always `--exit`, the profile's key deleted and a check that no instance is
-  left. Checks: `start`, `settings` (both tabs' screenshots, a change, Reset, close), `cycle [n]` (open and close
+  left. Checks: `start`, `settings` (the three tabs' screenshots, a typed number applied only after the pause, the kept preview,
+  Reset with its question, Cancel, close), `cycle [n]` (open and close
   n times), `bubbles` and `welcome` (each on its own; the others start with `--autostart`, so no welcome); `--series` reads from 1 to 60 s after each state. About 14 s for `start
   settings`, against about a minute for the earlier scratch scripts.
 - `dotnet run --file tools/fake-update-server.cs -- <newer LangBlink.exe> [port]` with `--update-url

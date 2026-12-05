@@ -34,8 +34,12 @@ internal sealed unsafe class Bubble(string? dumpFolder) : Window
             DestroyWindow(Hwnd);
     }
 
-    // A bubble still on screen is drawn again and held from the start.
-    public void Show(string code, string country, BubbleStyle style, Anchor anchor)
+    // Beside the settings window, where the preview stays until it is hidden.
+    const int BesideGap = 12;
+
+    // A bubble still on screen is drawn again and held from the start. beside: a window to stay next to, without the
+    // hold and the fade, until Hide.
+    public void Show(string code, string country, BubbleStyle style, Anchor anchor, RECT? beside = null)
     {
         KillTimer(Hwnd, TimerHold);
         KillTimer(Hwnd, TimerFade);
@@ -46,7 +50,9 @@ internal sealed unsafe class Bubble(string? dumpFolder) : Window
             Hide();
             return;
         }
-        Point at = Placement.Place(anchor, image.Width, image.Height, style.PositionX, style.PositionY);
+        Point at = beside is RECT window
+            ? Placement.Beside(window, anchor.Monitor, image.Width, image.Height, Dpi.Scale(BesideGap, anchor.Dpi))
+            : Placement.Place(anchor, image.Width, image.Height, style.PositionX, style.PositionY);
         var size = new SIZE(image.Width, image.Height);
         var origin = new Point(0, 0);
         var blend = new BLENDFUNCTION
@@ -66,9 +72,11 @@ internal sealed unsafe class Bubble(string? dumpFolder) : Window
         }
         ShowWindow(Hwnd, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);
         fadeOutMs = style.FadeOutMs;
-        SetTimer(Hwnd, TimerHold, style.DurationMs, null);
+        if (beside is null)
+            SetTimer(Hwnd, TimerHold, style.DurationMs, null);
         drawn++;
-        Log.Line($"bubble {code} at {at.X},{at.Y}, {image.Width}x{image.Height}, {anchor.Dpi} dpi");
+        Log.Line($"bubble {code} at {at.X},{at.Y}, {image.Width}x{image.Height}, {anchor.Dpi} dpi" +
+            (beside is null ? "" : ", kept beside the settings window"));
         if (dumpFolder is not null)
             Dump(image, code);
     }
@@ -116,8 +124,9 @@ internal sealed unsafe class Bubble(string? dumpFolder) : Window
             UPDATE_LAYERED_WINDOW_FLAGS.ULW_ALPHA);
     }
 
-    void Hide()
+    public void Hide()
     {
+        KillTimer(Hwnd, TimerHold);
         KillTimer(Hwnd, TimerFade);
         ShowWindow(Hwnd, SHOW_WINDOW_CMD.SW_HIDE);
         Log.Line("bubble hidden");

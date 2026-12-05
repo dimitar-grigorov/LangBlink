@@ -138,12 +138,8 @@ internal sealed unsafe class App(string appName) : Window
                 // NOTIFYICON_VERSION_4: the event in the low word of lParam, the anchor point in wParam
                 uint ev = (uint)(lp.Value & 0xFFFF);
                 if (ev == WM_CONTEXTMENU)
-                {
-                    RefreshAutostart();
                     OnMenu(TrayMenu.Show(Hwnd, (short)(wp.Value & 0xFFFF), (short)((wp.Value >> 16) & 0xFFFF),
-                        TrayMenu.Items(BuildInfo.Version, settings.Indicator != IndicatorChoice.Never,
-                            autostart is null ? null : settings.Autostart != 0, updates!.Menu())));
-                }
+                        TrayMenu.Items(settings.Indicator != IndicatorChoice.Never, updates!.Menu())));
                 else if (ev is NIN_SELECT or NIN_KEYSELECT)
                     OpenSettings("the tray icon");
                 else if (ev == NIN_BALLOONUSERCLICK && updateNotice)
@@ -289,12 +285,21 @@ internal sealed unsafe class App(string appName) : Window
         return true;
     }
 
-    // A change in the settings window shows at once as a preview bubble.
+    // A change in the settings window shows at once as a preview bubble; Cancel's put back comes after it closed.
     Settings.Settings EditSettings(Settings.Settings next)
     {
-        if (ApplySettings(next))
+        if (ApplySettings(next) && settingsWindow.IsOpen)
             Preview();
         return settings;
+    }
+
+    // "Keep the preview shown": on shows the bubble beside the window to stay, off hides it.
+    void KeepPreview(bool on)
+    {
+        if (on)
+            Preview();
+        else
+            bubble!.Hide();
     }
 
     void Preview()
@@ -361,9 +366,13 @@ internal sealed unsafe class App(string appName) : Window
         {
             BubbleStyle style = settings.Style(settings.Theme == ThemeChoice.MatchWindows && WindowsTheme.AppsLight(),
                 WindowsTheme.Contrast());
-            // a preview goes to the settings window's monitor, where the user looks
-            anchors.Request(change, anchor => bubble!.Show(change.Current.Code, change.Current.Country, style, anchor),
-                change.Reason == ChangeReason.Preview ? settingsWindow.Hwnd : default);
+            // a preview goes to the settings window's monitor, where the user looks; a kept one, and any bubble while
+            // it is kept, stays beside the window
+            RECT? beside = null;
+            if (settingsWindow.KeepPreview && GetWindowRect(settingsWindow.Hwnd, out RECT window))
+                beside = window;
+            anchors.Request(change, anchor => bubble!.Show(change.Current.Code, change.Current.Country, style, anchor, beside),
+                change.Reason == ChangeReason.Preview || beside is not null ? settingsWindow.Hwnd : default);
         }
         // after the bubble: Shell_NotifyIcon waits for Explorer, which can take seconds when it hangs
         if (!tray!.Update(change.Current) && tray.Add())
@@ -435,7 +444,7 @@ internal sealed unsafe class App(string appName) : Window
         Log.Line(settingsWindow.IsOpen ? $"settings requested by {from}: the open window comes to the front"
             : $"settings requested by {from}");
         RefreshAutostart();
-        if (!settingsWindow.Open(settings, autostart is not null, EditSettings, welcome))
+        if (!settingsWindow.Open(settings, autostart is not null, EditSettings, KeepPreview, welcome))
             Log.Line($"settings window not created, error {Marshal.GetLastPInvokeError()}");
     }
 
@@ -449,16 +458,8 @@ internal sealed unsafe class App(string appName) : Window
                 ApplySettings(next);
                 settingsWindow.Show(settings);
                 break;
-            case MenuCommand.ToggleAutostart:
-                next.Autostart = settings.Autostart == 0 ? 1 : 0;
-                ApplySettings(next);
-                settingsWindow.Show(settings);
-                break;
             case MenuCommand.OpenSettings:
                 OpenSettings("the tray menu");
-                break;
-            case MenuCommand.CheckUpdates:
-                updates!.CheckNow("the tray menu");
                 break;
             case MenuCommand.InstallUpdate:
                 updates!.Install("the tray menu");

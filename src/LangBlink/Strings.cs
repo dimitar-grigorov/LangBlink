@@ -6,26 +6,19 @@ internal static class Strings
     // The caption of message boxes, and the tray icon's tooltip until it names the language.
     public const string Title = "LangBlink";
 
-    // The first line of the tray menu, greyed.
-    public static string MenuVersion(string version) => $"{Title} {version}";
     public const string MenuShowIndicator = LabelIndicator;
-    public const string MenuAutostart = LabelAutostart;
     public const string MenuSettings = "Settings...";
     public const string MenuExit = "Exit";
 
-    // The updater's line of the tray menu; the greyed ones say what runs.
-    public const string MenuCheckUpdates = "Check for updates";
-    public const string MenuChecking = "Checking for updates...";
+    // The updater's line of the tray menu, there only while a version waits.
     public static string MenuInstall(string version) => $"Install version {version}";
     // A version this copy cannot install: the line opens the question, which offers its page.
     public static string MenuGetVersion(string version) => $"Version {version} is available...";
-    public static string MenuDownloading(string version) => $"Downloading version {version}...";
     public static string MenuRestart(string version) => $"Restart to use version {version}";
 
     // The update dialog (a task dialog) and the notification that stands in for its question.
     public static string UpdateAvailable(string version) => $"{Title} {version} is available";
-    public static string UpdateQuestion(string running) =>
-        $"You have version {running}. {Title} downloads the new one, checks it and restarts.";
+    public static string UpdateQuestion(string version) => $"{Title} will download version {version}, verify it and restart.";
     public static string UpdateReady(string version) =>
         $"Version {version} is downloaded and checked. {Title} restarts to use it.";
     public static string UpdateCannotInstall(string running) =>
@@ -100,31 +93,47 @@ internal static class Strings
     }
 
     public const string SettingsTitle = "LangBlink settings";
-    // On every tab; "&" marks its mnemonic, which the labels' automatic ones leave alone.
+    // At the bottom of every tab; "&" marks a mnemonic, which the labels' automatic ones leave alone.
     public const string ButtonReset = "&Reset all to defaults";
-
-    // The bar on top of the settings window at the first start the user makes; the title is in bold.
-    public const string WelcomeTitle = "LangBlink is running.";
-    public const string WelcomeText =
-        "It shows the keyboard language for a moment when you switch it. Its icon is with the hidden icons: click ^ " +
-        "next to the clock. To keep it in view, drag it onto the taskbar, or turn on LangBlink under Other system tray " +
-        "icons in the taskbar settings.";
-    public const string ButtonTaskbarSettings = "Open taskbar settings";
     public const string ButtonOk = "OK";
+    public const string ResetQuestion = "Reset all settings to their defaults?\n\nStart with Windows stays as it is.";
+
+    // The bar on top of the settings window at the first start the user makes.
+    public const string WelcomeText =
+        "LangBlink shows your keyboard language when you switch. Its icon sits by the clock; if it is hidden under ^, " +
+        "drag it onto the taskbar.";
+    // Where it leads: Windows has no link to the section itself, only to the taskbar page.
+    public const string ButtonTaskbarSettings = "&Taskbar settings › Other system tray icons";
+    public const string ButtonGotIt = "&Got it";
 
     // The settings: tabs, groups, then each setting with its choices. Schema.cs puts them in order.
-    public const string TabBasic = "Basic";
-    public const string TabAdvanced = "Advanced";
+    public const string TabIndicator = "Indicator";
+    public const string TabAppearance = "Appearance";
+    public const string TabGeneral = "General";
 
-    public const string GroupIndicator = "Indicator";
+    public const string GroupShow = "Show";
     public const string GroupPosition = "Position";
-    public const string GroupLook = "Look";
-    public const string GroupGeneral = "General";
     public const string GroupTiming = "Timing";
-    public const string GroupBehaviour = "Behaviour";
-    public const string GroupTray = "Tray";
+    public const string GroupBehavior = "Behavior";
+    public const string GroupStyle = "Style";
+    public const string GroupSize = "Size";
+    public const string GroupStartup = "Startup";
+    public const string GroupTaskbar = "Taskbar";
     public const string GroupUpdates = "Updates";
-    public const string GroupDiagnostics = "Diagnostics";
+    public const string GroupTroubleshooting = "Troubleshooting";
+
+    // Lines of the window that are not settings. <a> marks a link.
+    public const string KeepPreview = "Keep the preview shown";
+    public const string ProblemLinks = "<a>Report a problem</a>      <a>Copy diagnostic info</a>";
+    public static string About(string version) => $"{Title} {version}  ·  GPL-3.0 license  ·  <a>GitHub</a>";
+
+    // The diagnostic info for a problem report, which the user sees in the issue or pastes themselves.
+    public const string ReportPrompt = "Describe the problem here: what you did, what you expected and what happened.";
+    public const string ReportHeading = "Diagnostic info";
+    public static string ReportVersion(string version) => $"{Title} {version}";
+    public static string ReportWindows(string version) => $"Windows {version}";
+    public static string ReportScale(uint dpi) => $"Display scale {(dpi * 100 + 48) / 96} % ({dpi} dpi)";
+    public static string ReportLayouts(string layouts) => $"Keyboard layouts: {layouts}";
 
     public const string UnitPercentOfWidth = "% of width";
     public const string UnitPercentOfHeight = "% of height";
@@ -134,8 +143,8 @@ internal static class Strings
     public const string UnitMilliseconds = "ms";
 
     public const string LabelIndicator = "Show the indicator";
-    public const string IndicatorCentre = "In the centre of the screen";
-    public const string IndicatorCaretOrCentre = "At the text caret, in the centre when no caret is found";
+    public const string IndicatorCenter = "In the center of the screen";
+    public const string IndicatorCaretOrCenter = "At the text caret, in the center when no caret is found";
     public const string IndicatorCaretOnly = "At the text caret only";
     public const string IndicatorNever = "Never";
 
@@ -147,7 +156,7 @@ internal static class Strings
     public const string LabelPositionX = "Horizontal position";
     public const string LabelPositionY = "Vertical position";
 
-    public const string LabelTheme = "Colours";
+    public const string LabelTheme = "Colors";
     public const string ThemeDark = "Dark";
     public const string ThemeLight = "Light";
     public const string ThemeMatchWindows = "Match Windows";
@@ -178,7 +187,7 @@ internal static class Strings
     public const string TrayFlag = "Flag";
     // <a> marks the link, which opens the taskbar settings.
     public const string HintTrayIcon =
-        "Can't see the icon? <a>Open taskbar settings</a>\n" +
+        "Not in view? <a>Taskbar settings › Other system tray icons</a>\n" +
         "While it is hidden, start LangBlink again from the Start menu to open the settings.";
 
     public const string LabelUpdateAutomatically = "Install updates without asking";

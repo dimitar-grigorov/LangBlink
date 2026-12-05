@@ -7,62 +7,57 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
-// The welcome on top of the settings window at the first start: a title in bold, the text, and the buttons "Open
-// taskbar settings" and "OK" under it at the right. It lies on the window's colour, outside the tabs.
+// The welcome on top of the settings window at the first start: the text, and the buttons "Taskbar settings › Other
+// system tray icons" and "Got it" under it at the right. It lies on the window's colour, outside the tabs.
 internal sealed unsafe class WelcomeBar
 {
     // Control ids, which tools/WinTest addresses the buttons by.
     public const int IdTaskbar = 102, IdOk = 103;
 
     // At 96 DPI.
-    const int TextGap = 4, ButtonGap = 8, TaskbarWidth = 160, OkWidth = 75, ButtonHeight = 23;
+    const int ButtonGap = 8, TaskbarWidth = 250, OkWidth = 75, ButtonHeight = 23;
 
-    readonly HWND title, text, taskbar, ok;
+    readonly HWND text, taskbar, ok;
 
     // Made before the rows, so that the bar comes first in the tab order.
     public WelcomeBar(HWND parent)
     {
-        title = Child(parent, "STATIC", Strings.WelcomeTitle, 0, 0);
         text = Child(parent, "STATIC", Strings.WelcomeText, 0, 0);
         taskbar = Child(parent, "BUTTON", Strings.ButtonTaskbarSettings, WINDOW_STYLE.WS_TABSTOP, IdTaskbar);
-        ok = Child(parent, "BUTTON", Strings.ButtonOk, WINDOW_STYLE.WS_TABSTOP, IdOk);
+        ok = Child(parent, "BUTTON", Strings.ButtonGotIt, WINDOW_STYLE.WS_TABSTOP, IdOk);
     }
 
     // Where the focus starts, so that Enter or Space takes the welcome as read.
     public HWND Ok => ok;
 
-    // The title, the text, "Open taskbar settings" and "OK", in pixels; the heights are of the wrapped texts.
-    public static Rectangle[] Place(Point corner, int width, int titleHeight, int textHeight, uint dpi)
+    // The text, "Taskbar settings" and "Got it", in pixels; the text's height is of the wrapped text.
+    public static Rectangle[] Place(Point corner, int width, int textHeight, uint dpi)
     {
-        var titleBox = new Rectangle(corner.X, corner.Y, width, titleHeight);
-        var textBox = new Rectangle(corner.X, titleBox.Bottom + Dpi.Scale(TextGap, dpi), width, textHeight);
+        var textBox = new Rectangle(corner.X, corner.Y, width, textHeight);
         int gap = Dpi.Scale(ButtonGap, dpi), y = textBox.Bottom + gap, height = Dpi.Scale(ButtonHeight, dpi);
         var okBox = new Rectangle(corner.X + width - Dpi.Scale(OkWidth, dpi), y, Dpi.Scale(OkWidth, dpi), height);
         int taskbarWidth = Dpi.Scale(TaskbarWidth, dpi);
         var taskbarBox = new Rectangle(okBox.X - gap - taskbarWidth, y, taskbarWidth, height);
-        return [titleBox, textBox, taskbarBox, okBox];
+        return [textBox, taskbarBox, okBox];
     }
 
-    // Returns the bar's height; the fonts are the ones the window just gave its controls.
-    public int Layout(Point corner, int width, uint dpi, HFONT font, HFONT titleFont)
+    // Returns the bar's height; the font is the one the window just gave its controls.
+    public int Layout(Point corner, int width, uint dpi, HFONT font)
     {
-        Rectangle[] boxes = Place(corner, width, TextHeight(Strings.WelcomeTitle, titleFont, width),
-            TextHeight(Strings.WelcomeText, font, width), dpi);
-        HWND[] controls = [title, text, taskbar, ok];
+        Rectangle[] boxes = Place(corner, width, TextHeight(Strings.WelcomeText, font, width), dpi);
+        HWND[] controls = [text, taskbar, ok];
         for (int i = 0; i < controls.Length; i++)
             SetWindowPos(controls[i], default, boxes[i].X, boxes[i].Y, boxes[i].Width, boxes[i].Height,
                 SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         return boxes[^1].Bottom - corner.Y;
     }
 
-    public void SetTitleFont(HFONT font) => SendMessage(title, WM_SETFONT, (nuint)(nint)font.Value, 1);
-
-    public bool Owns(HWND control) => control == title || control == text;
+    public bool Owns(HWND control) => control == text;
 
     // Hidden controls drop out of the tab order; the window destroys them with itself.
     public void Hide()
     {
-        foreach (HWND control in (ReadOnlySpan<HWND>)[title, text, taskbar, ok])
+        foreach (HWND control in (ReadOnlySpan<HWND>)[text, taskbar, ok])
             ShowWindow(control, SHOW_WINDOW_CMD.SW_HIDE);
     }
 

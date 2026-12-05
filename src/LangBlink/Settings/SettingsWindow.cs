@@ -9,14 +9,15 @@ using static Windows.Win32.PInvoke;
 
 namespace LangBlink.Settings;
 
-// The settings window: a plain window, not a dialog, and a change applies at once. It exists only while open, its
-// fonts and icons with it; the first Open loads the common controls DLL.
+// The settings window: a plain window, not a dialog. A change applies at once; OK keeps it, Cancel puts back what was
+// there when the window opened. It exists only while open, its fonts and icons with it; the first Open loads the
+// common controls DLL.
 internal sealed unsafe class SettingsWindow : Window
 {
     public const string ClassName = "LangBlink.Settings";
 
-    // Control ids, which tools/WinTest addresses the controls by.
-    public const int IdTabs = 100, IdReset = 101;
+    // Control ids, which tools/WinTest addresses the controls by. OK is IDOK, which IsDialogMessage sends for Enter.
+    public const int IdOk = 1, IdTabs = 100, IdReset = 101, IdCancel = 104;
 
     const WINDOW_STYLE Style = WINDOW_STYLE.WS_OVERLAPPED | WINDOW_STYLE.WS_CAPTION | WINDOW_STYLE.WS_SYSMENU
         | WINDOW_STYLE.WS_MINIMIZEBOX;
@@ -24,14 +25,13 @@ internal sealed unsafe class SettingsWindow : Window
     const WINDOW_EX_STYLE ExStyle = WINDOW_EX_STYLE.WS_EX_CONTROLPARENT;
 
     // At 96 DPI.
-    const int Margin = 8, PagePadding = 12, ButtonWidth = 160, ButtonHeight = 23;
+    const int Margin = 8, PagePadding = 12, ResetWidth = 160, ButtonWidth = 75, ButtonHeight = 23;
 
-    // IDCANCEL, which IsDialogMessage sends for Escape
-    const int IdCancel = 2;
+    // IDCANCEL, which IsDialogMessage sends for Escape: the same as the X, which keeps the changes
+    const int IdEscape = 2;
+    const nuint TimerEdit = 1;
 
-    static readonly string[] TabNames = [Strings.TabBasic, Strings.TabAdvanced];
-
-    HWND tabs, reset, focus;
+    HWND tabs, reset, ok, cancel, focus;
     HFONT font, titleFont;
     // None without a visual style, where the page has the window's colour.
     HBRUSH pageBrush;
@@ -39,15 +39,23 @@ internal sealed unsafe class SettingsWindow : Window
     SettingsForm? form;
     // Only while the welcome shows.
     WelcomeBar? welcome;
-    Settings current = new();
+    Settings current = new(), opened = new();
     Func<Settings, Settings>? apply;
+    Action<bool>? keepPreview;
     HICON bigIcon, smallIcon;
     uint dpi;
+    // The monitor's work area, which the window must fit into.
+    RECT work;
+    // The number field whose typing waits for a pause; 0 for none.
+    int pendingEdit;
 
     public bool IsOpen => !Hwnd.IsNull;
 
     // A window opened again starts on the tab it was closed on.
     public int Tab { get; private set; }
+
+    // "Keep the preview shown": the bubble stays beside the window while this is on.
+    public bool KeepPreview { get; private set; }
 
     // rowsHeight is at 96 DPI.
     public static Size PageSize(int rowsHeight, uint dpi) =>
@@ -60,14 +68,22 @@ internal sealed unsafe class SettingsWindow : Window
     public static int TabsTop(int welcomeHeight, uint dpi) =>
         Dpi.Scale(Margin, dpi) + (welcomeHeight > 0 ? welcomeHeight + Dpi.Scale(Margin, dpi) : 0);
 
-    public static Rectangle ResetBounds(Size tabs, int top, uint dpi)
+    // "Reset all to defaults" at the left under the tabs, OK and Cancel at the right.
+    public static Rectangle[] ButtonBounds(Size tabs, int top, uint dpi)
     {
-        int margin = Dpi.Scale(Margin, dpi);
-        return new Rectangle(margin, top + tabs.Height + margin, Dpi.Scale(ButtonWidth, dpi), Dpi.Scale(ButtonHeight, dpi));
+        int margin = Dpi.Scale(Margin, dpi), y = top + tabs.Height + margin, height = Dpi.Scale(ButtonHeight, dpi);
+        int width = Dpi.Scale(ButtonWidth, dpi), right = margin + tabs.Width;
+        var cancelBox = new Rectangle(right - width, y, width, height);
+        return
+        [
+            new Rectangle(margin, y, Dpi.Scale(ResetWidth, dpi), height),
+            new Rectangle(cancelBox.X - margin - width, y, width, height),
+            cancelBox,
+        ];
     }
 
     public static Size ClientSize(Size tabs, int top, uint dpi) =>
-        new(tabs.Width + 2 * Dpi.Scale(Margin, dpi), ResetBounds(tabs, top, dpi).Bottom + Dpi.Scale(Margin, dpi));
+        new(tabs.Width + 2 * Dpi.Scale(Margin, dpi), ButtonBounds(tabs, top, dpi)[0].Bottom + Dpi.Scale(Margin, dpi));
 
     // A window larger than the work area starts at its corner, so the title bar stays in reach.
     public static Point Centre(RECT work, Size window) =>
@@ -75,6 +91,10 @@ internal sealed unsafe class SettingsWindow : Window
             Math.Max(work.top, (work.top + work.bottom - window.Height) / 2));
 
     public static int NextTab(int tab, int count, bool back) => (tab + (back ? count - 1 : 1)) % count;
+
+    // What Cancel applies: the settings from when the window opened, autostart included; null when nothing differs.
+    public static Settings? Restore(Settings opened, Settings current) =>
+        Schema.Changes(current, opened).Length == 0 ? null : opened.Copy();
 
     // Of the two system text colours the one that stands out more on the page: under a contrast theme it need not be
     // the window text. Colours are COLORREFs, red in the low byte.
@@ -85,8 +105,10 @@ internal sealed unsafe class SettingsWindow : Window
         (int)((colour & 0xFF) * 299 + (colour >> 8 & 0xFF) * 587 + (colour >> 16 & 0xFF) * 114);
 
     // On the pointer's monitor. autostart: whether "Start with Windows" has a row; apply takes the settings after each
-    // change and returns the ones then in force; welcome: with the bar of the first start on top.
-    public bool Open(Settings settings, bool autostart, Func<Settings, Settings> apply, bool welcome = false)
+    // change and returns the ones then in force; keepPreview hears "Keep the preview shown" go on and off, and off when
+    // the window closes; welcome: with the bar of the first start on top.
+    public bool Open(Settings settings, bool autostart, Func<Settings, Settings> apply, Action<bool> keepPreview,
+        bool welcome = false)
     {
         if (IsOpen)
         {
@@ -112,28 +134,31 @@ internal sealed unsafe class SettingsWindow : Window
         HMONITOR monitor = MonitorFromPoint(pointer, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
         var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
         GetMonitorInfo(monitor, ref info);
+        work = info.rcWork;
         dpi = Dpi.ForMonitor(monitor);
 
         tabs = CreateWindowEx(0, WC_TABCONTROL, "", WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE
             | WINDOW_STYLE.WS_TABSTOP | WINDOW_STYLE.WS_CLIPSIBLINGS, 0, 0, 0, 0, Hwnd, (HMENU)(nint)IdTabs, Module, null);
-        for (int i = 0; i < TabNames.Length; i++)
-            fixed (char* name = TabNames[i])
+        for (int i = 0; i < Schema.Tabs.Length; i++)
+            fixed (char* name = Schema.Tabs[i])
             {
                 var item = new TCITEMW { mask = TCITEMHEADERA_MASK.TCIF_TEXT, pszText = name };
                 SendMessage(tabs, TCM_INSERTITEMW, (nuint)i, (nint)(&item));
             }
         SendMessage(tabs, TCM_SETCURSEL, (nuint)Tab, 0);
         ReadColours();
-        current = settings;
+        current = opened = settings;
         this.apply = apply;
+        this.keepPreview = keepPreview;
         if (welcome)
         {
             this.welcome = new WelcomeBar(Hwnd);
             focus = this.welcome.Ok;
         }
-        form = new SettingsForm(Hwnd, autostart, Strings.ButtonReset);
-        reset = CreateWindowEx(0, "BUTTON", Strings.ButtonReset, WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE
-            | WINDOW_STYLE.WS_TABSTOP, 0, 0, 0, 0, Hwnd, (HMENU)(nint)IdReset, Module, null);
+        form = new SettingsForm(Hwnd, autostart, Strings.ButtonReset + Strings.ButtonTaskbarSettings + Strings.ButtonGotIt);
+        reset = Button(Strings.ButtonReset, IdReset, 0);
+        ok = Button(Strings.ButtonOk, IdOk, (WINDOW_STYLE)BS_DEFPUSHBUTTON);
+        cancel = Button(Strings.ButtonCancel, IdCancel, 0);
         // below the rows, which are its siblings, so that it does not paint over them. That makes it the last in the
         // tab order, and since the order is a ring and the focus starts on it, the rows still follow it.
         SetWindowPos(tabs, HWND.HWND_BOTTOM, 0, 0, 0, 0, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE
@@ -143,19 +168,23 @@ internal sealed unsafe class SettingsWindow : Window
         SendMessage(Hwnd, WM_SETICON, ICON_BIG, (nint)bigIcon.Value);
         SendMessage(Hwnd, WM_SETICON, ICON_SMALL, (nint)smallIcon.Value);
         SetFont();
-        Size size = Layout();
+        Size size = Fit();
         form.Load(current);
         form.ShowTab(Tab);
-        Point at = Centre(info.rcWork, size);
+        Point at = Centre(work, size);
         // on a monitor with another DPI than the one the window was made on this sends WM_DPICHANGED for the DPI
         // set above, which is then ignored
         SetWindowPos(Hwnd, default, at.X, at.Y, size.Width, size.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         ShowWindow(Hwnd, SHOW_WINDOW_CMD.SW_SHOW);
         SetForegroundWindow(Hwnd);
-        Log.Line($"settings window opened{(welcome ? " with the welcome" : "")} at {at.X},{at.Y}, {size.Width}x{size.Height}, {dpi} dpi");
+        Log.Line($"settings window opened{(welcome ? " with the welcome" : "")} at {at.X},{at.Y}, {size.Width}x{size.Height}, {dpi} dpi, work area {work.bottom - work.top} high");
         return true;
     }
+
+    HWND Button(string text, int id, WINDOW_STYLE style) =>
+        CreateWindowEx(0, "BUTTON", text, WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_TABSTOP | style,
+            0, 0, 0, 0, Hwnd, (HMENU)(nint)id, Module, null);
 
     public void Close()
     {
@@ -175,16 +204,17 @@ internal sealed unsafe class SettingsWindow : Window
         bool back = key == VIRTUAL_KEY.VK_PRIOR || key == VIRTUAL_KEY.VK_TAB && GetKeyState((int)VIRTUAL_KEY.VK_SHIFT) < 0;
         // the focus leaves a row before the row is hidden
         SetFocus(tabs);
-        SendMessage(tabs, TCM_SETCURSEL, (nuint)NextTab(Tab, TabNames.Length, back), 0);
+        SendMessage(tabs, TCM_SETCURSEL, (nuint)NextTab(Tab, Schema.Tabs.Length, back), 0);
         TabChanged();
         return true;
     }
 
     void TabChanged()
     {
-        Tab = Math.Clamp((int)SendMessage(tabs, TCM_GETCURSEL, 0, 0).Value, 0, TabNames.Length - 1);
+        ApplyPending();
+        Tab = Math.Clamp((int)SendMessage(tabs, TCM_GETCURSEL, 0, 0).Value, 0, Schema.Tabs.Length - 1);
         form?.ShowTab(Tab);
-        Log.Line($"settings window: tab {TabNames[Tab]}");
+        Log.Line($"settings window: tab {Schema.Tabs[Tab]}");
     }
 
     void ReadColours()
@@ -201,9 +231,14 @@ internal sealed unsafe class SettingsWindow : Window
     // corner is where Windows wants the window after a DPI change, null to stay.
     void Restyle(RECT* corner)
     {
+        HMONITOR monitor = corner is null ? MonitorFromWindow(Hwnd, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST)
+            : MonitorFromRect(corner, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
+        if (GetMonitorInfo(monitor, ref info))
+            work = info.rcWork;
         ReadColours();
         SetFont();
-        Size size = Layout();
+        Size size = Fit();
         form?.Load(current);
         // an up-down told its buddy a second time hides itself
         form?.ShowTab(Tab);
@@ -287,7 +322,6 @@ internal sealed unsafe class SettingsWindow : Window
              child = GetWindow(child, GET_WINDOW_CMD.GW_HWNDNEXT))
             SendMessage(child, WM_SETFONT, (nuint)next.Value, 0);
         form?.SetTitleFont(nextTitle);
-        welcome?.SetTitleFont(nextTitle);
         if (!font.IsNull)
             DeleteObject(font);
         if (!titleFont.IsNull)
@@ -296,7 +330,20 @@ internal sealed unsafe class SettingsWindow : Window
         titleFont = nextTitle;
     }
 
-    // Returns the window's size with its frame, which the rows of the taller tab decide.
+    // The normal spacing, or the compact one when the window would be taller than the work area.
+    Size Fit()
+    {
+        form!.Space(compact: false);
+        Size size = Layout();
+        if (size.Height <= work.bottom - work.top)
+            return size;
+        form.Space(compact: true);
+        size = Layout();
+        Log.Line($"settings window: compact spacing, {size.Height} px high for a work area of {work.bottom - work.top}");
+        return size;
+    }
+
+    // Returns the window's size with its frame, which the rows of the tallest tab decide.
     Size Layout()
     {
         int margin = Dpi.Scale(Margin, dpi);
@@ -306,25 +353,93 @@ internal sealed unsafe class SettingsWindow : Window
         SendMessage(tabs, TCM_ADJUSTRECT, 1, (nint)(&around));
         var tabsSize = new Size(around.right - around.left, around.bottom - around.top);
         // the welcome as wide as the tabs, its text wrapped to that
-        int top = TabsTop(welcome?.Layout(new Point(margin, margin), tabsSize.Width, dpi, font, titleFont) ?? 0, dpi);
+        int top = TabsTop(welcome?.Layout(new Point(margin, margin), tabsSize.Width, dpi, font) ?? 0, dpi);
         SetWindowPos(tabs, default, margin, top, tabsSize.Width, tabsSize.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         form.Layout(dpi, RowsCorner(new Point(margin - around.left, top - around.top), dpi));
-        Rectangle button = ResetBounds(tabsSize, top, dpi);
-        SetWindowPos(reset, default, button.X, button.Y, button.Width, button.Height,
-            SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+        Rectangle[] buttons = ButtonBounds(tabsSize, top, dpi);
+        HWND[] controls = [reset, ok, cancel];
+        for (int i = 0; i < controls.Length; i++)
+            SetWindowPos(controls[i], default, buttons[i].X, buttons[i].Y, buttons[i].Width, buttons[i].Height,
+                SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         Size client = ClientSize(tabsSize, top, dpi);
         var frame = new RECT { right = client.Width, bottom = client.Height };
         AdjustWindowRectExForDpi(ref frame, Style, false, ExStyle, dpi);
         return new Size(frame.right - frame.left, frame.bottom - frame.top);
     }
 
+    // The typed number applies now: before a close, another tab, an arrow of its up-down, or leaving the field.
+    void ApplyPending()
+    {
+        if (pendingEdit == 0 || form is null || apply is null)
+            return;
+        KillTimer(Hwnd, TimerEdit);
+        int id = pendingEdit;
+        pendingEdit = 0;
+        if (form.Edited(id, EN_CHANGE, current) is Settings next)
+        {
+            current = apply(next);
+            form.Load(current);
+        }
+    }
+
+    // ok: keep what is in force, as the X and Escape do; else put back the settings from when the window opened.
+    void Finish(bool ok)
+    {
+        if (ok)
+            ApplyPending();
+        else
+        {
+            KillTimer(Hwnd, TimerEdit);
+            pendingEdit = 0;
+        }
+        Settings? restore = ok ? null : Restore(opened, current);
+        Func<Settings, Settings>? put = apply;
+        Log.Line(ok ? "settings window: OK" : restore is null ? "settings window: Cancel, nothing to put back"
+            : "settings window: Cancel puts back the settings from when it opened");
+        DestroyWindow(Hwnd);
+        // after the window is gone, so that no preview shows for it
+        if (restore is not null)
+            put?.Invoke(restore);
+    }
+
+    void Reset()
+    {
+        ApplyPending();
+        // owned by the window, so it stays in front of it and the window waits
+        if (MessageBox(Hwnd, Strings.ResetQuestion, Strings.Title, MESSAGEBOX_STYLE.MB_OKCANCEL
+            | MESSAGEBOX_STYLE.MB_ICONQUESTION | MESSAGEBOX_STYLE.MB_DEFBUTTON2) != MESSAGEBOX_RESULT.IDOK)
+        {
+            Log.Line("settings window: reset declined");
+            return;
+        }
+        if (form is null || apply is null)
+            return;
+        current = apply(Schema.Reset(current));
+        form.Load(current);
+    }
+
+    // A link of the window's own lines, by its id and the link's place in its text.
+    void Follow(int id, int link)
+    {
+        if (id == SettingsForm.IdAbout)
+            Shell.OpenPage(ProblemReport.ProjectPage);
+        else if (link == 0)
+            Shell.OpenPage(ProblemReport.IssueUrl(ProblemReport.Collect(dpi)));
+        else
+            Clipboard.SetText(Hwnd, ProblemReport.Collect(dpi));
+    }
+
     protected override LRESULT OnMessage(uint msg, WPARAM wp, LPARAM lp)
     {
         switch (msg)
         {
-            case WM_COMMAND when (wp.Value & 0xFFFF) == IdCancel:
-                DestroyWindow(Hwnd);
+            case WM_COMMAND when (wp.Value & 0xFFFF) is IdOk or IdEscape or IdCancel
+                && (wp.Value >> 16 & 0xFFFF) == BN_CLICKED:
+                Finish(ok: (wp.Value & 0xFFFF) != IdCancel);
+                return default;
+            case WM_CLOSE:
+                Finish(ok: true);
                 return default;
             case WM_COMMAND when welcome is not null && (wp.Value >> 16 & 0xFFFF) == BN_CLICKED
                 && (wp.Value & 0xFFFF) is WelcomeBar.IdTaskbar or WelcomeBar.IdOk:
@@ -333,21 +448,60 @@ internal sealed unsafe class SettingsWindow : Window
                 else
                     CloseWelcome();
                 return default;
+            case WM_COMMAND when (wp.Value & 0xFFFF) == SettingsForm.IdKeepPreview && form is not null
+                && (wp.Value >> 16 & 0xFFFF) == BN_CLICKED:
+                ApplyPending();
+                KeepPreview = form.IsChecked(SettingsForm.IdKeepPreview);
+                Log.Line($"settings window: keep the preview shown {(KeepPreview ? "on" : "off")}");
+                keepPreview?.Invoke(KeepPreview);
+                return default;
+            case WM_COMMAND when (wp.Value & 0xFFFF) == IdReset && (wp.Value >> 16 & 0xFFFF) == BN_CLICKED:
+                Reset();
+                return default;
             case WM_COMMAND when form is not null && apply is not null:
                 int id = (int)(wp.Value & 0xFFFF);
                 uint code = (uint)(wp.Value >> 16 & 0xFFFF);
                 if (SettingsForm.Pressed(id, code) is SettingRow pressed)
                 {
+                    ApplyPending();
                     pressed.Press?.Invoke();
                     return default;
                 }
-                Settings? next = id == IdReset && code == BN_CLICKED ? Schema.Reset(current)
-                    : form.Edited(id, code, current);
-                if (next is not null)
-                    current = apply(next);
-                // what was not taken shows again, and an edit left with a text that is no value shows the value
-                if (next is not null || code == EN_KILLFOCUS)
+                if (form.Delayed(id, code))
+                {
+                    // another field's typing applies before this one's waits
+                    if (pendingEdit != id)
+                        ApplyPending();
+                    pendingEdit = id;
+                    SetTimer(Hwnd, TimerEdit, Tuning.EditApplyMs, null);
+                    return default;
+                }
+                if (code == EN_KILLFOCUS)
+                {
+                    ApplyPending();
+                    // an edit left with a text that is no value shows the value
                     form.Load(current);
+                    return default;
+                }
+                Settings? next = form.Edited(id, code, current);
+                if (next is not null)
+                {
+                    ApplyPending();
+                    current = apply(next);
+                    // what was not taken shows again
+                    form.Load(current);
+                }
+                return default;
+            case WM_TIMER when wp.Value == TimerEdit:
+                ApplyPending();
+                return default;
+            // the kept preview follows the window to where it was dragged
+            case WM_EXITSIZEMOVE when KeepPreview:
+                keepPreview?.Invoke(true);
+                break;
+            // an up-down's arrow, by mouse or arrow key, set its edit's text just before: that applies at once
+            case WM_VSCROLL when form is not null && form.IsSpin((HWND)lp.Value):
+                ApplyPending();
                 return default;
             // a text or a check box on a tab's page takes the page's colour, not the window's
             case WM_CTLCOLORSTATIC when !pageBrush.IsNull && form is not null && form.OnPage((HWND)lp.Value):
@@ -366,6 +520,10 @@ internal sealed unsafe class SettingsWindow : Window
                 return default;
             case WM_NOTIFY when SettingsForm.Linked((int)((NMHDR*)lp.Value)->idFrom, ((NMHDR*)lp.Value)->code) is SettingRow linked:
                 linked.Press?.Invoke();
+                return default;
+            case WM_NOTIFY when ((NMHDR*)lp.Value)->code == NM_CLICK
+                && (int)((NMHDR*)lp.Value)->idFrom is SettingsForm.IdProblemLinks or SettingsForm.IdAbout:
+                Follow((int)((NMHDR*)lp.Value)->idFrom, ((NMLINK*)lp.Value)->item.iLink);
                 return default;
             // a plain window does not give the focus back to its control as a dialog does
             case WM_ACTIVATE when (wp.Value & 0xFFFF) == WA_INACTIVE:
@@ -394,6 +552,13 @@ internal sealed unsafe class SettingsWindow : Window
                 Restyle(null);
                 break;
             case WM_NCDESTROY:
+                KillTimer(Hwnd, TimerEdit);
+                pendingEdit = 0;
+                if (KeepPreview)
+                {
+                    KeepPreview = false;
+                    keepPreview?.Invoke(false);
+                }
                 // the controls are gone by now, so nothing uses the font any more
                 if (!font.IsNull)
                     DeleteObject(font);
@@ -408,10 +573,11 @@ internal sealed unsafe class SettingsWindow : Window
                     DestroyIcon(smallIcon);
                 font = titleFont = default;
                 bigIcon = smallIcon = default;
-                tabs = reset = focus = default;
+                tabs = reset = ok = cancel = focus = default;
                 form = null;
                 welcome = null;
                 apply = null;
+                keepPreview = null;
                 Log.Line("settings window closed");
                 // each open leaves about 12 KB of garbage in fresh pages; left alone the GC first runs after 2.6 MB
                 GC.Collect();

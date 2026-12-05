@@ -23,6 +23,7 @@ internal static unsafe class BubbleRenderer
             flag.right = (flag.bottom * 4 + 1) / 3;
             flagPixels = Flags.Get(country, flag.right, flag.bottom);
         }
+        bool outline = flagPixels is not null && NeedsOutline(flagPixels, flag.right, flag.bottom, style.Background);
         string text = flagPixels is null || style.Content != BubbleContent.FlagOnly ? code : "";
         int padX = Dpi.Scale(BubbleStyle.PaddingX, dpi), padY = Dpi.Scale(BubbleStyle.PaddingY, dpi);
         int border = Dpi.Scale(style.BorderWidth, dpi);
@@ -68,14 +69,43 @@ internal static unsafe class BubbleRenderer
             return null;
         }
         Compose(image, style, Dpi.Scale(BubbleStyle.Radius, dpi), border, flagPixels, flag,
-            Dpi.Scale(BubbleStyle.FlagRadius, dpi));
+            Dpi.Scale(BubbleStyle.FlagRadius, dpi), outline ? Math.Max(1, Dpi.Scale(1, dpi)) : 0);
         return image;
     }
 
-    // Premultiplied BGRA, the background, the border ring, the rounded flag and the text in that order. Channels are
-    // 0 to 255, alpha 0 to 1; flag is premultiplied and fills flagBox.
+    // A flag whose edge is at least a quarter as light or as dark as the background, as Japan's white field on the
+    // light colours or Germany's black stripe on the dark ones, gets a thin outline in the text colour. flag is
+    // premultiplied 0xAARRGGBB, background 0xRRGGBB; a transparent pixel shows the background, not the flag.
+    public static bool NeedsOutline(ReadOnlySpan<uint> flag, int width, int height, uint background)
+    {
+        if (width < 2 || height < 2)
+            return false;
+        int back = Luma(background), close = 0, edge = 0;
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                if (y != 0 && y != height - 1 && x != 0 && x != width - 1)
+                    continue;
+                uint pixel = flag[y * width + x];
+                edge++;
+                if (pixel >> 24 >= 128 && Math.Abs(Luma(pixel) - back) < OutlineCloseLuma)
+                    close++;
+            }
+        return close * 4 >= edge;
+    }
+
+    // Lumas nearer than this, of 255, are hard to tell apart at a flag's edge.
+    const int OutlineCloseLuma = 32;
+    // The outline is the text colour at this opacity, in percent.
+    const int OutlineOpacity = 25;
+
+    static int Luma(uint rgb) => (int)(((rgb >> 16) & 0xFF) * 299 + ((rgb >> 8) & 0xFF) * 587 + (rgb & 0xFF) * 114) / 1000;
+
+    // Premultiplied BGRA, the background, the border ring, the rounded flag with its outline and the text in that
+    // order. Channels are 0 to 255, alpha 0 to 1; flag is premultiplied and fills flagBox; outline is in pixels, 0 for
+    // none.
     static void Compose(BubbleImage image, BubbleStyle style, int radius, int border, uint[]? flag, RECT flagBox,
-        int flagRadius)
+        int flagRadius, int outline)
     {
         int w = image.Width, h = image.Height;
         // as CSS does with a radius larger than half the box
@@ -109,6 +139,16 @@ internal static unsafe class BubbleRenderer
                     g = Channel(pixel, 8) * part + g * over;
                     b = Channel(pixel, 0) * part + b * over;
                     a = 1 - over + a * over;
+                    if (outline > 0)
+                    {
+                        float ringPart = OutlineOpacity / 100f * (part - Coverage(x + 0.5f, y + 0.5f, flagBox.left + outline,
+                            flagBox.top + outline, flagBox.right - outline, flagBox.bottom - outline,
+                            MathF.Max(flagRadius - outline, 0)));
+                        r = textR * ringPart + r * (1 - ringPart);
+                        g = textG * ringPart + g * (1 - ringPart);
+                        b = textB * ringPart + b * (1 - ringPart);
+                        a = ringPart + a * (1 - ringPart);
+                    }
                 }
                 r = textR * text + r * (1 - text);
                 g = textG * text + g * (1 - text);

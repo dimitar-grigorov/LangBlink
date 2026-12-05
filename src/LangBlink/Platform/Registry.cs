@@ -6,13 +6,15 @@ using static Windows.Win32.PInvoke;
 namespace LangBlink.Platform;
 
 // Values of one key under HKEY_CURRENT_USER, DWORD unless a method says otherwise. Each call opens and closes the key,
-// so no handle stays open.
-internal sealed unsafe class Registry(string key)
+// so no handle stays open. machine: under HKEY_LOCAL_MACHINE, for TryRead and TryReadString only.
+internal sealed unsafe class Registry(string key, bool machine = false)
 {
     // HKCU\Software\LangBlink, or HKCU\Software\LangBlink.<profile> under a profile.
     public static Registry ForApp(string appName) => new(@"Software\" + appName);
 
     public string Key => key;
+
+    HKEY Root => machine ? HKEY.HKEY_LOCAL_MACHINE : HKEY.HKEY_CURRENT_USER;
 
     // False when the value is missing or not a DWORD; value is then 0.
     public bool TryRead(string name, out uint value)
@@ -20,7 +22,7 @@ internal sealed unsafe class Registry(string key)
         uint data = 0, size = sizeof(uint);
         WIN32_ERROR result;
         fixed (char* k = key, n = name)
-            result = RegGetValue(HKEY.HKEY_CURRENT_USER, k, n, REG_ROUTINE_FLAGS.RRF_RT_REG_DWORD, null, &data, &size);
+            result = RegGetValue(Root, k, n, REG_ROUTINE_FLAGS.RRF_RT_REG_DWORD, null, &data, &size);
         value = result == WIN32_ERROR.NO_ERROR ? data : 0;
         return result == WIN32_ERROR.NO_ERROR;
     }
@@ -41,12 +43,12 @@ internal sealed unsafe class Registry(string key)
         {
             uint size = 0;
             const REG_ROUTINE_FLAGS Text = REG_ROUTINE_FLAGS.RRF_RT_REG_SZ;
-            if (RegGetValue(HKEY.HKEY_CURRENT_USER, k, n, Text, null, null, &size) != WIN32_ERROR.NO_ERROR)
+            if (RegGetValue(Root, k, n, Text, null, null, &size) != WIN32_ERROR.NO_ERROR)
                 return false;
             var text = new char[size / sizeof(char) + 1];
             size = (uint)(text.Length * sizeof(char));
             fixed (char* t = text)
-                if (RegGetValue(HKEY.HKEY_CURRENT_USER, k, n, Text, null, t, &size) != WIN32_ERROR.NO_ERROR)
+                if (RegGetValue(Root, k, n, Text, null, t, &size) != WIN32_ERROR.NO_ERROR)
                     return false;
             value = new string(text, 0, (int)(size / sizeof(char))).TrimEnd((char)0);
             return true;

@@ -7,6 +7,8 @@ public class SettingsFormTests
 {
     static SettingRow Row(string name) => Schema.Rows.Single(r => r.Name == name);
 
+    const string Others = Strings.ButtonReset + Strings.ButtonTaskbarSettings + Strings.ButtonGotIt;
+
     [Fact]
     public void TheLinesAreTheSchemaRowsInOrderUnderTheirGroupTitles()
     {
@@ -14,49 +16,97 @@ public class SettingsFormTests
         Assert.Equal(Schema.Rows, lines.Where(l => l.Row is not null).Select(l => l.Row!));
         Assert.Equal(
         [
-            Strings.GroupIndicator, Strings.GroupPosition, Strings.GroupLook, Strings.GroupGeneral, Strings.GroupTiming,
-            Strings.GroupBehaviour, Strings.GroupTray, Strings.GroupUpdates, Strings.GroupDiagnostics,
-        ], lines.Where(l => l.Row is null).Select(l => l.Text));
+            Strings.GroupShow, Strings.GroupPosition, Strings.GroupTiming, Strings.GroupBehavior,
+            Strings.GroupStyle, Strings.GroupSize,
+            Strings.GroupStartup, Strings.GroupTaskbar, Strings.GroupUpdates, Strings.GroupTroubleshooting,
+        ], lines.Where(l => l.IsTitle).Select(l => l.Text));
         Assert.All(lines.Where(l => l.Row is not null), l => Assert.Same(Schema.Rows[l.Index], l.Row));
         // a title comes right before its group's first row
         for (int i = 0; i < lines.Length; i++)
-            if (lines[i].Row is null)
+            if (lines[i].IsTitle)
                 Assert.Equal(lines[i].Text, lines[i + 1].Row!.Group);
+    }
+
+    [Fact]
+    public void TheThreeTabsHoldWhatTheyAreNamedFor()
+    {
+        FormLine[] lines = SettingsForm.Plan(autostart: true);
+        string[] Names(int tab) => [.. lines.Where(l => l.Tab == tab && l.Row is not null).Select(l => l.Row!.Name)];
+        Assert.Equal([Strings.TabIndicator, Strings.TabAppearance, Strings.TabGeneral], Schema.Tabs);
+        Assert.Equal(["Indicator", "Content", "PositionX", "PositionY", "DurationMs", "FadeOutMs", "ShowOnWindowChange",
+            "HideInFullScreen"], Names(0));
+        Assert.Equal(["Theme", "Opacity", "BorderWidth", "FlagSize", "TextSize"], Names(1));
+        Assert.Equal(["", "TrayStyle", "UpdateCheckDays", "UpdateAutomatically", "DiagnosticLog"], Names(2));
     }
 
     [Fact]
     public void EachTabHoldsItsRowsFromTheTopDown()
     {
-        FormLine[] lines = SettingsForm.Plan(autostart: true);
-        Assert.All(lines.Where(l => l.Row is not null),
-            l => Assert.Equal(l.Row!.Tab == Strings.TabBasic ? 0 : 1, l.Tab));
-        foreach (int tab in new[] { 0, 1 })
+        foreach (bool compact in new[] { false, true })
         {
-            int[] tops = [.. lines.Where(l => l.Tab == tab).Select(l => l.Y)];
-            Assert.Equal(0, tops[0]);
-            // no line starts before the one above it ends; a title is the lower of the two kinds
-            for (int i = 1; i < tops.Length; i++)
-                Assert.True(tops[i] >= tops[i - 1] + 22, $"tab {tab}, line {i}");
+            FormLine[] lines = SettingsForm.Plan(autostart: true, compact: compact);
+            Assert.All(lines.Where(l => l.Row is not null), l => Assert.Equal(Array.IndexOf(Schema.Tabs, l.Row!.Tab), l.Tab));
+            for (int tab = 0; tab < Schema.Tabs.Length; tab++)
+            {
+                FormLine[] onTab = [.. lines.Where(l => l.Tab == tab)];
+                Assert.Equal(0, onTab[0].Y);
+                // no line starts before the one above it ends
+                for (int i = 1; i < onTab.Length; i++)
+                    Assert.True(onTab[i].Y >= onTab[i - 1].Y + onTab[i - 1].Height, $"tab {tab}, line {i}");
+            }
         }
     }
 
     [Fact]
-    public void AProfileHasNoStartWithWindows()
+    public void TheWindowsOwnLinesSitWhereTheyBelong()
+    {
+        FormLine[] lines = SettingsForm.Plan(autostart: true);
+        FormLine keep = lines.Single(l => l.Extra?.Text == Strings.KeepPreview);
+        FormLine problem = lines.Single(l => l.Extra?.Text == Strings.ProblemLinks);
+        FormLine about = lines.Single(l => l.Extra?.Kind == ExtraKind.Links && l.Extra.Text.Contains("GPL-3.0"));
+        // the preview's check box last on Appearance, in a group without a title
+        Assert.Same(keep, lines.Last(l => l.Tab == 1));
+        FormLine textSize = lines.Single(l => l.Row?.Name == "TextSize");
+        Assert.Equal(textSize.Y + textSize.Height + 12, keep.Y);
+        Assert.True(keep.IsCheckBox);
+        // the problem links under the log, the version line last on General
+        int log = Array.FindIndex(lines, l => l.Row?.Name == "DiagnosticLog");
+        Assert.Same(problem, lines[log + 1]);
+        Assert.Same(about, lines[^1]);
+        Assert.Equal(2, about.Tab);
+        Assert.Equal(problem.Y + problem.Height + 12, about.Y);
+        Assert.Equal([SettingsForm.IdKeepPreview, SettingsForm.IdProblemLinks, SettingsForm.IdAbout],
+            new[] { keep, problem, about }.Select(l => SettingsForm.IdExtraFirst + l.Index));
+        Assert.Contains($"LangBlink {BuildInfo.Version}", about.Text);
+        Assert.Contains("<a>GitHub</a>", about.Text);
+        Assert.Equal(2, problem.Text.Split("<a>").Length - 1);
+    }
+
+    [Fact]
+    public void AProfileHasNoStartWithWindowsNorItsGroup()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: false);
         Assert.DoesNotContain(lines, l => l.Row is not null && !l.Row.Stored);
         Assert.Equal(Schema.Rows.Length - 1, lines.Count(l => l.Row is not null));
-        // its group keeps the other row
-        Assert.Contains(lines, l => l.Row is null && l.Text == Strings.GroupGeneral);
-        Assert.True(SettingsForm.PageHeight(lines) < SettingsForm.PageHeight(SettingsForm.Plan(autostart: true)));
+        Assert.DoesNotContain(lines, l => l.IsTitle && l.Text == Strings.GroupStartup);
+        Assert.Equal(Strings.GroupTaskbar, lines.First(l => l.Tab == 2).Text);
     }
 
     [Fact]
-    public void ThePageIsAsHighAsItsTallerTab()
+    public void ThePageIsAsHighAsItsTallestTab()
     {
         FormLine[] lines = SettingsForm.Plan(autostart: true);
-        Assert.Equal(lines.Max(l => l.Y) + 23, SettingsForm.PageHeight(lines));
-        Assert.Equal(0, lines.MaxBy(l => l.Y)!.Tab);
+        Assert.Equal(lines.Max(l => l.Y + l.Height), SettingsForm.PageHeight(lines));
+        Assert.Equal(2, lines.MaxBy(l => l.Y + l.Height)!.Tab);
+    }
+
+    [Fact]
+    public void CompactSpacingKeepsTheLinesAndSavesHeight()
+    {
+        FormLine[] normal = SettingsForm.Plan(autostart: true, Others), compact = SettingsForm.Plan(autostart: true, Others, compact: true);
+        Assert.Equal(normal.Select(l => (l.Tab, l.Text, l.Index)), compact.Select(l => (l.Tab, l.Text, l.Index)));
+        Assert.Equal(351, SettingsForm.PageHeight(normal));
+        Assert.Equal(307, SettingsForm.PageHeight(compact));
     }
 
     [Fact]
@@ -77,16 +127,19 @@ public class SettingsFormTests
     {
         foreach (bool autostart in new[] { true, false })
         {
-            FormLine[] lines = SettingsForm.Plan(autostart, Strings.ButtonReset);
-            foreach (int tab in new[] { 0, 1 })
+            FormLine[] lines = SettingsForm.Plan(autostart, Others);
+            for (int tab = 0; tab < Schema.Tabs.Length; tab++)
             {
-                string[] labels = [.. lines.Where(l => l.Tab == tab && l.Row is not null).Select(l => l.Text)];
+                string[] labels = [.. lines.Where(l => l.Tab == tab && (l.Row is not null || l.IsCheckBox)).Select(l => l.Text)];
                 Assert.All(labels, l => Assert.Single(l, c => c == '&'));
-                char[] letters = [.. labels.Append(Strings.ButtonReset)
-                    .Select(l => char.ToUpperInvariant(l[l.IndexOf('&') + 1]))];
+                string[] buttons = [.. lines.Where(l => l.Tab == tab && l.Row is { Button.Length: > 0 }).Select(l => l.Row!.Button)];
+                char[] letters = [.. labels.Concat(buttons).Append(Strings.ButtonReset).Append(Strings.ButtonTaskbarSettings)
+                    .Append(Strings.ButtonGotIt).Select(l => char.ToUpperInvariant(l[l.IndexOf('&') + 1]))];
                 Assert.Equal(letters.Length, letters.Distinct().Count());
             }
             Assert.All(lines.Where(l => l.Row is not null), l => Assert.Equal(l.Row!.Label, l.Text.Replace("&", "")));
+            // a link takes no mnemonic
+            Assert.All(lines.Where(l => l.Extra?.Kind == ExtraKind.Links), l => Assert.Equal(l.Extra!.Text, l.Text));
         }
     }
 
@@ -111,7 +164,7 @@ public class SettingsFormTests
     public void AListHoldsOnlyTheChoicesThisBuildOffers()
     {
         SettingChoice[] entries = SettingsForm.Entries(Row("Indicator"), IndicatorChoice.Centre);
-        Assert.Equal([Strings.IndicatorCentre, Strings.IndicatorNever], entries.Select(e => e.Label));
+        Assert.Equal([Strings.IndicatorCenter, Strings.IndicatorNever], entries.Select(e => e.Label));
         Assert.Equal(1, SettingsForm.IndexOf(entries, IndicatorChoice.Never));
         Assert.Equal(-1, SettingsForm.IndexOf(entries, IndicatorChoice.CaretOnly));
         Assert.Equal(IndicatorChoice.Never, SettingsForm.FromIndex(entries, 1));
@@ -191,7 +244,7 @@ public class SettingsFormTests
         Assert.NotNull(log.Press);
         FormLine[] lines = SettingsForm.Plan(autostart: true, Strings.ButtonReset);
         char letter = char.ToUpperInvariant(log.Button[log.Button.IndexOf('&') + 1]);
-        Assert.DoesNotContain(lines.Where(l => l.Tab == 1 && l.Row is not null),
+        Assert.DoesNotContain(lines.Where(l => l.Tab == 2 && l.Row is not null),
             l => char.ToUpperInvariant(l.Text[l.Text.IndexOf('&') + 1]) == letter);
         // BN_CLICKED is 0
         Assert.Same(log, SettingsForm.Pressed(SettingsForm.IdButtonFirst + index, 0));
@@ -210,7 +263,7 @@ public class SettingsFormTests
         Assert.NotNull(check.Press);
         FormLine[] lines = SettingsForm.Plan(autostart: true, Strings.ButtonReset);
         char letter = char.ToUpperInvariant(check.Button[check.Button.IndexOf('&') + 1]);
-        Assert.DoesNotContain(lines.Where(l => l.Tab == 0 && l.Row is not null && l.Text.Contains('&')),
+        Assert.DoesNotContain(lines.Where(l => l.Tab == 2 && l.Row is not null && l.Text.Contains('&')),
             l => char.ToUpperInvariant(l.Text[l.Text.IndexOf('&') + 1]) == letter);
         Assert.Same(check, SettingsForm.Pressed(SettingsForm.IdButtonFirst + index, 0));
     }
@@ -256,7 +309,7 @@ public class SettingsFormTests
         SettingRow tray = Row("TrayStyle");
         int index = Array.IndexOf(Schema.Rows, tray);
         Assert.True(tray.HintLinks);
-        Assert.Contains("<a>Open taskbar settings</a>", tray.Hint);
+        Assert.Contains("<a>Taskbar settings › Other system tray icons</a>", tray.Hint);
         Assert.NotNull(tray.Press);
         Assert.Single(Schema.Rows, r => r.HintLinks);
         // NM_CLICK, for a click and for Enter
@@ -267,5 +320,52 @@ public class SettingsFormTests
         Assert.Null(SettingsForm.Linked(SettingsForm.IdFirst + index, Click));
         // a button's row is pressed through Pressed, not as a link
         Assert.Null(SettingsForm.Pressed(SettingsForm.IdButtonFirst + index, 0));
+    }
+
+    // the stored value; whether the box shows checked; the value a check gives, and an uncheck
+    [Theory]
+    [InlineData(IndicatorChoice.Centre, true)]
+    [InlineData(IndicatorChoice.Never, false)]
+    public void ShowTheIndicatorIsACheckBoxThatKeepsTheRegistrysMeaning(int stored, bool on)
+    {
+        SettingRow row = Row("Indicator");
+        Assert.True(row.CheckBox);
+        Assert.Equal(SettingKind.Choice, row.Kind);
+        Assert.Equal(on, row.Checked(stored));
+        Assert.Equal(IndicatorChoice.Centre, row.FromCheck(true));
+        Assert.Equal(IndicatorChoice.Never, row.FromCheck(false));
+        // only the two choices this build offers, so the box says all there is
+        Assert.Equal([IndicatorChoice.Centre, IndicatorChoice.Never], SettingsForm.Entries(row, stored).Select(e => e.Value));
+        FormLine[] lines = SettingsForm.Plan(autostart: true);
+        int id = SettingsForm.IdFirst + Array.IndexOf(Schema.Rows, row);
+        Assert.Equal(Array.FindIndex(lines, l => l.Row == row), SettingsForm.Changed(lines, id, BN_CLICKED));
+        Assert.Equal(-1, SettingsForm.Changed(lines, id, CBN_SELCHANGE));
+    }
+
+    [Fact]
+    public void ASwitchIsZeroOrOne()
+    {
+        SettingRow row = Row("DiagnosticLog");
+        Assert.True(row.CheckBox);
+        Assert.Equal(1, row.FromCheck(true));
+        Assert.Equal(0, row.FromCheck(false));
+        Assert.True(row.Checked(1));
+        Assert.False(row.Checked(0));
+        Assert.All(Schema.Rows.Where(r => r.Kind != SettingKind.Switch && r.Name != "Indicator"), r => Assert.False(r.CheckBox));
+    }
+
+    [Fact]
+    public void OnlyTypingInANumberWaitsForAPause()
+    {
+        FormLine[] lines = SettingsForm.Plan(autostart: true);
+        int Id(string name) => SettingsForm.IdFirst + Array.IndexOf(Schema.Rows, Row(name));
+        Assert.True(SettingsForm.Delayed(lines, Id("Opacity"), EN_CHANGE));
+        Assert.True(SettingsForm.Delayed(lines, Id("DurationMs"), EN_CHANGE));
+        Assert.False(SettingsForm.Delayed(lines, Id("Opacity"), EN_KILLFOCUS));
+        Assert.False(SettingsForm.Delayed(lines, Id("Content"), CBN_SELCHANGE));
+        Assert.False(SettingsForm.Delayed(lines, Id("Indicator"), BN_CLICKED));
+        Assert.False(SettingsForm.Delayed(lines, Id("DiagnosticLog"), BN_CLICKED));
+        Assert.False(SettingsForm.Delayed(lines, SettingsForm.IdKeepPreview, BN_CLICKED));
+        Assert.Equal(400u, Tuning.EditApplyMs);
     }
 }

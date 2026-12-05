@@ -37,6 +37,8 @@ internal sealed class SettingRow
     public bool AnyInRange { get; init; }
     // Choice with AnyInRange: the label of a number the choices do not name.
     public Func<int, string>? OtherLabel { get; init; }
+    // Choice shown as a check box while only these two of its choices are offered: unchecked is Off.
+    public (int Off, int On)? Toggle { get; init; }
     // The window disables the row while the setting has no effect. Null: always used.
     public Func<Settings, bool>? UsedWhen { get; init; }
     // A note under the row for what the label cannot say, as how to reach a hidden tray icon; empty for none. A link
@@ -49,6 +51,12 @@ internal sealed class SettingRow
 
     public bool Stored => Name.Length > 0;
     public bool HintLinks => Hint.Contains("<a>", StringComparison.Ordinal);
+    public bool CheckBox => Kind == SettingKind.Switch || Toggle is not null;
+
+    // The value of a check box; a switch is 0 or 1.
+    public int FromCheck(bool on) => Toggle is { } t ? (on ? t.On : t.Off) : on ? 1 : 0;
+
+    public bool Checked(int value) => Toggle is { } t ? value != t.Off : value != 0;
 
     // A choice this build does not offer becomes the default.
     public int Fix(int value)
@@ -68,42 +76,64 @@ internal static class Schema
 {
     static readonly Settings defaults = new();
 
+    // The tabs in order; every row names one of them.
+    public static readonly string[] Tabs = [Strings.TabIndicator, Strings.TabAppearance, Strings.TabGeneral];
+
     public static readonly SettingRow[] Rows =
     [
-        Choice("Indicator", s => ref s.Indicator, Strings.TabBasic, Strings.GroupIndicator, Strings.LabelIndicator,
+        Choice("Indicator", s => ref s.Indicator, Strings.TabIndicator, Strings.GroupShow, Strings.LabelIndicator,
         [
-            new(IndicatorChoice.Centre, Strings.IndicatorCentre),
+            new(IndicatorChoice.Centre, Strings.IndicatorCenter),
             // offered once the caret module is built
-            new(IndicatorChoice.CaretOrCentre, Strings.IndicatorCaretOrCentre, available: false),
+            new(IndicatorChoice.CaretOrCentre, Strings.IndicatorCaretOrCenter, available: false),
             new(IndicatorChoice.CaretOnly, Strings.IndicatorCaretOnly, available: false),
             new(IndicatorChoice.Never, Strings.IndicatorNever),
-        ]),
-        Choice("Content", s => ref s.Content, Strings.TabBasic, Strings.GroupIndicator, Strings.LabelContent,
+        ], toggle: (IndicatorChoice.Never, IndicatorChoice.Centre)),
+        Choice("Content", s => ref s.Content, Strings.TabIndicator, Strings.GroupShow, Strings.LabelContent,
         [
             new(ContentChoice.FlagAndCode, Strings.ContentFlagAndCode),
             new(ContentChoice.CodeOnly, Strings.ContentCodeOnly),
             new(ContentChoice.FlagOnly, Strings.ContentFlagOnly),
         ]),
-        Number("PositionX", s => ref s.PositionX, 0, 100, 5, Strings.UnitPercentOfWidth, Strings.TabBasic,
+        // "Show on" (which monitor) comes into this group
+        Number("PositionX", s => ref s.PositionX, 0, 100, 5, Strings.UnitPercentOfWidth, Strings.TabIndicator,
             Strings.GroupPosition, Strings.LabelPositionX),
-        Number("PositionY", s => ref s.PositionY, 0, 100, 5, Strings.UnitPercentOfHeight, Strings.TabBasic,
+        Number("PositionY", s => ref s.PositionY, 0, 100, 5, Strings.UnitPercentOfHeight, Strings.TabIndicator,
             Strings.GroupPosition, Strings.LabelPositionY),
-        Choice("Theme", s => ref s.Theme, Strings.TabBasic, Strings.GroupLook, Strings.LabelTheme,
+        Number("DurationMs", s => ref s.DurationMs, 200, 5000, 100, Strings.UnitMilliseconds, Strings.TabIndicator,
+            Strings.GroupTiming, Strings.LabelDuration),
+        Number("FadeOutMs", s => ref s.FadeOutMs, 0, 2000, 50, Strings.UnitMilliseconds, Strings.TabIndicator,
+            Strings.GroupTiming, Strings.LabelFadeOut),
+        Switch("ShowOnWindowChange", s => ref s.ShowOnWindowChange, Strings.TabIndicator, Strings.GroupBehavior,
+            Strings.LabelShowOnWindowChange),
+        Switch("HideInFullScreen", s => ref s.HideInFullScreen, Strings.TabIndicator, Strings.GroupBehavior,
+            Strings.LabelHideInFullScreen),
+
+        Choice("Theme", s => ref s.Theme, Strings.TabAppearance, Strings.GroupStyle, Strings.LabelTheme,
         [
             new(ThemeChoice.Dark, Strings.ThemeDark),
             new(ThemeChoice.Light, Strings.ThemeLight),
             new(ThemeChoice.MatchWindows, Strings.ThemeMatchWindows),
         ]),
-        Number("Opacity", s => ref s.Opacity, 0, 100, 5, Strings.UnitPercent, Strings.TabBasic, Strings.GroupLook,
+        Number("Opacity", s => ref s.Opacity, 0, 100, 5, Strings.UnitPercent, Strings.TabAppearance, Strings.GroupStyle,
             Strings.LabelOpacity),
-        Number("FlagSize", s => ref s.FlagSize, 8, 48, 1, Strings.UnitPoints, Strings.TabBasic, Strings.GroupLook,
+        Number("BorderWidth", s => ref s.BorderWidth, 0, 4, 1, Strings.UnitPixels, Strings.TabAppearance,
+            Strings.GroupStyle, Strings.LabelBorderWidth),
+        Number("FlagSize", s => ref s.FlagSize, 8, 48, 1, Strings.UnitPoints, Strings.TabAppearance, Strings.GroupSize,
             Strings.LabelFlagSize, s => s.Content != ContentChoice.CodeOnly),
-        Number("TextSize", s => ref s.TextSize, 8, 48, 1, Strings.UnitPoints, Strings.TabBasic, Strings.GroupLook,
+        Number("TextSize", s => ref s.TextSize, 8, 48, 1, Strings.UnitPoints, Strings.TabAppearance, Strings.GroupSize,
             Strings.LabelTextSize, s => s.Content != ContentChoice.FlagOnly),
-        Number("BorderWidth", s => ref s.BorderWidth, 0, 4, 1, Strings.UnitPixels, Strings.TabBasic, Strings.GroupLook,
-            Strings.LabelBorderWidth),
-        Switch("", s => ref s.Autostart, Strings.TabBasic, Strings.GroupGeneral, Strings.LabelAutostart),
-        Choice("UpdateCheckDays", s => ref s.UpdateCheckDays, Strings.TabBasic, Strings.GroupGeneral,
+
+        Switch("", s => ref s.Autostart, Strings.TabGeneral, Strings.GroupStartup, Strings.LabelAutostart),
+        Choice("TrayStyle", s => ref s.TrayStyle, Strings.TabGeneral, Strings.GroupTaskbar, Strings.LabelTrayStyle,
+        [
+            new(TrayChoice.AppIcon, Strings.TrayAppIcon),
+            new(TrayChoice.Hidden, Strings.TrayHidden),
+            // offered once the tray styles are built
+            new(TrayChoice.Code, Strings.TrayCode, available: false),
+            new(TrayChoice.Flag, Strings.TrayFlag, available: false),
+        ], hint: Strings.HintTrayIcon, press: static () => Shell.OpenTaskbarSettings()),
+        Choice("UpdateCheckDays", s => ref s.UpdateCheckDays, Strings.TabGeneral, Strings.GroupUpdates,
             Strings.LabelUpdateCheck,
         [
             new(0, Strings.UpdateNever),
@@ -112,26 +142,9 @@ internal static class Schema
             new(30, Strings.UpdateMonthly),
         ], max: 60, other: Strings.UpdateEveryDays, button: Strings.ButtonCheckNow,
             press: static () => Instance.PostOwn(InstanceCommand.CheckForUpdates)),
-
-        Number("DurationMs", s => ref s.DurationMs, 200, 5000, 100, Strings.UnitMilliseconds, Strings.TabAdvanced,
-            Strings.GroupTiming, Strings.LabelDuration),
-        Number("FadeOutMs", s => ref s.FadeOutMs, 0, 2000, 50, Strings.UnitMilliseconds, Strings.TabAdvanced,
-            Strings.GroupTiming, Strings.LabelFadeOut),
-        Switch("ShowOnWindowChange", s => ref s.ShowOnWindowChange, Strings.TabAdvanced, Strings.GroupBehaviour,
-            Strings.LabelShowOnWindowChange),
-        Switch("HideInFullScreen", s => ref s.HideInFullScreen, Strings.TabAdvanced, Strings.GroupBehaviour,
-            Strings.LabelHideInFullScreen),
-        Choice("TrayStyle", s => ref s.TrayStyle, Strings.TabAdvanced, Strings.GroupTray, Strings.LabelTrayStyle,
-        [
-            new(TrayChoice.AppIcon, Strings.TrayAppIcon),
-            new(TrayChoice.Hidden, Strings.TrayHidden),
-            // offered once the tray styles are built
-            new(TrayChoice.Code, Strings.TrayCode, available: false),
-            new(TrayChoice.Flag, Strings.TrayFlag, available: false),
-        ], hint: Strings.HintTrayIcon, press: static () => Shell.OpenTaskbarSettings()),
-        Switch("UpdateAutomatically", s => ref s.UpdateAutomatically, Strings.TabAdvanced, Strings.GroupUpdates,
+        Switch("UpdateAutomatically", s => ref s.UpdateAutomatically, Strings.TabGeneral, Strings.GroupUpdates,
             Strings.LabelUpdateAutomatically),
-        Switch("DiagnosticLog", s => ref s.DiagnosticLog, Strings.TabAdvanced, Strings.GroupDiagnostics,
+        Switch("DiagnosticLog", s => ref s.DiagnosticLog, Strings.TabGeneral, Strings.GroupTroubleshooting,
             Strings.LabelDiagnosticLog, Strings.ButtonOpenLogFolder, static () => Shell.OpenFolder(Log.Folder())),
     ];
 
@@ -212,7 +225,7 @@ internal static class Schema
     // max: every number from the lowest choice up to it is valid, as a value set in the registry by hand.
     static SettingRow Choice(string name, SettingField field, string tab, string group, string label,
         SettingChoice[] choices, int max = -1, Func<int, string>? other = null, string hint = "", string button = "",
-        Action? press = null)
+        Action? press = null, (int Off, int On)? toggle = null)
     {
         int low = int.MaxValue, high = max;
         foreach (SettingChoice choice in choices)
@@ -224,7 +237,7 @@ internal static class Schema
         {
             Name = name, Field = field, Kind = SettingKind.Choice, Min = low, Max = high, Default = field(defaults),
             Tab = tab, Group = group, Label = label, Choices = choices, AnyInRange = max >= 0, OtherLabel = other,
-            Hint = hint, Button = button, Press = press,
+            Hint = hint, Button = button, Press = press, Toggle = toggle,
         };
     }
 }

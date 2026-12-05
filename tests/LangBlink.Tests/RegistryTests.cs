@@ -31,4 +31,15 @@ public sealed class RegistryTests : IDisposable
         Assert.False(new Platform.Registry(Key).TryRead("Opacity", out uint value));
         Assert.Equal(0u, value);
     }
+
+    [Fact]
+    public void ReadsTheMachineKeyWhenAsked()
+    {
+        var version = new Platform.Registry(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", machine: true);
+        Assert.True(version.TryReadString("CurrentBuildNumber", out string build));
+        Assert.True(int.Parse(build) >= 10240);
+        Assert.True(version.TryRead("CurrentMajorVersionNumber", out uint major));
+        Assert.Equal(10u, major);
+        Assert.False(new Platform.Registry(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion").TryReadString("CurrentBuildNumber", out _));
+    }
 }

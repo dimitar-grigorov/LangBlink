@@ -5,12 +5,12 @@ namespace LangBlink.Tests;
 public class UpdatePagesTests
 {
     [Fact]
-    public void TheQuestionNamesBothVersionsAndOffersUpdateAndNotNowWithTheLink()
+    public void TheQuestionNamesTheNewVersionAndOffersUpdateAndNotNowWithTheLink()
     {
         DialogPage page = UpdatePages.Question("0.1.0", "0.2.0", "Flags next to the code.", hasAsset: true, ready: false,
             asked: true);
         Assert.Equal("LangBlink 0.2.0 is available", page.Instruction);
-        Assert.StartsWith("You have version 0.1.0.", page.Content);
+        Assert.StartsWith("LangBlink will download version 0.2.0, verify it and restart.", page.Content);
         Assert.EndsWith("\n\nFlags next to the code.", page.Content);
         Assert.Equal([(UpdateDialog.IdUpdate, Strings.ButtonUpdate), (UpdateDialog.IdNotNow, Strings.ButtonNotNow)],
             page.Buttons);

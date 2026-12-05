@@ -7,10 +7,10 @@ namespace LangBlink.Tests;
 public class SettingsWindowTests
 {
     [Theory]
-    [InlineData(96, 396, 124, 12)]
-    [InlineData(120, 495, 155, 15)]
-    [InlineData(144, 594, 186, 18)]
-    [InlineData(192, 792, 248, 24)]
+    [InlineData(96, 426, 124, 12)]
+    [InlineData(120, 533, 155, 15)]
+    [InlineData(144, 639, 186, 18)]
+    [InlineData(192, 852, 248, 24)]
     public void APageIsItsRowsWithTheSamePaddingOnEverySide(uint dpi, int width, int height, int padding)
     {
         Assert.Equal(new Size(width, height), SettingsWindow.PageSize(100, dpi));
@@ -18,16 +18,19 @@ public class SettingsWindowTests
     }
 
     [Theory]
-    [InlineData(96, 8, 160, 23)]
-    [InlineData(144, 12, 240, 35)]
-    [InlineData(192, 16, 320, 46)]
-    public void TheButtonSitsBelowTheTabsWithTheSameMarginAround(uint dpi, int margin, int width, int height)
+    [InlineData(96, 8, 160, 75, 23)]
+    [InlineData(144, 12, 240, 113, 35)]
+    [InlineData(192, 16, 320, 150, 46)]
+    public void ResetSitsLeftAndOkAndCancelRightBelowTheTabs(uint dpi, int margin, int resetWidth, int width, int height)
     {
         var tabs = new Size(400, 500);
         Assert.Equal(margin, SettingsWindow.TabsTop(0, dpi));
-        Rectangle button = SettingsWindow.ResetBounds(tabs, margin, dpi);
-        Assert.Equal(new Rectangle(margin, margin + 500 + margin, width, height), button);
-        Assert.Equal(new Size(400 + 2 * margin, button.Bottom + margin), SettingsWindow.ClientSize(tabs, margin, dpi));
+        Rectangle[] buttons = SettingsWindow.ButtonBounds(tabs, margin, dpi);
+        int y = margin + 500 + margin;
+        Assert.Equal(new Rectangle(margin, y, resetWidth, height), buttons[0]);
+        Assert.Equal(new Rectangle(margin + 400 - width, y, width, height), buttons[2]);
+        Assert.Equal(new Rectangle(margin + 400 - width - margin - width, y, width, height), buttons[1]);
+        Assert.Equal(new Size(400 + 2 * margin, y + height + margin), SettingsWindow.ClientSize(tabs, margin, dpi));
     }
 
     [Theory]
@@ -38,23 +41,56 @@ public class SettingsWindowTests
         var tabs = new Size(400, 500);
         int top = SettingsWindow.TabsTop(120, dpi);
         Assert.Equal(margin + 120 + margin, top);
-        Assert.Equal(margin + 120 + margin + 500 + margin, SettingsWindow.ResetBounds(tabs, top, dpi).Y);
+        Assert.All(SettingsWindow.ButtonBounds(tabs, top, dpi), b => Assert.Equal(margin + 120 + margin + 500 + margin, b.Y));
         Assert.Equal(SettingsWindow.ClientSize(tabs, margin, dpi).Height + 120 + margin,
             SettingsWindow.ClientSize(tabs, top, dpi).Height);
     }
 
     [Theory]
-    [InlineData(96, 4, 8, 160, 75, 23)]
-    [InlineData(144, 6, 12, 240, 113, 35)]
-    public void TheWelcomeIsItsTitleItsTextAndTheButtonsAtTheRightUnderThem(uint dpi, int textGap, int gap,
-        int taskbarWidth, int okWidth, int height)
+    [InlineData(96, 8, 250, 75, 23)]
+    [InlineData(144, 12, 375, 113, 35)]
+    public void TheWelcomeIsItsTextAndTheButtonsAtTheRightUnderIt(uint dpi, int gap, int taskbarWidth, int okWidth,
+        int height)
     {
-        Rectangle[] boxes = WelcomeBar.Place(new Point(8, 8), 400, 16, 60, dpi);
-        Assert.Equal(new Rectangle(8, 8, 400, 16), boxes[0]);
-        Assert.Equal(new Rectangle(8, 24 + textGap, 400, 60), boxes[1]);
-        int y = boxes[1].Bottom + gap;
-        Assert.Equal(new Rectangle(408 - okWidth, y, okWidth, height), boxes[3]);
-        Assert.Equal(new Rectangle(408 - okWidth - gap - taskbarWidth, y, taskbarWidth, height), boxes[2]);
+        Rectangle[] boxes = WelcomeBar.Place(new Point(8, 8), 400, 60, dpi);
+        Assert.Equal(new Rectangle(8, 8, 400, 60), boxes[0]);
+        int y = boxes[0].Bottom + gap;
+        Assert.Equal(new Rectangle(408 - okWidth, y, okWidth, height), boxes[2]);
+        Assert.Equal(new Rectangle(408 - okWidth - gap - taskbarWidth, y, taskbarWidth, height), boxes[1]);
+    }
+
+    [Fact]
+    public void CancelPutsBackEverySettingFromWhenTheWindowOpened()
+    {
+        var opened = new Settings.Settings { Opacity = 40, Autostart = 1 };
+        var current = new Settings.Settings { Opacity = 70, Autostart = 0, Theme = ThemeChoice.Light, DurationMs = 2000 };
+        Settings.Settings back = SettingsWindow.Restore(opened, current)!;
+        Assert.NotSame(opened, back);
+        Assert.Equal("", Schema.Changes(opened, back));
+        // autostart too, which App then writes back to the Run value
+        Assert.Equal("DurationMs 2000 -> 800, Theme 1 -> 0, Opacity 70 -> 40, Start with Windows 0 -> 1",
+            Schema.Changes(current, back));
+    }
+
+    [Fact]
+    public void CancelWithNothingChangedPutsNothingBack()
+    {
+        var opened = new Settings.Settings { Opacity = 40 };
+        Assert.Null(SettingsWindow.Restore(opened, opened.Copy()));
+        Assert.Null(SettingsWindow.Restore(opened, opened));
+    }
+
+    [Fact]
+    public void ACopyOfTheSettingsSharesNothingWithTheOriginal()
+    {
+        // MemberwiseClone is a full copy only while every field is a value
+        Assert.All(typeof(Settings.Settings).GetFields(System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance),
+            f => Assert.True(f.FieldType.IsValueType, f.Name));
+        var settings = new Settings.Settings { Opacity = 40 };
+        Settings.Settings copy = settings.Copy();
+        copy.Opacity = 10;
+        Assert.Equal(40, settings.Opacity);
     }
 
     [Fact]

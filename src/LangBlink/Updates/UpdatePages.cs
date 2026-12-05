@@ -9,7 +9,7 @@ internal static class UpdatePages
         bool asked)
     {
         string text = !hasAsset ? Strings.UpdateCannotInstall(running)
-            : ready ? Strings.UpdateReady(version) : Strings.UpdateQuestion(running);
+            : ready ? Strings.UpdateReady(version) : Strings.UpdateQuestion(version);
         string shown = Plain(notes);
         (int Id, string Text) action = hasAsset ? (UpdateDialog.IdUpdate, Strings.ButtonUpdate)
             : (UpdateDialog.IdOpenPage, Strings.ButtonOpenPage);

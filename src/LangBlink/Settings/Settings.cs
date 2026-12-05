@@ -33,28 +33,29 @@ internal sealed class Settings
     // Where the bubble's centre sits, in percent of the monitor's width and height.
     public int PositionX = 50;
     public int PositionY = 70;
-    public int Theme = ThemeChoice.Dark;
-    // Of the background, in percent.
-    public int Opacity = 85;
-    // In points.
-    public int FlagSize = 16;
-    public int TextSize = 18;
-    // In DIPs, 0 for none.
-    public int BorderWidth;
-    // Mirrors the Run key through Autostart rather than being stored with the rest.
-    public int Autostart;
-    // 0 for never.
-    public int UpdateCheckDays = 7;
-
     public int DurationMs = 800;
     public int FadeOutMs = 150;
     public int ShowOnWindowChange = 1;
     public int HideInFullScreen = 1;
+
+    public int Theme = ThemeChoice.Dark;
+    // Of the background, in percent.
+    public int Opacity = 85;
+    // In DIPs, 0 for none.
+    public int BorderWidth;
+    // In points.
+    public int FlagSize = 16;
+    public int TextSize = 18;
+
+    // Mirrors the Run key through Autostart rather than being stored with the rest.
+    public int Autostart;
     public int TrayStyle = TrayChoice.AppIcon;
+    // 0 for never.
+    public int UpdateCheckDays = 7;
     public int UpdateAutomatically;
     public int DiagnosticLog;
 
-    // A changed copy goes through App.ApplySettings.
+    // A changed copy goes through App.ApplySettings. Shallow, which is a full copy while every field is an int.
     public Settings Copy() => (Settings)MemberwiseClone();
 
     // A preview shows whatever the settings say, or the settings window could not show the look.
@@ -69,7 +70,7 @@ internal sealed class Settings
         : fullScreen && HideInFullScreen != 0 ? "a full-screen app or a presentation (HideInFullScreen)"
         : null;
 
-    // windowsLight is the Windows app mode ("Light" under Colours).
+    // windowsLight is the Windows app mode ("Light" under Colors).
     public bool LightColours(bool windowsLight) =>
         Theme == ThemeChoice.Light || Theme == ThemeChoice.MatchWindows && windowsLight;
 
