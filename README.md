@@ -43,6 +43,8 @@ any folder. Windows 10 and 11, 64-bit.
   </tr>
 </table>
 
+More in [the screenshots of every tab](docs/SCREENSHOTS.md).
+
 ## Privacy
 
 LangBlink uses no keyboard hooks and never reads what you type: it asks Windows which window is in front and which

@@ -183,11 +183,15 @@ static partial class Program
 
             Start(exe, $"--profile {Profile} --settings");
             Check(Driver("wait", "LangBlink.Settings"));
-            Check(Driver("set", "LangBlink.Settings", "100", "1"));
-            // WM_CHANGEUISTATE hiding the focus rectangle and the underlines, which a tab set by message can show
-            Check(Driver("send", "LangBlink.Settings", "0x0127", "0x30001"));
-            Thread.Sleep(500);
-            Check(Driver("shot", "LangBlink.Settings", Path.Combine(folder, "settings.png")));
+            // tab index (Schema.Tabs order) and file; Appearance is settings.png for the README
+            foreach ((string tab, string name) in new[] { ("1", "settings"), ("3", "settings-app"), ("0", "settings-indicator"), ("2", "settings-languages") })
+            {
+                Check(Driver("set", "LangBlink.Settings", "100", tab));
+                // WM_CHANGEUISTATE hiding the focus rectangle and the underlines, which a tab set by message can show
+                Check(Driver("send", "LangBlink.Settings", "0x0127", "0x30001"));
+                Thread.Sleep(500);
+                Check(Driver("shot", "LangBlink.Settings", Path.Combine(folder, name + ".png")));
+            }
             Check(Driver("close", "LangBlink.Settings"));
 
             // the tray icon's right click as Explorer reports it (NOTIFYICON_VERSION_4); the menu opens at the point
