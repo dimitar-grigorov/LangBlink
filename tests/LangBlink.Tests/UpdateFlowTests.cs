@@ -9,16 +9,16 @@ namespace LangBlink.Tests;
 
 public class UpdateFlowTests
 {
-    // An idle controller, the user at the screen with a tray icon and no dialog, nothing waiting; each row changes
-    // what it is about.
+    // An idle controller, the user typing at the screen with a tray icon and no dialog, nothing waiting; each row
+    // changes what it is about.
     static UpdateView V(UpdatePhase phase = Idle, bool manual = false, bool silent = false, bool dialog = false,
-        bool ending = false, bool due = false, bool away = false, bool canTakeDialog = true, bool tray = true,
-        bool askWaiting = false, CheckStatus status = CheckStatus.UpToDate, bool asset = true,
+        bool ending = false, bool due = false, bool away = false, bool canTakeDialog = true, bool paused = false,
+        bool tray = true, bool askWaiting = false, CheckStatus status = CheckStatus.UpToDate, bool asset = true,
         UpdateAction policy = UpdateAction.Nothing, UpdateError error = UpdateError.None) => new()
     {
         Phase = phase, Manual = manual, Silent = silent, DialogOpen = dialog, Ending = ending, Due = due, Away = away,
-        CanTakeDialog = canTakeDialog, TrayShown = tray, AskWaiting = askWaiting, Status = status, HasAsset = asset,
-        Policy = policy, Error = error,
+        CanTakeDialog = canTakeDialog, Paused = paused, TrayShown = tray, AskWaiting = askWaiting, Status = status,
+        HasAsset = asset, Policy = policy, Error = error,
     };
 
     // why, the event, the state, the step
@@ -34,9 +34,17 @@ public class UpdateFlowTests
         ("the user is away: swap and restart", Tick, V(Ready, silent: true, away: true), Swap),
         ("away, but the session ends", Tick, V(Ready, silent: true, away: true, ending: true), None),
         ("a version the user turned down waits for the menu", Tick, V(Ready, away: true), None),
-        ("a question waited for a dialog", Tick, V(askWaiting: true, due: true), Ask),
-        ("still in full screen", Tick, V(askWaiting: true, canTakeDialog: false), None),
+        ("a waiting question, the tray icon is back: a notification", Tick, V(askWaiting: true, due: true), Notify),
+        ("a waiting question, no tray icon, the user types", Tick, V(askWaiting: true, tray: false), None),
+        ("a waiting question, the user types, a check is due", Tick, V(askWaiting: true, tray: false, due: true),
+            StartCheck),
+        ("a waiting question, a pause in the input: unprompted", Tick, V(askWaiting: true, tray: false, paused: true),
+            AskUnprompted),
+        ("a waiting question, a pause, but in full screen", Tick,
+            V(askWaiting: true, tray: false, paused: true, canTakeDialog: false), None),
         ("the dialog shows", Tick, V(askWaiting: true, dialog: true, due: true), StartCheck),
+        ("the dialog shows, a pause in the input", Tick, V(askWaiting: true, tray: false, paused: true, dialog: true),
+            None),
 
         // "Check now"
         ("check now", CheckNow, V(), StartCheck),
@@ -58,11 +66,19 @@ public class UpdateFlowTests
         ("automatic: up to date", Checked, V(), None),
         ("automatic: failed", Checked, V(status: CheckStatus.Failed), None),
         ("automatic: announced before", Checked, V(status: CheckStatus.Available), None),
-        ("automatic: announce in a dialog", Checked, V(status: CheckStatus.Available, policy: UpdateAction.Announce), Ask),
+        ("automatic: a notification, never a dialog of its own", Checked,
+            V(status: CheckStatus.Available, policy: UpdateAction.Announce), Notify),
+        ("automatic: a notification also after a pause in the input", Checked,
+            V(status: CheckStatus.Available, policy: UpdateAction.Announce, paused: true), Notify),
         ("automatic: in full screen a notification", Checked,
             V(status: CheckStatus.Available, policy: UpdateAction.Announce, canTakeDialog: false), Notify),
+        ("automatic: no tray icon, the user types", Checked,
+            V(status: CheckStatus.Available, policy: UpdateAction.Announce, tray: false), AskLater),
+        ("automatic: no tray icon, a pause in the input", Checked,
+            V(status: CheckStatus.Available, policy: UpdateAction.Announce, tray: false, paused: true), AskUnprompted),
         ("automatic: in full screen without a tray icon", Checked,
-            V(status: CheckStatus.Available, policy: UpdateAction.Announce, canTakeDialog: false, tray: false), AskLater),
+            V(status: CheckStatus.Available, policy: UpdateAction.Announce, canTakeDialog: false, tray: false,
+                paused: true), AskLater),
         ("automatic: a dialog shows already", Checked,
             V(status: CheckStatus.Available, policy: UpdateAction.Announce, dialog: true), None),
         ("automatic: install without asking", Checked,
@@ -93,7 +109,9 @@ public class UpdateFlowTests
         ("wrong hash", Downloaded, V(error: UpdateError.HashMismatch), InstallFailed),
         ("no write access", Downloaded, V(error: UpdateError.NoWriteAccess), InstallFailed),
         ("failed without asking: announced", Downloaded,
-            V(silent: true, error: UpdateError.HashMismatch, policy: UpdateAction.Announce), Ask),
+            V(silent: true, error: UpdateError.HashMismatch, policy: UpdateAction.Announce), Notify),
+        ("failed without asking, no tray icon", Downloaded,
+            V(silent: true, error: UpdateError.HashMismatch, policy: UpdateAction.Announce, tray: false), AskLater),
         ("failed without asking, in full screen", Downloaded,
             V(silent: true, error: UpdateError.Network, policy: UpdateAction.Announce, canTakeDialog: false), Notify),
         ("failed without asking, announced before", Downloaded, V(silent: true, error: UpdateError.Network), None),

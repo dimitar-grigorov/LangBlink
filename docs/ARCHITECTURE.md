@@ -390,9 +390,14 @@ exit cannot cut it in half. Every decision is `UpdateFlow.Next(event, view)`, a 
 `UpdateDialog` is one task dialog moved between `UpdatePages`: the question ("Update and restart", "Not now", a
 link to what is new), the download with progress and Cancel, the error with "Try again" and the release page, and
 a manual check's answer. Notes are plain text, cut at 600 characters, `<` made harmless; a link opens only the
-manifest's `page`. The dialog's owner is the settings window when it is open. A manual check always answers in
-the dialog; an automatic one asks once per version, by a tray notification when `SHQueryUserNotificationState`
-says the user cannot take a dialog. "Install updates without asking" swaps when the user is away (locked, display
+manifest's `page`. The dialog opens from a message of its own (`WM_APP_DIALOG`), never inside the handler that asked
+for it, so no code runs after a nested modal loop; while it shows, a request for the settings window brings it to
+the front instead, and while the settings window is open the dialog is owned by it. A manual check always answers
+in the dialog, "Update and restart" the default. An automatic one asks once per version and takes no focus: a tray
+notification, whose click opens the question, and the tray menu's line. With the tray icon hidden the question
+opens on its own only after 10 s without input (`Tuning.UpdateAskIdleMs`) and outside full screen, presentation
+and quiet hours (`SHQueryUserNotificationState`), with "Not now" the default and no access key on the action
+button. "Install updates without asking" swaps when the user is away (locked, display
 off, or 60 s idle). Nothing swaps or restarts after `WM_QUERYENDSESSION`. The new exe gets `--profile`, `--log`,
 `--update-url` and `--restarted`, waits up to 10 s to claim the instance, then runs `ExeSwap.Cleanup` and updates
 `DisplayVersion` when it is the installed copy. A new exe that does not start is not swapped back: the tray offers

@@ -130,8 +130,9 @@ nothing and offers `page`.
 - A version is announced **once**, however many checks see it. After "Not now" the app does not ask again about
   that version; its menu keeps offering it. Since announcements only follow checks, the check interval is also the
   shortest time between two questions, so a burst of releases cannot mean a question every day.
-- The question appears as a dialog when the user can take one, and as a notification while they are in full
-  screen, presenting or in quiet hours. It offers "Update and restart", "Not now" and a link to `page`.
+- An automatic find is announced without taking the focus: a notification and the menu; the question opens when
+  the user clicks either. An app without a notification area may open it on its own only after a pause in the
+  input, with "Not now" as the default. It offers "Update and restart", "Not now" and a link to `page`.
 - A manual check always answers: up to date, available, or the error.
 - "Install updates without asking" skips the question; the app then restarts into the new version when the session
   is idle or locked. A version whose install failed that way is not tried again at every check: it is announced

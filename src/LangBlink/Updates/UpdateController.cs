@@ -1,4 +1,5 @@
 using AppUpdate;
+using LangBlink.Layouts;
 using LangBlink.Platform;
 using LangBlink.Tray;
 using Windows.Win32.Foundation;
@@ -13,7 +14,7 @@ namespace LangBlink.Updates;
 internal sealed unsafe class UpdateController
 {
     // App's messages and timer ids above its own.
-    public const uint WM_APP_UPDATE = WM_APP + 2, WM_APP_PROGRESS = WM_APP + 3;
+    public const uint WM_APP_UPDATE = WM_APP + 2, WM_APP_PROGRESS = WM_APP + 3, WM_APP_DIALOG = WM_APP + 4;
     public const nuint TimerUpdate = 3;
     public const string App = "LangBlink";
     const string GitHubOwner = "dimitar-grigorov", GitHubRepo = "LangBlink";
@@ -79,7 +80,7 @@ internal sealed unsafe class UpdateController
         this.trayShown = trayShown;
         this.notify = notify;
         this.quit = quit;
-        dialog = new UpdateDialog(Pressed, () => Shell.OpenPage(found?.Page));
+        dialog = new UpdateDialog(window, WM_APP_DIALOG, Pressed, () => Shell.OpenPage(found?.Page));
         Log.Line(client is not null ? $"updates from {source.ManifestUrl}"
             : running == default ? "updates off: a build of version 0.0.0"
             : "updates off: a profile without --update-url");
@@ -143,9 +144,16 @@ internal sealed unsafe class UpdateController
     // A click on the notification about a version.
     public void Open() => Do(UpdateEvent.Open);
 
+    // Also while its message is on the way: the settings window then waits, one modal window at a time.
+    public bool DialogOpen => dialog.IsOpen;
+
+    public void FrontDialog() => dialog.Front();
+
     public void OnMessage(uint msg, nuint wp)
     {
-        if (msg == WM_APP_PROGRESS && found?.Asset is { } asset)
+        if (msg == WM_APP_DIALOG)
+            dialog.Run(owner());
+        else if (msg == WM_APP_PROGRESS && found?.Asset is { } asset)
             dialog.Progress(UpdatePages.Position((long)wp, asset.Size),
                 Strings.UpdateDownloading(UpdatePages.Size((long)wp), UpdatePages.Size(asset.Size)));
         else if (msg == WM_APP_UPDATE && phase == UpdatePhase.Checking && checkResult is not null)
@@ -190,6 +198,7 @@ internal sealed unsafe class UpdateController
         Away = away(),
         CanTakeDialog = SHQueryUserNotificationState(out QUERY_USER_NOTIFICATION_STATE user).Succeeded
             && user == QUERY_USER_NOTIFICATION_STATE.QUNS_ACCEPTS_NOTIFICATIONS,
+        Paused = Activity.InputIdleMs() >= Tuning.UpdateAskIdleMs,
         TrayShown = trayShown(),
         AskWaiting = askWaiting,
         Status = status,
@@ -233,18 +242,20 @@ internal sealed unsafe class UpdateController
             case UpdateStep.Swap:
                 SwapAndRestart();
                 break;
-            case UpdateStep.Ask:
-                Announced();
+            case UpdateStep.Ask or UpdateStep.AskUnprompted:
+                bool unprompted = step == UpdateStep.AskUnprompted;
+                Announced(unprompted ? $"in the dialog, opened unasked after {Tuning.UpdateAskIdleMs / 1000} s without input"
+                    : "in the dialog");
                 ShowDialog(UpdatePages.Question(running.ToString(), Found, found!.Manifest!.Notes, found.Asset is not null,
-                    phase is UpdatePhase.Ready or UpdatePhase.Installed));
+                    phase is UpdatePhase.Ready or UpdatePhase.Installed, asked: !unprompted));
                 break;
             case UpdateStep.Notify:
-                Announced();
+                Announced("by a tray notification and the tray menu's line, no dialog");
                 notify(Strings.UpdateAvailable(Found), Strings.UpdateNotifyText);
                 break;
             case UpdateStep.AskLater:
                 askWaiting = true;
-                Log.Line($"update {Found}: asked once the user can take a dialog");
+                Log.Line($"update {Found}: no tray icon; asked after {Tuning.UpdateAskIdleMs / 1000} s without input");
                 Rearm();
                 break;
             case UpdateStep.UpToDate:
@@ -263,11 +274,11 @@ internal sealed unsafe class UpdateController
     string Found => found!.Manifest!.Version.ToString();
 
     // Announced once per version, however many checks see it; the menu keeps the offer.
-    void Announced()
+    void Announced(string how)
     {
         askWaiting = false;
         state.NotifiedVersion = found!.Manifest!.Version;
-        Log.Line($"update {Found} announced{(found.Asset is null ? ", its page only: " + Reason(found) : "")}");
+        Log.Line($"update {Found} announced {how}{(found.Asset is null ? ", its page only: " + Reason(found) : "")}");
     }
 
     static string Reason(CheckResult r) =>
@@ -458,7 +469,8 @@ internal sealed unsafe class UpdateController
         }
     }
 
-    void ShowDialog(DialogPage page) => dialog.Show(page, owner());
+    // Never blocks: the dialog opens from its own message, after the handler that got here has finished.
+    void ShowDialog(DialogPage page) => dialog.Show(page);
 
     // Hourly, but every minute while something waits for the user.
     void Rearm()

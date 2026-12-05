@@ -3,21 +3,23 @@ namespace LangBlink.Updates;
 // The update dialog's pages, built from what the controller knows; pure, so the tests read them.
 internal static class UpdatePages
 {
-    // The page asking about a newer version. hasAsset: this copy can install it; ready: it is downloaded already.
-    public static DialogPage Question(string running, string version, string? notes, bool hasAsset, bool ready)
+    // The page asking about a newer version. hasAsset: this copy can install it; ready: it is downloaded already;
+    // asked: the user asked for it, else it opened on its own and Enter, Space or a typed letter only say "Not now".
+    public static DialogPage Question(string running, string version, string? notes, bool hasAsset, bool ready,
+        bool asked)
     {
         string text = !hasAsset ? Strings.UpdateCannotInstall(running)
             : ready ? Strings.UpdateReady(version) : Strings.UpdateQuestion(running);
         string shown = Plain(notes);
+        (int Id, string Text) action = hasAsset ? (UpdateDialog.IdUpdate, Strings.ButtonUpdate)
+            : (UpdateDialog.IdOpenPage, Strings.ButtonOpenPage);
         return new()
         {
             Instruction = Strings.UpdateAvailable(version),
             Content = shown.Length > 0 ? text + "\n\n" + shown : text,
             Footer = Strings.UpdateWhatIsNew(version),
-            Buttons = hasAsset
-                ? [(UpdateDialog.IdUpdate, Strings.ButtonUpdate), (UpdateDialog.IdNotNow, Strings.ButtonNotNow)]
-                : [(UpdateDialog.IdOpenPage, Strings.ButtonOpenPage), (UpdateDialog.IdNotNow, Strings.ButtonNotNow)],
-            DefaultButton = hasAsset ? UpdateDialog.IdUpdate : UpdateDialog.IdOpenPage,
+            Buttons = [asked ? action : (action.Id, action.Text.Replace("&", "")), (UpdateDialog.IdNotNow, Strings.ButtonNotNow)],
+            DefaultButton = asked ? action.Id : UpdateDialog.IdNotNow,
         };
     }
 

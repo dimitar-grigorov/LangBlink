@@ -119,7 +119,7 @@ internal sealed unsafe class App(string appName) : Window
             case WM_TIMER when wp.Value == UpdateController.TimerUpdate:
                 updates!.OnTimer();
                 return default;
-            case UpdateController.WM_APP_UPDATE or UpdateController.WM_APP_PROGRESS:
+            case UpdateController.WM_APP_UPDATE or UpdateController.WM_APP_PROGRESS or UpdateController.WM_APP_DIALOG:
                 updates!.OnMessage(msg, wp.Value);
                 return default;
             // The Restart Manager asks with ENDSESSION_CLOSEAPP and closes with WM_ENDSESSION, then WM_CLOSE; the
@@ -425,6 +425,13 @@ internal sealed unsafe class App(string appName) : Window
     // An open window only comes to the front: the tray reports a key press on its icon twice.
     void OpenSettings(string from, bool welcome = false)
     {
+        // one modal window at a time: under the dialog's own loop the settings window would get no Tab and no Escape
+        if (updates is { DialogOpen: true })
+        {
+            Log.Line($"settings requested by {from}: the update dialog shows, it comes to the front");
+            updates.FrontDialog();
+            return;
+        }
         Log.Line(settingsWindow.IsOpen ? $"settings requested by {from}: the open window comes to the front"
             : $"settings requested by {from}");
         RefreshAutostart();

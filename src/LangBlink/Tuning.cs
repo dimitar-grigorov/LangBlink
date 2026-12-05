@@ -55,8 +55,13 @@ internal static class Tuning
     public const uint UpdateSpreadMs = 240_000;
     public const uint UpdateTickMs = 3_600_000;
 
-    // While an update installed without asking waits for the user to be away, it looks this often.
+    // While an update installed without asking waits for the user to be away, it looks this often; so does a question
+    // that waits for a pause in the input.
     public const uint UpdateAwayTickMs = 60_000;
+
+    // With the tray icon hidden, an update's question opens on its own only after this long without input, so that it
+    // does not catch keys typed for another window.
+    public const uint UpdateAskIdleMs = 10_000;
 
     // The update worker's stack: WinHTTP's calls and the hash, nothing deep.
     public const int WorkerStackBytes = 256 * 1024;

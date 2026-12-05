@@ -26,7 +26,8 @@ internal sealed class DialogPage
 }
 
 // The update in one task dialog: the question, the download with its progress, an error or an answer. The dialog runs
-// its own message loop, so Show returns only when it closes; while it shows, Show navigates it to the next page.
+// its own message loop, so Show never opens it: it posts a message whose handler, Run, does, and the code that called
+// Show has finished by then. While it shows, Show navigates it to the next page.
 internal sealed unsafe class UpdateDialog
 {
     // tools/WinTest presses them with TDM_CLICK_BUTTON.
@@ -37,34 +38,41 @@ internal sealed unsafe class UpdateDialog
     // The progress text's buffer, so that the dialog never holds a freed one.
     const int ProgressChars = 128;
 
+    // Where Show posts the message that opens the dialog.
+    readonly HWND window;
+    readonly uint openMessage;
     // A click on a button: true keeps the dialog open, as for the progress that follows.
     readonly Func<int, bool> pressed;
     readonly Action linked;
-    HWND hwnd;
+    HWND hwnd, owner;
     bool running, closing;
     DialogPage? page;
+    // The page the posted message opens; also one that came while a closing dialog was still going.
+    DialogPage? waiting;
     // Native copies of the shown page's texts and buttons, which the dialog reads while it shows them.
     readonly List<nint> memory = [];
     char* progressText;
     // What the callback finds this by; a navigated page needs it as much as the first.
     nint self;
 
-    public UpdateDialog(Func<int, bool> pressed, Action linked)
+    public UpdateDialog(HWND window, uint openMessage, Func<int, bool> pressed, Action linked)
     {
+        this.window = window;
+        this.openMessage = openMessage;
         this.pressed = pressed;
         this.linked = linked;
     }
 
-    // Also false once a click ended it, while its window is still going.
-    public bool IsOpen => running && !closing;
+    // Also true while its message is on the way, and false once a click ended it, while its window is still going.
+    public bool IsOpen => Showing || waiting is not null;
 
-    public DialogPage? Page => IsOpen ? page : null;
+    public DialogPage? Page => Showing ? page : waiting;
 
-    // owner: the settings window while it is open, so that the dialog sits on it; otherwise none, which gives the
-    // dialog its own taskbar button.
-    public void Show(DialogPage next, HWND owner)
+    bool Showing => running && !closing;
+
+    public void Show(DialogPage next)
     {
-        if (running && !hwnd.IsNull)
+        if (Showing && !hwnd.IsNull)
         {
             List<nint> old = [.. memory];
             memory.Clear();
@@ -73,17 +81,31 @@ internal sealed unsafe class UpdateDialog
             Free(old);
             return;
         }
-        if (running)
+        bool posted = waiting is not null;
+        waiting = next;
+        // a dialog that is still going posts it when it has gone
+        if (!posted && !running)
+            PostMessage(window, openMessage, 0, 0);
+    }
+
+    // The message Show posted. owner: the settings window while it is open, so that the dialog sits on it; otherwise
+    // none, which gives the dialog its own taskbar button.
+    public void Run(HWND owner)
+    {
+        if (running || waiting is not DialogPage next)
             return;
+        waiting = null;
         running = true;
         closing = false;
+        this.owner = owner;
         GCHandle handle = GCHandle.Alloc(this);
         self = GCHandle.ToIntPtr(handle);
         try
         {
             progressText = (char*)NativeMemory.AllocZeroed(ProgressChars, sizeof(char));
             TASKDIALOGCONFIG config = Config(next, owner);
-            Log.Line("update dialog opened");
+            Log.Line($"update dialog opened{(owner.IsNull ? "" : " over the settings window")}: {next.Instruction}" +
+                (DefaultText(next) is string text ? $", default button \"{text}\"" : ""));
             HRESULT result = TaskDialogIndirect(in config, out _, out _, out _);
             if (result.Failed)
                 Log.Line($"update dialog not shown, error {result.Value:X8}");
@@ -96,10 +118,12 @@ internal sealed unsafe class UpdateDialog
             memory.Clear();
             NativeMemory.Free(progressText);
             progressText = null;
-            hwnd = default;
+            hwnd = owner = default;
             running = closing = false;
             page = null;
             Log.Line("update dialog closed");
+            if (waiting is not null)
+                PostMessage(window, openMessage, 0, 0);
         }
     }
 
@@ -109,11 +133,20 @@ internal sealed unsafe class UpdateDialog
             SetForegroundWindow(hwnd);
     }
 
-    // As a click on Cancel or Close, which ends the dialog.
+    // As a click on Cancel or Close, which ends the dialog; a page on its way does not open.
     public void Close()
     {
+        waiting = null;
         if (!hwnd.IsNull && !closing)
             SendMessage(hwnd, (uint)TASKDIALOG_MESSAGES.TDM_CLICK_BUTTON, IdCancel, 0);
+    }
+
+    static string? DefaultText(DialogPage page)
+    {
+        foreach ((int id, string text) in page.Buttons)
+            if (id == page.DefaultButton)
+                return text.Replace("&", "");
+        return null;
     }
 
     // On the progress page: the bar and the text.
