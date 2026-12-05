@@ -1,9 +1,7 @@
 using System.Runtime.InteropServices;
-using LangBlink.Platform;
 
 namespace LangBlink.Tests;
 
-// Ported from the predecessor's tests/command_line_test.cpp, with the restart arguments of its RestartArguments.
 public class CommandLineTests
 {
     [Fact]

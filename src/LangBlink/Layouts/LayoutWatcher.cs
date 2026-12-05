@@ -32,7 +32,6 @@ internal sealed class LayoutWatcher
             candidateReadings = 0;
             return false;
         }
-        // a newly focused thread can report a stale layout for a moment
         bool settled = now - foregroundSince >= Tuning.SettleAfterWindowChangeMs;
         if (hkl == 0 || hkl == Current)
         {

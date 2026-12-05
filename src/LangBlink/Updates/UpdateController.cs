@@ -27,10 +27,8 @@ internal interface IUpdateHost
 // that posts its result back; the swap and the restart happen on the UI thread, so an exit cannot cut them in half.
 internal sealed unsafe class UpdateController
 {
-    const string App = "LangBlink";
-    const string GitHubOwner = "dimitar-grigorov", GitHubRepo = "LangBlink";
     // Offered when a manifest names no page.
-    const string ReleasesPage = "https://github.com/dimitar-grigorov/LangBlink/releases";
+    const string ReleasesPage = $"https://github.com/{BuildInfo.GitHubOwner}/{BuildInfo.GitHubRepo}/releases";
 
     readonly IUpdateHost host;
     readonly HWND window;
@@ -69,11 +67,11 @@ internal sealed unsafe class UpdateController
         state = new RegistryUpdateState(stateKey);
         if (!AppVersion.TryParse(BuildInfo.Version, out running))
             running = default;
-        UpdateSource source = cmd.UpdateUrl is null ? UpdateSource.GitHub(GitHubOwner, GitHubRepo)
+        UpdateSource source = cmd.UpdateUrl is null ? UpdateSource.GitHub(BuildInfo.GitHubOwner, BuildInfo.GitHubRepo)
             : UpdateSource.Url(cmd.UpdateUrl)!;
         // a test profile never reaches the release host, not even by "Check now"
         off = Off(running, online: cmd.Profile is null || cmd.UpdateUrl is not null);
-        client = off is null ? new UpdateClient(App, running, source, ReleasesPage) : null;
+        client = off is null ? new UpdateClient(BuildInfo.Name, running, source, ReleasesPage) : null;
         restartArguments = cmd.RestartArguments();
         dialog = new UpdateDialog(window, WM_APP_DIALOG, Pressed, () => Shell.OpenPage(found?.Page));
         Log.Line(client is not null ? $"updates from {source.ManifestUrl}"
@@ -146,7 +144,6 @@ internal sealed unsafe class UpdateController
         Do(UpdateEvent.Install);
     }
 
-    // A click on the notification about a version.
     public void Open() => Do(UpdateEvent.Open);
 
     // Also while its message is on the way: the settings window then waits, one modal window at a time.

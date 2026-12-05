@@ -101,7 +101,11 @@ bin\LangBlink.exe --profile test --exit                                         
   the update replaces the exe. `AppUpdate.Tests` references the project and runs it in-process; `NetworkFaultTests`
   drives each fault through the real `WinHttpTransport` with deadlines of seconds. `node tools/live.js --profile
   <name> update <mode>` takes any mode: the faults of the download press "Update and restart" and take the error's
-  screenshot, `long` and `trickle` install.
+  screenshot, `long` and `trickle` install. Four more check the app: `twice` (a second "Check now" and `--settings`
+  while the dialog shows open no second window), `oversettings` (the dialog over the settings window, then
+  `--exit`), `repeat` and `offline` (`--times` checks, a reading after each, against mode `same` or with no server).
+  `auto <mode>` waits for an automatic check; `--silent` installs without asking, `--notray` waits for the question
+  that opens unasked.
 - `tools/layout-trigger` switches the layout of its own window with `ActivateKeyboardLayout` (no simulated
   input). It only works when started by a person from a terminal: the foreground lock keeps a background process
   from bringing a window to the front.

@@ -1,6 +1,6 @@
 namespace AppUpdate.Tests;
 
-// UPDATE-PROTOCOL.md, "When to check". Ported from the predecessor's tests/schedule_test.cpp, which knew daily and weekly only.
+// UPDATE-PROTOCOL.md, "When to check".
 public class UpdateScheduleTests
 {
     static readonly DateTimeOffset T = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);

@@ -9,7 +9,7 @@ internal static unsafe class Paths
 {
     // LangBlink, or LangBlink.<profile>: the registry key, the instance and the log folder carry it, so a profile
     // shares none of them with the user's own LangBlink.
-    public static string AppName(string? profile) => profile is null ? "LangBlink" : "LangBlink." + profile;
+    public static string AppName(string? profile) => profile is null ? BuildInfo.Name : BuildInfo.Name + "." + profile;
 
     // %LOCALAPPDATA%\<app name>\LangBlink.log; null, which keeps the log off, when the folder cannot be made.
     public static string? DefaultLogFile(string appName)
@@ -23,6 +23,6 @@ internal static unsafe class Paths
             return null;
         if (!CreateDirectory(folder, null) && (WIN32_ERROR)Marshal.GetLastPInvokeError() != WIN32_ERROR.ERROR_ALREADY_EXISTS)
             return null;
-        return folder + @"\LangBlink.log";
+        return folder + @"\" + BuildInfo.Name + ".log";
     }
 }

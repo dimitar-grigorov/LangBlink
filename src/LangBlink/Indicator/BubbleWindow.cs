@@ -10,7 +10,7 @@ namespace LangBlink.Indicator;
 // One monitor's bubble: layered, topmost, never active, and clicks pass through it. Its timers belong to Bubble.
 internal sealed unsafe class BubbleWindow(Action<nuint> timer) : Window
 {
-    const string ClassName = "LangBlink.Bubble";
+    const string ClassName = BuildInfo.Name + ".Bubble";
 
     public bool Create()
     {

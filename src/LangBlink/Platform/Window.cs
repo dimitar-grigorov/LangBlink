@@ -20,11 +20,11 @@ internal abstract unsafe class Window
     // The id the C# compiler gives the ApplicationIcon among the exe's resources.
     public const ushort AppIconId = 32512;
 
-    // The exe's icon at a size, for the caller to destroy; null when the exe has none.
+    // For the caller to destroy; null when the exe has no icon.
     public static HICON AppIcon(int size) =>
         (HICON)LoadImage(Module, (char*)AppIconId, GDI_IMAGE_TYPE.IMAGE_ICON, size, size, IMAGE_FLAGS.LR_DEFAULTCOLOR).Value;
 
-    // A window the user sees needs the cursor and the background; registering a class again fails harmlessly.
+    // Registering a class again fails harmlessly.
     protected static bool Register(string className, HCURSOR cursor = default, HBRUSH background = default)
     {
         fixed (char* name = className)

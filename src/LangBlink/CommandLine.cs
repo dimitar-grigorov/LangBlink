@@ -2,7 +2,7 @@ using System.Text;
 using AppUpdate;
 using static Windows.Win32.PInvoke;
 
-namespace LangBlink.Platform;
+namespace LangBlink;
 
 internal enum CommandAction { Run, OpenSettings, Exit, Help }
 

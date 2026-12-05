@@ -3,7 +3,6 @@ using static AppUpdate.Tests.Manifests;
 namespace AppUpdate.Tests;
 
 // UPDATE-PROTOCOL.md, "Asking": a version is announced once; "Install updates without asking" skips the question.
-// Ported from the predecessor's UpdateFlow::OnResult and Announce, which had no tests.
 public class UpdatePolicyTests
 {
     static readonly AppVersion Running = new(0, 1, 0);

@@ -139,26 +139,4 @@ public class UpdateFlowTests
         MenuItem item = UpdateFlow.Menu(phase, found, asset)!;
         return (item.Text, item.Command);
     }
-
-    [Theory]
-    [InlineData(@"C:\Users\a\AppData\Local\Programs\LangBlink\", @"C:\Users\a\AppData\Local\Programs\LangBlink\LangBlink.exe", true)]
-    [InlineData(@"c:\users\a\appdata\local\programs\langblink", @"C:\Users\a\AppData\Local\Programs\LangBlink\LangBlink.exe", true)]
-    [InlineData(@"C:\Users\a\AppData\Local\Programs\LangBlink\", @"C:\Temp\LangBlink\LangBlink.exe", false)]
-    [InlineData(@"C:\Users\a\AppData\Local\Programs\LangBlink\", @"C:\Users\a\AppData\Local\Programs\LangBlink\sub\LangBlink.exe", false)]
-    [InlineData("", @"C:\LangBlink.exe", false)]
-    public void OnlyTheInstalledCopyRecordsItsVersion(string installLocation, string exe, bool installed) =>
-        Assert.Equal(installed, InstalledCopy.Matches(installLocation, exe));
-
-    // A test profile without --update-url never reaches the release host, not even by "Check now".
-    [Theory]
-    [InlineData("0.1.0", true, null)]
-    [InlineData("0.1.0", false, Strings.UpdatesOffProfile)]
-    [InlineData("0.0.0", true, Strings.UpdatesOff)]
-    [InlineData("0.0.0", false, Strings.UpdatesOff)]
-    public void ChecksOnlyWithAVersionAndOnline(string version, bool online, string? off)
-    {
-        if (!AppVersion.TryParse(version, out AppVersion running))
-            running = default;
-        Assert.Equal(off, UpdateController.Off(running, online));
-    }
 }

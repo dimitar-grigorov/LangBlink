@@ -4,7 +4,7 @@ using static Windows.Win32.PInvoke;
 namespace AppUpdate;
 
 // SHA-256 of a download, computed as its parts arrive. BCrypt directly: System.Security.Cryptography's IncrementalHash
-// cost 65 KB more in a NativeAOT probe (2026-12-04).
+// cost 65 KB more in a NativeAOT probe.
 sealed class Sha256 : IDisposable
 {
     // BCrypt's ready-made SHA-256 handle (Windows 10 and later): no algorithm provider to open and close.

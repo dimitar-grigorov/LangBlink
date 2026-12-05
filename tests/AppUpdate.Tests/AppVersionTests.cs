@@ -1,7 +1,6 @@
 namespace AppUpdate.Tests;
 
-// Ported from the predecessor's tests/updater_test.cpp, which read the version from a GitHub tag and so skipped a leading 'v'
-// and a suffix. The manifest carries the bare version: both are refused now.
+// The manifest carries the bare version, so a leading 'v' and a suffix are refused.
 public class AppVersionTests
 {
     [Theory]

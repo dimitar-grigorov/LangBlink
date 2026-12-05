@@ -3,7 +3,7 @@ using Windows.Win32.Foundation;
 using Windows.Win32.System.Threading;
 using static Windows.Win32.PInvoke;
 
-namespace LangBlink.Platform;
+namespace LangBlink;
 
 internal enum InstanceCommand : uint { OpenSettings = 1, Exit = 2, CheckForUpdates = 3 }
 
@@ -14,11 +14,11 @@ internal enum SignalStep { Send, Wait, GiveUp }
 // first one's main window and leaves.
 internal sealed unsafe class Instance(string appName)
 {
-    // The main window's class. A later start finds the window by it and by the title, which is the app name.
-    public const string WindowClass = "LangBlink.Main";
+    // A later start finds the main window by its class and by the title, which is the app name.
+    public const string WindowClass = BuildInfo.Name + ".Main";
 
-    // The registered message the main window receives, with the command in wParam.
-    public static readonly uint Message = RegisterWindowMessage("LangBlink.Command");
+    // With the command in wParam.
+    public static readonly uint Message = RegisterWindowMessage(BuildInfo.Name + ".Command");
 
     HANDLE mutex;
 

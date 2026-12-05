@@ -69,13 +69,13 @@
     <InternalsVisibleTo Include="Sheet" />
   </ItemGroup>
 
-  <!-- The version from Directory.Build.props as a constant, so the exe has it without reflection -->
+  <!-- The version, name and repository from Directory.Build.props as constants, so the exe has them without reflection -->
   <Target Name="WriteBuildInfo" BeforeTargets="CoreCompile">
     <PropertyGroup>
       <BuildInfoFile>$(IntermediateOutputPath)BuildInfo.g.cs</BuildInfoFile>
     </PropertyGroup>
     <WriteLinesToFile File="$(BuildInfoFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
-      Lines="namespace LangBlink%3B;internal static class BuildInfo { public const string Version = &quot;$(Version)&quot;%3B }" />
+      Lines="namespace LangBlink%3B;internal static class BuildInfo {;public const string Version = &quot;$(Version)&quot;%3B;public const string Name = &quot;$(AppName)&quot;%3B;public const string GitHubOwner = &quot;$(GitHubOwner)&quot;%3B;public const string GitHubRepo = &quot;$(GitHubRepo)&quot;%3B;}" />
     <ItemGroup>
       <Compile Include="$(BuildInfoFile)" />
       <FileWrites Include="$(BuildInfoFile)" />

@@ -17,7 +17,7 @@ internal static unsafe class Log
     // The app whose default log file takes a crash while the log is off.
     public static string? App { get; set; }
 
-    // Null stops it. Past Tuning.LogMaxBytes the file moves to <path>.old and starts over.
+    // Null stops it.
     public static void Enable(string? path)
     {
         lock (gate)

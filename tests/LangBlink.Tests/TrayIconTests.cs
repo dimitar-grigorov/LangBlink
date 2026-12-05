@@ -153,14 +153,4 @@ public class TrayIconTests
         Assert.Equal(255, data.szInfo.ToString().Length);
         Assert.True((data.dwInfoFlags & NOTIFY_ICON_INFOTIP_FLAGS.NIIF_RESPECT_QUIET_TIME) != 0);
     }
-
-    [Theory]
-    [InlineData(true, true, 5, false)]
-    [InlineData(false, false, 5, false)]
-    [InlineData(true, false, 5, false)]
-    [InlineData(false, true, 5, true)]
-    [InlineData(true, false, 0, true)]
-    public void TheRetriesEndWhenTheIconAndTheLockMessagesAreInOrAfterTheLastTry(bool trayMissing, bool lockMessages,
-        int left, bool done) =>
-        Assert.Equal(done, App.RetriesDone(trayMissing, lockMessages, left));
 }

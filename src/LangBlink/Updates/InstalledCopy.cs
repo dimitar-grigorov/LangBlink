@@ -6,8 +6,8 @@ namespace LangBlink.Updates;
 // The copy Inno Setup installed: its uninstall entry names the version, which a self-update keeps right.
 internal static class InstalledCopy
 {
-    // AppId LangBlink in installer/LangBlink.iss.
-    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LangBlink_is1";
+    // The AppId in installer/LangBlink.iss.
+    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + BuildInfo.Name + "_is1";
 
     public static void Record(AppVersion running, string exePath)
     {

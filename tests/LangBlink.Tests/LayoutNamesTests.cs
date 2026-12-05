@@ -2,8 +2,8 @@ using LangBlink.Layouts;
 
 namespace LangBlink.Tests;
 
-// Ported from the predecessor's tests/layout_info_test.cpp, plus the country, the layout's registry key and the cache. They read
-// this Windows' locale data and its Keyboard Layouts key, which every installation has whatever layouts are set up.
+// They read this Windows' locale data and its Keyboard Layouts key, which every installation has whatever layouts are
+// set up.
 public class LayoutNamesTests
 {
     // As Windows hands a layout out on x64: sign-extended, so a variant's is 0xFFFFFFFFF0AF0402.

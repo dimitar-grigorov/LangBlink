@@ -1,8 +1,9 @@
-// Renders the bubble for a visual check, without running the app, on a light and a dark backdrop. The default sheet
-// has each layout in each look, per scale; Latin American Spanish is there because its locale has a region, not a
-// country, so no flag. "languages" has each language's colour in each use, per theme.
-// Usage, from the repository root: dotnet run --project tools/Sheet [-- [languages] [<file>]]; a .png file is written
-// as PNG, any other as BMP; bin\sheet-bubble.bmp or bin\sheet-languages.png by default.
+// Renders the bubble for visual review, on a light and a dark backdrop. Latin American Spanish is in it for a locale
+// with a region, not a country, so no flag.
+// Usage, from the repository root: dotnet run --project tools/Sheet [-- [languages] [<file>]]
+//   (none)     each layout in each look, per scale
+//   languages  each language's colour in each use, per theme
+//   <file>     .png is written as PNG, any other as BMP; bin\sheet-bubble.bmp or bin\sheet-languages.png by default
 using System.IO.Compression;
 using System.Text;
 using LangBlink.Indicator;

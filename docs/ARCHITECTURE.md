@@ -20,18 +20,20 @@ Machine setup, measurements and Windows findings are in
 build.cmd                     runs dotnet msbuild Build.proj with the targets its arguments name
 Build.proj                    the build: Publish, Test, Smoke, Setup, Manifest, CheckTag, Size
 global.json                   pins the .NET SDK
-Directory.Build.props         version (the one place), language settings, warnings as errors
+Directory.Build.props         version, app name and GitHub repository (the one place), language settings, warnings as errors
 Directory.Packages.props      the NuGet package versions
 .github/                      ci.yml, release.yml, dependabot.yml
 LangBlink.slnx
 src/LangBlink/                the exe (net11.0-windows, PublishAot)
   Program.cs                  Main: hardening, command line, single instance
+  CommandLine.cs, Instance.cs the arguments, and one instance per profile with the commands a later start sends
   App.cs                      owns the parts, the hidden window and its message dispatch
   Tuning.cs                   internal constants: poll cadence, settle time, fade step, retries
   Messages.cs                 the hidden window's own message and timer ids, one table
   Strings.cs                  every text the user sees
-  Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, CommandLine, Instance, Bmp,
-                              WindowsTheme, Shell, Clipboard; Worker (step 12)
+  (BuildInfo.g.cs)            generated: the version, app name and repository from Directory.Build.props
+  Platform/                   Registry, Log, Paths, Window (class and WndProc thunk), Dpi, Bmp, WindowsTheme, Shell,
+                              Clipboard; Worker (step 12)
   Layouts/                    InputLayout, LayoutReader, LayoutWatcher, Activity, LayoutNames, ScriptedLayouts
   Indicator/                  Bubble, BubbleWindow, BubbleRenderer, BubbleImage, BubbleStyle, BubbleColours,
                               LanguageColours, Placement, Anchor, CenterAnchor, FullScreen, Flags

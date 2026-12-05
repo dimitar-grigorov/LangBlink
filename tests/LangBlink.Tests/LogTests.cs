@@ -27,6 +27,23 @@ public sealed class LogTests : IDisposable
 
     string[] Lines() => File.ReadAllText(file, Encoding.UTF8).Split("\r\n");
 
+    [Theory]
+    [InlineData(false, null, false, null)]
+    [InlineData(false, null, true, "default")]
+    [InlineData(true, null, false, "default")]
+    [InlineData(true, null, true, "default")]
+    [InlineData(true, "asked", false, "asked")]
+    [InlineData(true, "asked", true, "asked")]
+    public void TheCommandLinesLogWinsOverTheSetting(bool commandLine, string? path, bool setting, string? target) =>
+        Assert.Equal(target, Log.Target(commandLine, path, setting, () => "default"));
+
+    [Fact]
+    public void TheDefaultLogFileIsNotAskedForWhileTheLogIsOff()
+    {
+        Assert.Null(Log.Target(false, null, false, () => throw new InvalidOperationException()));
+        Assert.Equal("asked", Log.Target(true, "asked", true, () => throw new InvalidOperationException()));
+    }
+
     [Fact]
     public void EachLineGoesAfterTheLocalTimeAndNothingWhileOff()
     {

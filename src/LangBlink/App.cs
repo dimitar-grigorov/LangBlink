@@ -415,7 +415,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         SetTimer(Hwnd, TimerRetry, Tuning.RetryEveryMs, null);
     }
 
-    // Both in place, or the last try made.
+    // Done once the tray icon and the lock messages are both in place, or after the last try.
     public static bool RetriesDone(bool trayMissing, bool lockMessages, int retriesLeft) =>
         !trayMissing && lockMessages || retriesLeft == 0;
 
@@ -440,7 +440,7 @@ internal sealed unsafe class App(string appName) : Window, IUpdateHost
         }
     }
 
-    // An open window only comes to the front: the tray reports a key press on its icon twice.
+    // The tray reports a key press on its icon twice, so a second request only brings the open window to the front.
     void OpenSettings(string from, bool welcome = false)
     {
         // one modal window at a time: under the dialog's own loop the settings window would get no Tab and no Escape
