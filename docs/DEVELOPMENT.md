@@ -98,7 +98,8 @@ bin\LangBlink.exe --profile test --exit                                         
 - `tools/WinTest` (`dotnet build tools/WinTest`) takes `PrintWindow` screenshots of LangBlink's windows and sends
   them messages, for one profile's instance only. Run it without arguments for its commands. `state` exits 0 only
   when a bubble can show (session unlocked, display on); `idle <s>` waits for that long without input. The control
-  ids are in `Settings/SettingsWindow.cs` and `Settings/SettingsForm.cs`.
+  ids are in `Settings/SettingsWindow.cs` and `Settings/SettingsForm.cs`. A task dialog button is pressed with
+  `send #32770 0x466 <id>` (`TDM_CLICK_BUTTON`).
 - `node tools/live.js --profile <name> <check>...` runs a live check on a copy of `bin\LangBlink.exe` in
   `%TEMP%\langblink-live\<profile>` (or under `LANGBLINK_LIVE_DIR`): one instance with its own log, a memory reading 3 s after each state, and at
   the end always `--exit`, the profile's key deleted and a check that no instance is left. Its header lists the
