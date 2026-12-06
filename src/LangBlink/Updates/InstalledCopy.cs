@@ -3,15 +3,16 @@ using LangBlink.Platform;
 
 namespace LangBlink.Updates;
 
-// The copy Inno Setup installed: its uninstall entry names the version, which a self-update keeps right.
+// The copy Inno Setup installed: its uninstall entry names the version, which winget reads and a self-update keeps right.
 internal static class InstalledCopy
 {
     // The AppId in installer/LangBlink.iss.
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + BuildInfo.Name + "_is1";
 
-    public static void Record(AppVersion running, string exePath)
+    // key: only a test passes another one, so it never touches the real uninstall entry.
+    public static void Record(AppVersion running, string exePath, string key = UninstallKey)
     {
-        var uninstall = new Registry(UninstallKey);
+        var uninstall = new Registry(key);
         if (!uninstall.TryReadString("InstallLocation", out string folder) || !Matches(folder, exePath))
             return;
         if (uninstall.TryReadString("DisplayVersion", out string shown) && shown == running.ToString())

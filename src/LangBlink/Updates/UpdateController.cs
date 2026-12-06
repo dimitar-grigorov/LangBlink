@@ -81,12 +81,13 @@ internal sealed unsafe class UpdateController
     // The version an update replaced, once, at the first start after it, else null; installedCopy: no profile.
     public AppVersion? RecordVersion(bool installedCopy)
     {
+        // every start, not only after an update: a failed write is retried, and winget never sees a stale version
+        if (installedCopy && Environment.ProcessPath is string exe)
+            InstalledCopy.Record(running, exe);
         AppVersion? last = state.LastVersion;
         if (last == running)
             return null;
         state.LastVersion = running;
-        if (installedCopy && Environment.ProcessPath is string exe)
-            InstalledCopy.Record(running, exe);
         return last;
     }
 
