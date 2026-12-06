@@ -8,6 +8,11 @@
     <ApplicationManifest>Assets\app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The exe's version resource, shown by Task Manager and Properties: otherwise Company is the assembly name and Copyright is empty -->
+    <Company>Dimitar Grigorov</Company>
+    <Product>$(AppName)</Product>
+    <Copyright>Copyright (c) 2026 Dimitar Grigorov</Copyright>
+    <Description>Shows the keyboard language for a moment when it changes</Description>
     <!-- Otherwise the SDK appends +<commit hash> to the product version in the exe's version resource -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Windows 10 and later only; a versioned TFM would pull in the WinRT projections -->

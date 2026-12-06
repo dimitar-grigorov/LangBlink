@@ -2,6 +2,8 @@
 #define Root AddBackslash(SourcePath) + "..\"
 #define Exe Root + "bin\LangBlink.exe"
 #define Version GetStringFileInfo(Exe, "ProductVersion")
+#define Copyright GetStringFileInfo(Exe, "LegalCopyright")
+#define Summary GetStringFileInfo(Exe, "Comments")
 
 [Setup]
 AppId=LangBlink
@@ -9,7 +11,16 @@ AppName=LangBlink
 AppVersion={#Version}
 AppPublisher=Dimitar Grigorov
 AppPublisherURL=https://github.com/dimitar-grigorov/LangBlink
+; Apps & Features' "Help link" and "Update info" rows, and the wizard's About box
+AppSupportURL=https://github.com/dimitar-grigorov/LangBlink/issues
+AppUpdatesURL=https://github.com/dimitar-grigorov/LangBlink/releases
+AppCopyright={#Copyright}
+AppComments={#Summary}
+; otherwise the setup's Copyright and OriginalFilename are empty
 VersionInfoVersion={#Version}
+VersionInfoCopyright={#Copyright}
+VersionInfoOriginalFileName=LangBlink-Setup.exe
+SetupMutex=LangBlinkSetup
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\LangBlink
 ; the pages are ready, progress and finish
@@ -31,6 +42,11 @@ OutputBaseFilename=LangBlink-Setup
 Compression=lzma2/max
 SolidCompression=yes
 
+[Messages]
+; the default text points at installed icons, while the boxes under it start LangBlink
+FinishedLabelNoIcons=Setup has finished installing [name].
+FinishedLabel=Setup has finished installing [name].
+
 [CustomMessages]
 Autostart=Start LangBlink when I sign in to Windows
 Launch=Launch LangBlink now
@@ -43,7 +59,7 @@ Source: "{#Root}docs\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreve
 Source: "{#Root}LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\LangBlink"; Filename: "{app}\LangBlink.exe"
+Name: "{autoprograms}\LangBlink"; Filename: "{app}\LangBlink.exe"; Comment: "{#Summary}"
 
 ; No [Run] and no [Tasks]: the finish page boxes are in the code, so a silent setup starts LangBlink only after closing one.
 
