@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <!-- The one place of the version: the exe's version resource and Build.proj (CheckTag, Manifest) read it -->
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <!-- The app's name and its GitHub repository: the exe's BuildInfo and Build.proj's release URLs read them -->
     <AppName>LangBlink</AppName>
     <GitHubOwner>dimitar-grigorov</GitHubOwner>
