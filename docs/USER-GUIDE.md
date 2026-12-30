@@ -2,7 +2,8 @@
 
 ## Install
 
-Run `LangBlink-Setup.exe` from the [releases](https://github.com/dimitar-grigorov/LangBlink/releases). It installs
+Run `winget install DimitarGrigorov.LangBlink`, or `LangBlink-Setup.exe` from the
+[releases](https://github.com/dimitar-grigorov/LangBlink/releases). It installs
 for the current user, without admin rights, into `%LOCALAPPDATA%\Programs\LangBlink`, and its last page asks whether
 to start LangBlink with Windows. `LangBlink.exe` also runs on its own from any folder. It needs Windows 10 (1607 or
 later) or 11, 64-bit, and no .NET runtime.

@@ -6,20 +6,28 @@ LangBlink is a small Windows tray app. When you switch the keyboard layout, a bu
 code (EN, BG, DE...) appears on the screen you are working on and fades out. One small exe, a few megabytes of
 memory, nothing else to install, and it never reads what you type.
 
+```
+winget install DimitarGrigorov.LangBlink
+```
+
+Then start LangBlink from the Start menu; from the next sign-in it starts with Windows.
+
 <p align="center">
   <img src="docs/media/hero.gif" width="640" alt="The bubble showing the flag and the code of each language as the keyboard layout changes through 28 languages">
 </p>
 
 <p align="center">
   <a href="https://github.com/dimitar-grigorov/LangBlink/actions/workflows/ci.yml"><img src="https://github.com/dimitar-grigorov/LangBlink/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/d/DimitarGrigorov/LangBlink"><img src="https://img.shields.io/winget/v/DimitarGrigorov.LangBlink?label=winget" alt="Version in winget"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
 </p>
 
 ## Download
 
-Get `LangBlink-Setup.exe` from the [latest release](https://github.com/dimitar-grigorov/LangBlink/releases/latest)
-and run it. It installs for the current user and needs no admin rights. `LangBlink.exe` also runs on its own from
-any folder. Windows 10 and 11, 64-bit.
+Install it with winget, as shown above, or get `LangBlink-Setup.exe` from the
+[latest release](https://github.com/dimitar-grigorov/LangBlink/releases/latest) and run it.
+It installs for the current user and needs no admin rights. `LangBlink.exe` also runs on its own from any folder.
+Windows 10 and 11, 64-bit.
 
 ## Features
 
