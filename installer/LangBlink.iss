@@ -61,7 +61,7 @@ Source: "{#Root}LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: igno
 [Icons]
 Name: "{autoprograms}\LangBlink"; Filename: "{app}\LangBlink.exe"; Comment: "{#Summary}"
 
-; No [Run] and no [Tasks]: the finish page boxes are in the code, so a silent setup starts LangBlink only after closing one.
+; No [Run] and no [Tasks]: the finish page boxes are in the code, so the code decides when a silent setup starts LangBlink.
 
 [UninstallDelete]
 Type: files; Name: "{app}\LangBlink.exe.old"
@@ -158,6 +158,22 @@ begin
     Result := (WizardForm.PrevAppDir = '') or AutostartOn;
 end;
 
+function HasSwitch(Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then
+      Result := True;
+end;
+
+// a plain "winget install" runs /SILENT with the user watching; /VERYSILENT is a script, and as admin LangBlink would run elevated
+function StartsAfterSilent: Boolean;
+begin
+  Result := WasRunning or ((WizardForm.PrevAppDir = '') and not HasSwitch('/VERYSILENT') and not IsAdmin);
+end;
+
 function FinishBox(Text: String; Checked: Boolean): TNewCheckBox;
 begin
   Result := TNewCheckBox.Create(WizardForm);
@@ -204,8 +220,7 @@ begin
       SetAutostart(True)
     else if not AutostartBox.Checked and AutostartOn then
       SetAutostart(False);
-    // a silent setup starts LangBlink again only when it closed one
-    if (WizardSilent and WasRunning) or (not WizardSilent and LaunchBox.Checked) then
+    if (WizardSilent and StartsAfterSilent) or (not WizardSilent and LaunchBox.Checked) then
       Exec(ExpandConstant('{app}\LangBlink.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
   end;
 end;
