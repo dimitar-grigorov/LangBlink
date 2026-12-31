@@ -1,4 +1,3 @@
-using LangBlink.Platform;
 using LangBlink.Settings;
 
 namespace LangBlink.Tests;

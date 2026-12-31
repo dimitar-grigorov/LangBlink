@@ -1,6 +1,4 @@
-using LangBlink.Indicator;
 using LangBlink.Layouts;
-using LangBlink.Platform;
 using LangBlink.Settings;
 
 namespace LangBlink.Tests;
