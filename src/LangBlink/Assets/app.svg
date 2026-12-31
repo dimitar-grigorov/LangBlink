@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- The app icon's one source: after an edit run tools/scripts/icon.js, which draws app.ico and the README's icon from it. -->
+  <style>
+    .plate { fill: #262626 }
+    .ring { fill: none; stroke: #ffffff; stroke-opacity: .4 }
+    .first { fill: #0078d4 }
+    .second { fill: #d13438 }
+    .code { fill: #ffffff }
+  </style>
+  <!-- the drawing for the sizes without one of their own -->
+  <symbol id="icon-256" viewBox="0 0 256 256">
+    <rect class="plate" x="4" y="4" width="248" height="248" rx="48"/>
+    <rect class="ring" x="4" y="4" width="248" height="248" rx="48" stroke-width="8"/>
+    <rect class="first" x="24" y="64" width="20" height="80" rx="7"/>
+    <rect class="second" x="24" y="128" width="20" height="64" rx="7"/>
+    <path class="code" d="M58 80h57v18h-35v22h32v18h-32v24h37v18h-59z"/>
+    <path class="code" d="M138 80h24l45 68v-68h21v100h-22l-47-71v71h-21z"/>
+  </symbol>
+  <!-- small sizes, each on its own pixel grid: a whole number per edge, so that no line is a blur over two pixels -->
+  <symbol id="icon-32" viewBox="0 0 32 32">
+    <rect class="plate" x=".5" y=".5" width="31" height="31" rx="6"/>
+    <rect class="ring" x=".5" y=".5" width="31" height="31" rx="6"/>
+    <rect class="first" x="3" y="8" width="3" height="8"/>
+    <rect class="second" x="3" y="16" width="3" height="8"/>
+    <path class="code" d="M8 10h7v2h-4v3h4v2h-4v3h4v2h-7z"/>
+    <path class="code" d="M17 10h3l5 7.6v-7.6h3v12h-3l-5-7.6v7.6h-3z"/>
+  </symbol>
+  <symbol id="icon-24" viewBox="0 0 24 24">
+    <rect class="plate" x=".5" y=".5" width="23" height="23" rx="4.5"/>
+    <rect class="ring" x=".5" y=".5" width="23" height="23" rx="4.5"/>
+    <rect class="first" x="2" y="6" width="2" height="6"/>
+    <rect class="second" x="2" y="12" width="2" height="6"/>
+    <path class="code" d="M6 7h6v2h-4v2h3v2h-3v2h4v2h-6z"/>
+    <path class="code" d="M14 7h2.4l3.6 6v-6h2v10h-2.4l-3.6-6v6h-2z"/>
+  </symbol>
+  <symbol id="icon-20" viewBox="0 0 20 20">
+    <rect class="plate" x=".5" y=".5" width="19" height="19" rx="3.5"/>
+    <rect class="ring" x=".5" y=".5" width="19" height="19" rx="3.5"/>
+    <rect class="first" x="2" y="5" width="2" height="5"/>
+    <rect class="second" x="2" y="10" width="2" height="5"/>
+    <path class="code" d="M5 6h5v2h-3v1h2v2h-2v1h3v2h-5z"/>
+    <path class="code" d="M11 6h2.4l2.6 4.6v-4.6h2v8h-2.4l-2.6-4.6v4.6h-2z"/>
+  </symbol>
+  <symbol id="icon-16" viewBox="0 0 16 16">
+    <rect class="plate" x=".5" y=".5" width="15" height="15" rx="2.5"/>
+    <rect class="ring" x=".5" y=".5" width="15" height="15" rx="2.5" stroke-width=".7"/>
+    <rect class="first" x="2" y="4" width="1" height="4"/>
+    <rect class="second" x="2" y="8" width="1" height="4"/>
+    <path class="code" d="M4 5h4v1h-2v2h2v1h-2v2h2v1h-4z"/>
+    <path class="code" d="M9 5h2v2h1v2h1v-4h1v7h-2v-2h-1v-2h-1v4h-1z"/>
+  </symbol>
+  <use href="#icon-256" width="256" height="256"/>
+</svg>

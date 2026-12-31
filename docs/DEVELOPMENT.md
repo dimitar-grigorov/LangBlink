@@ -28,8 +28,8 @@ build --version 99.0.0 that version into bin\99.0.0\, for update tests
   passes. The tests run on CoreCLR, so CI also runs `build smoke` on every push.
 - The version lives only in `Directory.Build.props`, package versions in `Directory.Packages.props`, Inno Setup as
   the pinned `Tools.InnoSetup` NuGet package in `build/Build.proj`, so nothing needs installing.
-- The tool chain goes online only for nuget.org, npm (when the flags are regenerated) and github.com, with the
-  dotnet and test platform telemetry turned off.
+- The tool chain goes online only for nuget.org, npm (for the flags and the icon) and github.com, with the dotnet and
+  test platform telemetry turned off.
 
 To release, set the version in `Directory.Build.props`, commit to `main` and push a tag `v1.2.3` (`v1.2.3-rc1` makes a
 pre-release). The release workflow checks the tag against `main` and the version, builds, tests, attests and
@@ -46,7 +46,7 @@ tests/              xUnit tests for both
 tools/Demo/         renders the README pictures with the app's own renderers
 tools/DevTools/     drives the app's windows, renders review sheets, switches layouts, writes update.json
 tools/FakeUpdateServer/  a release host on loopback with a mode for each failure; the update tests run it
-tools/scripts/      Node: live.js (live checks), measure.js (memory), flags.js (regenerates the flags)
+tools/scripts/      Node: live.js (live checks), measure.js (memory), flags.js and icon.js (pictures)
 installer/          the Inno Setup script
 build/              Build.proj, the targets build.cmd and CI run
 ```
@@ -94,6 +94,16 @@ bin\LangBlink.exe --profile test --exit
 - `node tools/scripts/measure.js LangBlink` reads private working set and commit, idle in the tray about 1.7 and
   2.7 MB; security software that injects DLLs adds about 2 MB, so compare runs from the same folder. Memory that
   grows with each repetition is a defect at any size.
+
+## Pictures
+
+None is edited by hand. The scripts need `npm ci --ignore-scripts` in `tools/scripts` once.
+
+```
+node tools/scripts/icon.js    app.ico and docs/media/icon.png from src/LangBlink/Assets/app.svg
+node tools/scripts/flags.js   the flags, from the pinned flag-icons package
+build demo                    the README's animation and screenshots
+```
 
 ## Design
 

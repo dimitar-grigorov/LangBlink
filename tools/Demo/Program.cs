@@ -1,4 +1,4 @@
-// Usage: dotnet run --project tools/Demo -- <LangBlink.exe> <folder> [hero | live]; icon, hero.gif, settings and tray PNGs.
+// Usage: dotnet run --project tools/Demo -- <LangBlink.exe> <folder> [hero | live]; hero.gif, settings and tray PNGs.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using LangBlink.Indicator;
@@ -21,28 +21,8 @@ static partial class Program
         Directory.CreateDirectory(args[1]);
         string part = args.Length == 3 ? args[2] : "";
         if (part != "live")
-        {
-            Icon(Path.Combine(args[1], "icon.png"));
             Hero(Path.Combine(args[1], "hero.gif"));
-        }
         return part == "hero" ? 0 : Live(Path.GetFullPath(args[0]), args[1]);
-    }
-
-    // The app icon's 64 px image, which the README shows at 32 px for sharp high-DPI screens; app.ico holds PNGs.
-    static void Icon(string file)
-    {
-        byte[] ico = File.ReadAllBytes(Path.Combine("src", "LangBlink", "Assets", "app.ico"));
-        for (int i = 0, count = BitConverter.ToUInt16(ico, 4); i < count; i++)
-        {
-            int entry = 6 + i * 16;
-            if (ico[entry] != 64)
-                continue;
-            int size = BitConverter.ToInt32(ico, entry + 8), offset = BitConverter.ToInt32(ico, entry + 12);
-            File.WriteAllBytes(file, ico[offset..(offset + size)]);
-            Console.WriteLine($"{file} 64x64");
-            return;
-        }
-        throw new InvalidOperationException("app.ico has no 64 px image");
     }
 
     // ---- The hero animation ----

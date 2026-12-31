@@ -2,7 +2,7 @@
   "name": "langblink-tools",
   "private": true,
   "engines": { "node": ">=22.2" },
-  "description": "What flags.js needs to regenerate the flags; nothing here is part of the build.",
+  "description": "What flags.js and icon.js need to redraw the flags and the app icon; nothing here is part of the build.",
   "devDependencies": {
     "@resvg/resvg-js": "2.6.2",
     "flag-icons": "7.6.0"
