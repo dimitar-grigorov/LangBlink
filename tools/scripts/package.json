@@ -5,6 +5,6 @@
   "description": "What flags.js and icon.js need to redraw the flags and the app icon; nothing here is part of the build.",
   "devDependencies": {
     "@resvg/resvg-js": "2.6.2",
-    "flag-icons": "7.6.0"
+    "flag-icons": "7.10.0"
   }
 }
